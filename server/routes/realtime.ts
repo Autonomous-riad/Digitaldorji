@@ -167,28 +167,52 @@ realtimeRouter.post('/broadcast', requireStaffOrAdmin, (req: Request, res: Respo
 });
 
 function canClientReceiveEvent(client: ScopedSSEClient, notification: any, order?: any): boolean {
+  const isAdminOrStaff = client.role === 'admin' || client.role === 'staff';
+  const isAdminOnlyEvent = Boolean(
+    notification?.adminOnly ||
+      notification?.type === 'customer_inquiry' ||
+      notification?.type === 'catalog_updated'
+  );
+
+  // 0. Admin-only events (including contact-form inquiries) MUST NEVER reach non-admin/staff clients
+  if (isAdminOnlyEvent) {
+    return isAdminOrStaff;
+  }
+
   // 1. Staff and Admin receive all workshop status updates
-  if (client.role === 'admin' || client.role === 'staff') {
+  if (isAdminOrStaff) {
     return true;
   }
 
-  const orderId = String(order?.id || notification?.orderId || '').toLowerCase();
-  const orderNumber = String(order?.orderNumber || order?.order_number || notification?.orderNumber || '').toLowerCase();
+  const orderId = String(order?.id || notification?.orderId || '').trim().toLowerCase();
+  const orderNumber = String(
+    order?.orderNumber || order?.order_number || notification?.orderNumber || ''
+  )
+    .trim()
+    .toLowerCase();
   const orderUserId = order?.userId || order?.customer_id;
-  const orderPhone = order?.customerPhone || order?.pickupAddress?.phone || order?.customer_phone || notification?.customerPhone;
-  const orderEmail = (order?.customerEmail || order?.customer_email || notification?.customerEmail || '').trim().toLowerCase();
+  const orderPhone =
+    order?.customerPhone || order?.pickupAddress?.phone || order?.customer_phone || notification?.customerPhone;
+  const orderEmail = (
+    order?.customerEmail || order?.customer_email || notification?.customerEmail || ''
+  )
+    .trim()
+    .toLowerCase();
 
-  // 2. Authenticated customer: only orders belonging to them
+  // 2. Authenticated customer: only orders explicitly belonging to them
   if (client.role === 'customer') {
     if (client.userId && orderUserId && client.userId === orderUserId) return true;
-    if (client.userPhone && phonesMatch(client.userPhone, orderPhone)) return true;
+    if (client.userPhone && orderPhone && phonesMatch(client.userPhone, orderPhone)) return true;
     if (client.userEmail && orderEmail && client.userEmail === orderEmail) return true;
     return false;
   }
 
-  // 3. Verified guest tracker: only the tracked order
-  if (client.trackedOrderNumber) {
-    return client.trackedOrderNumber === orderNumber || client.trackedOrderNumber === orderId;
+  // 3. Verified guest tracker: only the exact verified tracked order
+  if (client.trackedOrderNumber && (orderNumber || orderId)) {
+    return (
+      (Boolean(orderNumber) && client.trackedOrderNumber === orderNumber) ||
+      (Boolean(orderId) && client.trackedOrderNumber === orderId)
+    );
   }
 
   return false;
@@ -205,9 +229,15 @@ export function broadcastServerNotification(notification: any, order?: any): num
       return;
     }
 
+    const isPrivileged = client.role === 'admin' || client.role === 'staff';
     const payload = JSON.stringify({
       type: 'order_status_update',
-      notification,
+      notification: isPrivileged
+        ? notification
+        : {
+            ...notification,
+            adminOnly: false,
+          },
       order,
     });
 

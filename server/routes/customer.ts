@@ -11,6 +11,10 @@ import { verifyPinReachabilityOnServer } from './maps';
 import { executeCustomerOrderCancellation } from '../lib/orderCancellation';
 import { mapReadyMadeStatusToStage } from '../../src/utils/orderStageMeta';
 import { stripPublicOrderCosts, stripPublicOrderItemCosts } from '../lib/costAccounting';
+import {
+  findDuplicateMeasurementProfile,
+  normalizeMeasurementEntries,
+} from '../lib/measurementDedup';
 
 export const customerRouter = Router();
 
@@ -413,31 +417,68 @@ customerRouter.get('/measurements', requireCustomer, (req: AuthenticatedRequest,
 // POST /api/customer/measurements
 customerRouter.post('/measurements', requireCustomer, (req: AuthenticatedRequest, res: Response) => {
   const userId = req.user!.id;
-  const { profileName, personName, gender, garmentId, garmentName, measurements } = req.body;
+  const { profileName, personName, gender, garmentId, garmentName, fitPreference, measurements } = req.body;
 
   if (!profileName || !measurements) {
     return res.status(400).json({ error: 'Profile name and measurement values are required' });
   }
 
-  const newProfile = {
-    id: generateId('prof'),
-    userId,
-    profileName: profileName.trim(),
-    personName: personName || req.user!.name,
-    gender: gender || req.user!.gender,
-    garmentId: garmentId || 'general',
-    garmentName: garmentName || 'Bespoke Garment',
-    measurements,
-    updatedAt: new Date().toISOString().split('T')[0]
-  };
+  const sanitizedMeasurements = normalizeMeasurementEntries(measurements);
+  if (Object.keys(sanitizedMeasurements).length === 0) {
+    return res.status(400).json({ error: 'Please provide at least one valid measurement value' });
+  }
 
+  let savedProfile: any = null;
+  let deduplicated = false;
   db.mutate(data => {
-    data.savedMeasurements.unshift(newProfile);
+    if (!Array.isArray(data.savedMeasurements)) data.savedMeasurements = [];
+    const resolvedProfileName = String(profileName).trim();
+    const resolvedPersonName = String(personName || req.user!.name || 'Customer').trim();
+    const resolvedGarmentId = String(garmentId || 'general');
+    const resolvedGarmentName = String(garmentName || 'Bespoke Garment').trim();
+    const resolvedFit = String(fitPreference || 'regular');
+
+    const existing = findDuplicateMeasurementProfile(data.savedMeasurements, {
+      userId,
+      phone: req.user!.phone,
+      personName: resolvedPersonName,
+      profileName: resolvedProfileName,
+      garmentId: resolvedGarmentId,
+      garmentName: resolvedGarmentName,
+      fitPreference: resolvedFit,
+      measurements: sanitizedMeasurements,
+    });
+
+    if (existing) {
+      existing.updatedAt = new Date().toISOString().split('T')[0];
+      savedProfile = existing;
+      deduplicated = true;
+      return;
+    }
+
+    savedProfile = {
+      id: generateId('prof'),
+      userId,
+      phone: req.user!.phone || '',
+      profileName: resolvedProfileName,
+      personName: resolvedPersonName,
+      gender: gender || req.user!.gender,
+      garmentId: resolvedGarmentId,
+      garmentName: resolvedGarmentName,
+      fitPreference: resolvedFit,
+      measurements: sanitizedMeasurements,
+      updatedAt: new Date().toISOString().split('T')[0]
+    };
+
+    data.savedMeasurements.unshift(savedProfile);
   });
 
-  res.status(201).json({
-    message: 'Measurement profile saved',
-    profile: newProfile
+  res.status(deduplicated ? 200 : 201).json({
+    message: deduplicated
+      ? 'Identical measurement profile already exists; kept existing record'
+      : 'Measurement profile saved',
+    profile: savedProfile,
+    deduplicated
   });
 });
 

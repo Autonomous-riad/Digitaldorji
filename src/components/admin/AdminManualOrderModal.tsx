@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { adminApi, productStudioApi } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
 import { formatBDT, toBengaliNumerals } from '../../utils/currency';
+import { calculateDeliveryCharge, DELIVERY_FEE_CONFIG } from '../../config/deliveryFees';
 import { ModalShell } from '../common/ModalShell';
 import { toast } from 'sonner';
 import {
@@ -106,7 +107,10 @@ export const AdminManualOrderModal: React.FC<AdminManualOrderModalProps> = ({
     String(garments[0]?.basePrice || 850)
   );
   const [fabricCharge, setFabricCharge] = useState<string>('0');
-  const [deliveryCharge, setDeliveryCharge] = useState<string>('0');
+  const [deliveryZone, setDeliveryZone] = useState<'chattogram' | 'dhaka' | 'outside' | 'pickup'>('chattogram');
+  const [deliveryFeeOverridden, setDeliveryFeeOverridden] = useState<boolean>(false);
+  const [deliveryFeeOverrideInput, setDeliveryFeeOverrideInput] = useState<string>('0');
+  const [deliveryFeeOverrideReason, setDeliveryFeeOverrideReason] = useState<string>('');
   const [advancePaid, setAdvancePaid] = useState<string>('0');
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'bkash' | 'nagad' | 'cod'>('cash');
   const [submitting, setSubmitting] = useState(false);
@@ -381,15 +385,56 @@ export const AdminManualOrderModal: React.FC<AdminManualOrderModalProps> = ({
     return 0;
   }, [orderType, urgency, tailoringCharge, shopSettings]);
 
-  const grandTotal = useMemo(() => {
-    const del = Math.max(0, Number(deliveryCharge) || 0);
+  const itemsSubtotal = useMemo(() => {
     if (orderType === 'ready_made') {
-      return rmSubtotal + del;
+      return rmSubtotal;
     }
     const base = Math.max(0, Number(tailoringCharge) || 0);
     const fab = orderType === 'fabric_and_tailoring' ? Math.max(0, Number(fabricCharge) || 0) : 0;
-    return base + fab + expressSurcharge + del;
-  }, [tailoringCharge, fabricCharge, orderType, expressSurcharge, deliveryCharge, rmSubtotal]);
+    return base + fab + expressSurcharge;
+  }, [orderType, rmSubtotal, tailoringCharge, fabricCharge, expressSurcharge]);
+
+  const deliveryDistrictForZone = useMemo(() => {
+    if (deliveryZone === 'dhaka') return 'Dhaka';
+    if (deliveryZone === 'outside') return 'Outside Dhaka & Chattogram';
+    return 'Chattogram';
+  }, [deliveryZone]);
+
+  const deliveryFeeCalc = useMemo(() => {
+    if (deliveryZone === 'pickup') {
+      return {
+        deliveryFee: 0,
+        baseDeliveryFee: 0,
+        waivedByFreeThreshold: false,
+        freeDeliveryAbove: shopSettings?.freeDeliveryAbove ?? DELIVERY_FEE_CONFIG.freeDeliveryAbove,
+      };
+    }
+    const res = calculateDeliveryCharge({
+      district: deliveryDistrictForZone,
+      subtotal: itemsSubtotal,
+      orderType:
+        orderType === 'ready_made'
+          ? 'ready_made'
+          : orderType === 'fabric_and_tailoring'
+          ? 'tailoring_shop_fabric'
+          : 'tailoring_own_fabric',
+      settings: shopSettings,
+    });
+    return {
+      deliveryFee: res.deliveryFee,
+      baseDeliveryFee: res.baseDeliveryFee,
+      waivedByFreeThreshold: res.waivedByFreeThreshold,
+      freeDeliveryAbove: res.freeDeliveryAbove,
+    };
+  }, [deliveryZone, deliveryDistrictForZone, itemsSubtotal, orderType, shopSettings]);
+
+  const effectiveDeliveryFee = deliveryFeeOverridden
+    ? Math.max(0, Number(deliveryFeeOverrideInput) || 0)
+    : deliveryFeeCalc.deliveryFee;
+
+  const grandTotal = useMemo(() => {
+    return itemsSubtotal + effectiveDeliveryFee;
+  }, [itemsSubtotal, effectiveDeliveryFee]);
 
   const advanceNum = Math.min(grandTotal, Math.max(0, Number(advancePaid) || 0));
   const balanceDue = Math.max(0, grandTotal - advanceNum);
@@ -438,7 +483,8 @@ export const AdminManualOrderModal: React.FC<AdminManualOrderModalProps> = ({
           customerName: cleanName,
           customerPhone: cleanPhone,
           address: customerAddress.trim() || shopSettings?.address || 'Walk-in Atelier Counter',
-          district: shopSettings?.shopCity || 'Chattogram',
+          district: deliveryDistrictForZone,
+          deliveryZone,
           items: rmCart.map((i) => ({
             productId: i.productId,
             variantId: i.variantId,
@@ -446,7 +492,9 @@ export const AdminManualOrderModal: React.FC<AdminManualOrderModalProps> = ({
             color: i.color,
             quantity: i.quantity,
           })),
-          deliveryCharge: Math.max(0, Number(deliveryCharge) || 0),
+          deliveryCharge: effectiveDeliveryFee,
+          deliveryFeeOverridden,
+          deliveryFeeOverrideReason: deliveryFeeOverridden ? deliveryFeeOverrideReason.trim() : undefined,
           advancePaid: advanceNum,
           paymentMethod,
           notes: tailorNotes.trim(),
@@ -496,7 +544,8 @@ export const AdminManualOrderModal: React.FC<AdminManualOrderModalProps> = ({
         customerName: cleanName,
         customerPhone: cleanPhone,
         address: customerAddress.trim() || shopSettings?.address || 'Walk-in Atelier Counter',
-        district: shopSettings?.shopCity || 'Chattogram',
+        district: deliveryDistrictForZone,
+        deliveryZone,
         garmentId: selectedGarmentId,
         fabricSource: orderType === 'fabric_and_tailoring' ? 'shop_fabric' : 'own_fabric',
         fabricId: orderType === 'fabric_and_tailoring' ? selectedFabricId : undefined,
@@ -508,7 +557,9 @@ export const AdminManualOrderModal: React.FC<AdminManualOrderModalProps> = ({
         urgency,
         customStitchingPrice: Math.max(0, Number(tailoringCharge) || 0),
         fabricCharge: orderType === 'fabric_and_tailoring' ? Math.max(0, Number(fabricCharge) || 0) : 0,
-        deliveryCharge: Math.max(0, Number(deliveryCharge) || 0),
+        deliveryCharge: effectiveDeliveryFee,
+        deliveryFeeOverridden,
+        deliveryFeeOverrideReason: deliveryFeeOverridden ? deliveryFeeOverrideReason.trim() : undefined,
         advancePaid: advanceNum,
         paymentMethod,
         notes: tailorNotes.trim(),
@@ -1011,17 +1062,106 @@ export const AdminManualOrderModal: React.FC<AdminManualOrderModalProps> = ({
             </div>
           )}
 
-          <div>
+          <div className="col-span-2">
             <label className="block font-semibold text-[#334155] mb-1">
-              {t('Delivery Fee (৳)', 'ডেলিভারি ফি (৳)')}
+              {t('Delivery Zone (Auto Fee)', 'ডেলিভারি জোন (স্বয়ংক্রিয় ফি)')}
             </label>
-            <input
-              type="number"
-              min="0"
-              value={deliveryCharge}
-              onChange={(e) => setDeliveryCharge(e.target.value)}
-              className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#C5CBD4] font-mono text-sm sm:text-xs text-[#0F172A]"
-            />
+            <select
+              value={deliveryZone}
+              onChange={(e) => {
+                const nextZone = e.target.value as 'chattogram' | 'dhaka' | 'outside' | 'pickup';
+                setDeliveryZone(nextZone);
+              }}
+              className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#C5CBD4] text-sm sm:text-xs font-semibold text-[#0F172A]"
+            >
+              <option value="chattogram">
+                {t(
+                  `Chattogram District (${fmtMoney(shopSettings?.chattogramCityDeliveryFee ?? DELIVERY_FEE_CONFIG.chattogramLocalFee)})`,
+                  `চট্টগ্রাম জেলা (${fmtMoney(shopSettings?.chattogramCityDeliveryFee ?? DELIVERY_FEE_CONFIG.chattogramLocalFee)})`
+                )}
+              </option>
+              <option value="dhaka">
+                {t(
+                  `Dhaka (${fmtMoney(shopSettings?.dhakaDeliveryFee ?? DELIVERY_FEE_CONFIG.dhakaFee)})`,
+                  `ঢাকা (${fmtMoney(shopSettings?.dhakaDeliveryFee ?? DELIVERY_FEE_CONFIG.dhakaFee)})`
+                )}
+              </option>
+              <option value="outside">
+                {t(
+                  `Outside Dhaka & Chattogram (${fmtMoney(shopSettings?.nationwideCourierFee ?? DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee)})`,
+                  `ঢাকা ও চট্টগ্রামের বাইরে (${fmtMoney(shopSettings?.nationwideCourierFee ?? DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee)})`
+                )}
+              </option>
+              <option value="pickup">
+                {t('Shop Counter Pickup (৳0)', 'দোকান থেকে পিকআপ (৳০)')}
+              </option>
+            </select>
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span className="font-mono font-semibold text-[#0F172A]">
+                {t('Delivery Fee:', 'ডেলিভারি ফি:')}{' '}
+                <strong className={effectiveDeliveryFee === 0 ? 'text-emerald-700' : 'text-[#0F172A]'}>
+                  {fmtMoney(effectiveDeliveryFee)}
+                </strong>
+                {!deliveryFeeOverridden && deliveryFeeCalc.waivedByFreeThreshold && (
+                  <span className="ml-1.5 font-sans text-emerald-700">
+                    ({t(
+                      `Free on ${fmtMoney(deliveryFeeCalc.freeDeliveryAbove || 3000)}+`,
+                      `${fmtMoney(deliveryFeeCalc.freeDeliveryAbove || 3000)}+ অর্ডারে ফ্রি`
+                    )})
+                  </span>
+                )}
+                {deliveryFeeOverridden && (
+                  <span className="ml-1.5 font-sans text-amber-800 font-bold">
+                    ({t('Manual Override', 'ম্যানুয়াল ওভাররাইড')})
+                  </span>
+                )}
+              </span>
+
+              <label className="inline-flex items-center gap-1.5 text-[#334155] font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={deliveryFeeOverridden}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setDeliveryFeeOverridden(checked);
+                    if (checked) {
+                      setDeliveryFeeOverrideInput(String(deliveryFeeCalc.deliveryFee));
+                    }
+                  }}
+                  className="accent-[#1E293B]"
+                />
+                <span>{t('Override fee', 'ফি পরিবর্তন')}</span>
+              </label>
+            </div>
+
+            {deliveryFeeOverridden && (
+              <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200">
+                <div>
+                  <label className="block text-[11px] font-semibold text-amber-950 mb-1">
+                    {t('Override Delivery Fee (৳)', 'কাস্টম ডেলিভারি ফি (৳)')}
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={deliveryFeeOverrideInput}
+                    onChange={(e) => setDeliveryFeeOverrideInput(e.target.value)}
+                    className="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 font-mono text-xs text-[#0F172A]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-amber-950 mb-1">
+                    {t('Override Reason', 'পরিবর্তনের কারণ')}
+                  </label>
+                  <input
+                    type="text"
+                    value={deliveryFeeOverrideReason}
+                    onChange={(e) => setDeliveryFeeOverrideReason(e.target.value)}
+                    placeholder={t('e.g., VIP waived fee', 'যেমন: ভিআইপি ছাড়')}
+                    className="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 text-xs text-[#0F172A]"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           <div>

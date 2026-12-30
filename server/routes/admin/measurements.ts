@@ -3,6 +3,10 @@ import { db } from '../../db';
 import { AuthenticatedRequest } from '../../auth';
 import { requireAnyPermission } from '../../lib/permissions';
 import { normalizePhoneDigits, generateId } from '../../lib/security';
+import {
+  findDuplicateMeasurementProfile,
+  normalizeMeasurementEntries,
+} from '../../lib/measurementDedup';
 
 const hasValidMeasurementEntries = (m: any): boolean => {
   if (!m || typeof m !== 'object') return false;
@@ -72,15 +76,10 @@ export function registerAdminMeasurementRoutes(adminRouter: Router) {
       return res.status(400).json({ error: 'Please provide at least one valid measurement value.' });
     }
 
-    const sanitizedMeasurements: Record<string, number> = {};
-    for (const [k, v] of Object.entries(measurements || {})) {
-      const num = Number(v);
-      if (k.trim() && Number.isFinite(num) && num > 0) {
-        sanitizedMeasurements[k.trim()] = Number(num.toFixed(2));
-      }
-    }
+    const sanitizedMeasurements = normalizeMeasurementEntries(measurements);
 
-    let createdProfile: any = null;
+    let savedProfile: any = null;
+    let deduplicated = false;
     db.mutate((data) => {
       if (!Array.isArray(data.savedMeasurements)) data.savedMeasurements = [];
       const cleanPhone = String(phone || '').trim();
@@ -91,28 +90,61 @@ export function registerAdminMeasurementRoutes(adminRouter: Router) {
           ? (data.users || []).find((u) => u.role === 'customer' && normalizePhoneDigits(u.phone) === targetPhoneDigits)
           : undefined);
 
-      createdProfile = {
+      const resolvedUserId = matchedUser?.id || userId || '';
+      const resolvedPhone = cleanPhone || matchedUser?.phone || '';
+      const resolvedProfileName = String(profileName).trim();
+      const resolvedPersonName = String(personName || matchedUser?.name || 'Customer').trim();
+      const resolvedGarmentId = String(garmentId || 'general');
+      const resolvedGarmentName = String(garmentName || 'Bespoke Garment').trim();
+      const resolvedFit = String(fitPreference || 'regular');
+
+      const existing = findDuplicateMeasurementProfile(data.savedMeasurements, {
+        userId: resolvedUserId,
+        phone: resolvedPhone,
+        personName: resolvedPersonName,
+        profileName: resolvedProfileName,
+        garmentId: resolvedGarmentId,
+        garmentName: resolvedGarmentName,
+        fitPreference: resolvedFit,
+        measurements: sanitizedMeasurements,
+      });
+
+      if (existing) {
+        if (notes !== undefined && String(notes).trim()) {
+          existing.notes = String(notes).trim();
+        }
+        existing.updatedBy = req.user?.name || 'Tailor Staff';
+        existing.updatedAt = new Date().toISOString().split('T')[0];
+        savedProfile = existing;
+        deduplicated = true;
+        return;
+      }
+
+      savedProfile = {
         id: generateId('prof'),
-        userId: matchedUser?.id || userId || '',
-        phone: cleanPhone || matchedUser?.phone || '',
-        profileName: String(profileName).trim(),
-        personName: String(personName || matchedUser?.name || 'Customer').trim(),
+        userId: resolvedUserId,
+        phone: resolvedPhone,
+        profileName: resolvedProfileName,
+        personName: resolvedPersonName,
         gender: String(gender || matchedUser?.gender || 'men'),
-        garmentId: String(garmentId || 'general'),
-        garmentName: String(garmentName || 'Bespoke Garment').trim(),
-        fitPreference: String(fitPreference || 'regular'),
+        garmentId: resolvedGarmentId,
+        garmentName: resolvedGarmentName,
+        fitPreference: resolvedFit,
         notes: String(notes || '').trim(),
         measurements: sanitizedMeasurements,
         updatedBy: req.user?.name || 'Tailor Staff',
         updatedAt: new Date().toISOString().split('T')[0],
       };
 
-      data.savedMeasurements.unshift(createdProfile);
+      data.savedMeasurements.unshift(savedProfile);
     });
 
-    res.status(201).json({
-      message: 'Measurement profile saved to vault.',
-      profile: createdProfile,
+    res.status(deduplicated ? 200 : 201).json({
+      message: deduplicated
+        ? 'Identical measurement profile already exists; updated existing record.'
+        : 'Measurement profile saved to vault.',
+      profile: savedProfile,
+      deduplicated,
     });
   });
 

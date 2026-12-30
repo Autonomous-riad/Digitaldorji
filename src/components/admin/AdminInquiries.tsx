@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
 import { hasPermission } from '../../utils/permissions';
-import { toBengaliNumerals } from '../../utils/currency';
+import { safeFormatCount } from '../../utils/currency';
 import { AdminOrdersHubBar } from './AdminOrdersHubBar';
 import { ViewportPortal } from '../common/ViewportPortal';
 import { toast } from 'sonner';
@@ -91,7 +91,7 @@ export const AdminInquiries: React.FC = () => {
   const { lang, t, shopSettings } = useTailor();
   const { navigate } = useRouter();
   const isBn = lang === 'bn';
-  const fmtNum = (val: number | string) => (isBn ? toBengaliNumerals(val) : String(val));
+  const fmtNum = (val: number | string | null | undefined) => safeFormatCount(val, isBn);
 
   const canEdit = hasPermission(user, 'orders', 'edit');
   const canCreateOrder = user?.role === 'admin' || hasPermission(user, 'orders', 'create');
@@ -218,12 +218,19 @@ export const AdminInquiries: React.FC = () => {
     return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
   };
 
+  const safeTotal = Number((counts as any)?.total ?? (counts as any)?.all ?? inquiries.length) || 0;
+  const safeNew = Number((counts as any)?.new) || 0;
+  const safeInProgress = Number((counts as any)?.in_progress) || 0;
+  const safeReplied = Number((counts as any)?.replied) || 0;
+  const safeResolved =
+    Number((counts as any)?.resolvedTotal ?? ((Number((counts as any)?.resolved) || 0) + (Number((counts as any)?.closed) || 0))) || 0;
+
   const filterTabs: Array<{ id: 'all' | InquiryStatus; labelEn: string; labelBn: string; count: number }> = [
-    { id: 'all', labelEn: 'All', labelBn: 'সকল', count: counts.total },
-    { id: 'new', labelEn: 'New', labelBn: 'নতুন', count: counts.new },
-    { id: 'in_progress', labelEn: 'In Progress', labelBn: 'চলমান', count: counts.in_progress },
-    { id: 'replied', labelEn: 'Replied', labelBn: 'উত্তর দেয়া', count: counts.replied },
-    { id: 'resolved', labelEn: 'Resolved', labelBn: 'সমাধান', count: counts.resolved + counts.closed }
+    { id: 'all', labelEn: 'All', labelBn: 'সকল', count: safeTotal },
+    { id: 'new', labelEn: 'New', labelBn: 'নতুন', count: safeNew },
+    { id: 'in_progress', labelEn: 'In Progress', labelBn: 'চলমান', count: safeInProgress },
+    { id: 'replied', labelEn: 'Replied', labelBn: 'উত্তর দেয়া', count: safeReplied },
+    { id: 'resolved', labelEn: 'Resolved', labelBn: 'সমাধান', count: safeResolved }
   ];
 
   return (

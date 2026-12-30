@@ -1,7 +1,7 @@
 import { DatabaseSchema, AuditLogEntry } from '../db';
 import { generateId } from './security';
 
-export const MAX_AUDIT_LOGS = 1000;
+export const MAX_AUDIT_LOGS = 1500;
 
 export type AuditActionCategory =
   | 'order'
@@ -17,10 +17,13 @@ export interface RecordAuditParams {
   action: string;
   targetId?: string;
   targetLabel?: string;
+  orderNumber?: string;
   summary: string;
   actorId?: string;
   actorName?: string;
   actorRole?: string;
+  before?: Record<string, any> | null;
+  after?: Record<string, any> | null;
   meta?: Record<string, any>;
 }
 
@@ -36,12 +39,15 @@ export function appendAuditLog(data: DatabaseSchema, params: RecordAuditParams):
     category: params.category,
     action: params.action,
     targetId: params.targetId || '',
-    targetLabel: params.targetLabel || '',
-    summary: String(params.summary || '').slice(0, 400),
+    targetLabel: params.targetLabel || params.orderNumber || '',
+    ...(params.orderNumber ? { orderNumber: params.orderNumber } : {}),
+    summary: String(params.summary || '').slice(0, 500),
     actorId: params.actorId || 'system',
     actorName: params.actorName || 'System',
     actorRole: params.actorRole || 'admin',
     timestamp: new Date().toISOString(),
+    ...(params.before !== undefined ? { before: params.before } : {}),
+    ...(params.after !== undefined ? { after: params.after } : {}),
     ...(params.meta ? { meta: params.meta } : {}),
   };
   data.auditLogs.unshift(entry);

@@ -47,6 +47,7 @@ import {
   extractCanonicalPhone,
   formatSafeDisplayPhone,
 } from '../src/config/contactInfo';
+import { reconcileOrderIntegrity } from './lib/orderIntegrity';
 
 export interface UserPermissions {
   canFollowUpOrders: boolean;
@@ -366,11 +367,14 @@ export interface AuditLogEntry {
   action: string;
   targetId: string;
   targetLabel: string;
+  orderNumber?: string;
   summary: string;
   actorId: string;
   actorName: string;
   actorRole: string;
   timestamp: string;
+  before?: Record<string, any> | null;
+  after?: Record<string, any> | null;
   meta?: Record<string, any>;
 }
 
@@ -1272,6 +1276,19 @@ class Database {
             }
           }
           (merged as any)._migrated_verified_ratings_only_v1 = true;
+          accessoriesBackfilled = true;
+        }
+
+        // One-time & on-load idempotent order/payment integrity reconciliation migration
+        const integrityReport = reconcileOrderIntegrity(merged);
+        if (integrityReport.changes.length > 0 || !(merged as any)._migrated_order_integrity_v1) {
+          (merged as any)._migrated_order_integrity_v1 = true;
+          if (integrityReport.changes.length > 0) {
+            (merged as any).lastIntegrityMigration = integrityReport;
+            console.log(
+              `[IntegrityMigration] Reconciled ${integrityReport.repairedOrdersCount} order(s) and ${integrityReport.repairedPickupsCount} pickup(s).`
+            );
+          }
           accessoriesBackfilled = true;
         }
 

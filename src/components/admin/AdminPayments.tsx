@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { adminApi } from '../../services/api';
+import { adminApi, paymentApi, ADMIN_COUNTS_CHANGED_EVENT } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { hasPermission } from '../../utils/permissions';
-import { formatBDT, toBengaliNumerals } from '../../utils/currency';
+import { formatBDT, safeFormatCount } from '../../utils/currency';
 import { ModalShell } from '../common/ModalShell';
+import { AdminActionConfirmModal } from './AdminActionConfirmModal';
 import { toast } from 'sonner';
 import {
   CreditCard,
@@ -36,6 +37,8 @@ interface PaymentItem {
   amount: number;
   advancePaid: number;
   balanceDue: number;
+  refundAmount: number;
+  isRefunded?: boolean;
   method: string;
   status: string;
   trxId: string;
@@ -78,7 +81,7 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
   const canOpenOrders = user?.role === 'admin' || hasPermission(user, 'orders', 'view');
 
   const isBn = lang === 'bn';
-  const fmtNum = (val: number | string) => (isBn ? toBengaliNumerals(val) : String(val));
+  const fmtNum = (val: number | string | null | undefined) => safeFormatCount(val, isBn);
   const fmtMoney = (val: number | string | null | undefined) =>
     formatBDT(val, { useBanglaNumerals: isBn });
 
@@ -94,13 +97,27 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Verify / Edit / Partial / Refund modal state
+  // Verify / Edit / Partial modal state
   const [editingPayment, setEditingPayment] = useState<PaymentItem | null>(null);
   const [modalStatus, setModalStatus] = useState<string>('paid');
   const [modalPaidAmount, setModalPaidAmount] = useState<string>('');
   const [modalTrxId, setModalTrxId] = useState<string>('');
   const [modalNote, setModalNote] = useState<string>('');
   const [savingModal, setSavingModal] = useState(false);
+
+  // Dedicated Refund modal state (requires amount + reason)
+  const [refundTarget, setRefundTarget] = useState<PaymentItem | null>(null);
+  const [refundAmountInput, setRefundAmountInput] = useState<string>('');
+  const [refundReasonInput, setRefundReasonInput] = useState<string>('');
+  const [submittingRefund, setSubmittingRefund] = useState(false);
+
+  // Confirmation modal state for Approve, Reverse, and Manage Save
+  const [confirmAction, setConfirmAction] = useState<{
+    type: 'approve_full' | 'reverse_payment' | 'save_manage';
+    item: PaymentItem;
+    amount?: number;
+    nextStatus?: string;
+  } | null>(null);
 
   const normalizePayment = (p: any): PaymentItem => {
     const amount = Math.max(0, Number(p.amount) || 0);
@@ -119,6 +136,9 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
     const balanceDue =
       refunded || isCancelled || verified ? 0 : Math.max(0, amount - advancePaid);
 
+    const refundRaw = Number(p.refundAmount ?? p.refund_amount ?? 0);
+    const refundAmount = Number.isFinite(refundRaw) && refundRaw > 0 ? refundRaw : 0;
+
     return {
       id: p.id || `pay-${p.orderId}`,
       orderId: p.orderId,
@@ -126,11 +146,13 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
       orderType: p.orderType === 'ready_made' ? 'ready_made' : 'bespoke',
       orderStage: p.orderStage,
       isCancelled,
+      isRefunded: Boolean(p.isRefunded || refunded || refundAmount > 0),
       customerName: p.customerName || t('Customer', 'গ্রাহক'),
       customerPhone: p.customerPhone || '',
       amount,
       advancePaid,
       balanceDue,
+      refundAmount,
       method: p.paymentMethod || p.method || 'cod',
       status,
       trxId: String(p.transactionId || p.trxId || '').trim(),
@@ -193,9 +215,21 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
 
   useEffect(() => {
     fetchPayments();
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefresh = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => fetchPayments(), 250);
+    };
+    window.addEventListener(ADMIN_COUNTS_CHANGED_EVENT, scheduleRefresh);
+    window.addEventListener('digitaldorji:order_updated', scheduleRefresh);
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener(ADMIN_COUNTS_CHANGED_EVENT, scheduleRefresh);
+      window.removeEventListener('digitaldorji:order_updated', scheduleRefresh);
+    };
   }, []);
 
-  const handleQuickApprove = async (payment: PaymentItem) => {
+  const executeQuickApprove = async (payment: PaymentItem) => {
     if (!canVerifyPayment) {
       toast.error(
         t('You do not have permission to verify payments.', 'পেমেন্ট অনুমোদন করার অনুমতি আপনার নেই।')
@@ -213,6 +247,7 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
           `${payment.orderNumber}-এর সম্পূর্ণ পেমেন্ট অনুমোদিত হয়েছে`
         )
       );
+      setConfirmAction(null);
       await fetchPayments();
       onPaymentUpdated?.();
     } catch (err: any) {
@@ -222,10 +257,31 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
     }
   };
 
+  const executeReversePayment = async (payment: PaymentItem, reason?: string) => {
+    if (!canVerifyPayment) return;
+    setVerifyingId(payment.orderId);
+    try {
+      const res = await paymentApi.reversePayment(payment.orderId, reason);
+      toast.success(
+        t(
+          res?.message || `Reversed collection for ${payment.orderNumber}`,
+          res?.messageBn || `${payment.orderNumber}-এর পেমেন্ট আদায় রিভার্স করা হয়েছে`
+        )
+      );
+      setConfirmAction(null);
+      await fetchPayments();
+      onPaymentUpdated?.();
+    } catch (err: any) {
+      toast.error(err.message || t('Failed to reverse payment collection', 'পেমেন্ট রিভার্স করা যায়নি'));
+    } finally {
+      setVerifyingId(null);
+    }
+  };
+
   const openManageModal = (item: PaymentItem) => {
     setEditingPayment(item);
     const normalized = String(item.status || 'pending').toLowerCase();
-    if (normalized === 'paid' || normalized === 'cod_collected' || normalized === 'refunded' || normalized === 'cod_pending') {
+    if (normalized === 'paid' || normalized === 'cod_collected' || normalized === 'cod_pending') {
       setModalStatus(normalized === 'cod_collected' ? 'paid' : normalized);
     } else {
       setModalStatus('paid');
@@ -235,25 +291,40 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
     setModalNote(item.paymentNote || '');
   };
 
+  const openRefundModal = (item: PaymentItem) => {
+    setRefundTarget(item);
+    setRefundAmountInput(String(item.advancePaid || ''));
+    setRefundReasonInput('');
+  };
+
   const handleModalStatusChange = (next: string) => {
     setModalStatus(next);
     if (!editingPayment) return;
     if (next === 'paid' || next === 'cod_collected') {
       setModalPaidAmount(String(editingPayment.amount));
-    } else if (next === 'refunded') {
-      setModalPaidAmount('0');
     }
   };
 
-  const handleSavePaymentModal = async (e: React.FormEvent) => {
+  const handleSavePaymentModal = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingPayment || !canVerifyPayment) return;
-
     const paidNum =
       modalStatus === 'paid' || modalStatus === 'cod_collected'
         ? editingPayment.amount
-        : modalStatus === 'refunded'
-        ? 0
+        : Math.max(0, Math.min(editingPayment.amount, Number(modalPaidAmount) || 0));
+    setConfirmAction({
+      type: 'save_manage',
+      item: editingPayment,
+      amount: paidNum,
+      nextStatus: modalStatus,
+    });
+  };
+
+  const executeSavePaymentModal = async () => {
+    if (!editingPayment || !canVerifyPayment) return;
+    const paidNum =
+      modalStatus === 'paid' || modalStatus === 'cod_collected'
+        ? editingPayment.amount
         : Math.max(0, Math.min(editingPayment.amount, Number(modalPaidAmount) || 0));
 
     setSavingModal(true);
@@ -273,6 +344,7 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
           `${editingPayment.orderNumber}-এর পেমেন্ট তথ্য আপডেট হয়েছে`
         )
       );
+      setConfirmAction(null);
       setEditingPayment(null);
       await fetchPayments();
       onPaymentUpdated?.();
@@ -280,6 +352,51 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
       toast.error(err.message || t('Failed to update payment', 'পেমেন্ট আপডেট করা যায়নি'));
     } finally {
       setSavingModal(false);
+    }
+  };
+
+  const handleConfirmRefund = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!refundTarget || !canVerifyPayment) return;
+    const amountNum = Number(refundAmountInput);
+    const cleanReason = refundReasonInput.trim();
+    if (!Number.isFinite(amountNum) || amountNum <= 0 || amountNum > refundTarget.advancePaid + 0.01) {
+      toast.error(
+        t(
+          `Refund amount must be between ৳1 and ${fmtMoney(refundTarget.advancePaid)}.`,
+          `রিফান্ডের পরিমাণ ৳১ থেকে ${fmtMoney(refundTarget.advancePaid)}-এর মধ্যে হতে হবে।`
+        )
+      );
+      return;
+    }
+    if (cleanReason.length < 3) {
+      toast.error(
+        t('Please enter a refund reason (at least 3 characters).', 'অনুগ্রহ করে কমপক্ষে ৩ অক্ষরের রিফান্ডের কারণ লিখুন।')
+      );
+      return;
+    }
+    setSubmittingRefund(true);
+    try {
+      const res = await paymentApi.refund({
+        orderId: refundTarget.orderId,
+        amount: amountNum,
+        reason: cleanReason,
+      });
+      toast.success(
+        t(
+          res?.message || `Refunded ${fmtMoney(amountNum)} for ${refundTarget.orderNumber}`,
+          res?.messageBn || `${refundTarget.orderNumber}-এর রিফান্ড সম্পন্ন হয়েছে`
+        )
+      );
+      setRefundTarget(null);
+      setRefundAmountInput('');
+      setRefundReasonInput('');
+      await fetchPayments();
+      onPaymentUpdated?.();
+    } catch (err: any) {
+      toast.error(err?.message || t('Failed to issue refund', 'রিফান্ড সম্পন্ন করা যায়নি'));
+    } finally {
+      setSubmittingRefund(false);
     }
   };
 
@@ -310,17 +427,23 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
     const partialCount = active.filter(
       (p) => !isVerifiedStatus(p.status) && p.status !== 'refunded' && p.advancePaid > 0 && p.balanceDue > 0
     ).length;
-    const refundedOrCancelled = payments.filter((p) => p.status === 'refunded' || p.isCancelled);
-    const refundedAmount = payments
-      .filter((p) => p.status === 'refunded')
-      .reduce((sum, p) => sum + p.amount, 0);
+    const refundedRecords = payments.filter((p) => p.status === 'refunded' || p.refundAmount > 0);
+    const cancelledOnlyRecords = payments.filter(
+      (p) => p.isCancelled && p.status !== 'refunded' && !(p.refundAmount > 0)
+    );
+    const refundedAmount = refundedRecords.reduce(
+      (sum, p) => sum + (p.refundAmount > 0 ? p.refundAmount : p.amount),
+      0
+    );
 
     return {
       totalCollected,
       totalDue,
       pendingCount,
       partialCount,
-      refundedOrCancelledCount: refundedOrCancelled.length,
+      refundedCount: refundedRecords.length,
+      cancelledCount: cancelledOnlyRecords.length,
+      refundedOrCancelledCount: refundedRecords.length + cancelledOnlyRecords.length,
       refundedAmount
     };
   }, [payments]);
@@ -512,7 +635,8 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
               {fmtMoney(metrics.refundedAmount)}
             </span>
             <span className="text-[11px] text-[#475569] block mt-0.5">
-              {fmtNum(metrics.refundedOrCancelledCount)} {t('records', 'টি রেকর্ড')}
+              {fmtNum(metrics.refundedCount)} {t('refunded', 'টি রিফান্ড')} · {fmtNum(metrics.cancelledCount)}{' '}
+              {t('cancelled', 'টি বাতিল')}
             </span>
           </div>
           <div className="w-10 h-10 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-[#475569] flex items-center justify-center shrink-0">
@@ -734,29 +858,55 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
                     </a>
                   )}
 
-                  {canVerifyPayment && !item.isCancelled && (
+                  {canVerifyPayment && !item.isCancelled && !refunded && (
                     <>
-                      {!verified && !refunded && (
+                      {!verified && (
                         <button
                           type="button"
-                          onClick={() => handleQuickApprove(item)}
+                          onClick={() =>
+                            setConfirmAction({ type: 'approve_full', item, amount: item.amount })
+                          }
                           disabled={verifyingId === item.orderId}
                           className="flex-1 min-h-[44px] px-3.5 py-2 bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-50 text-[#FCFBF8] rounded-xl text-xs font-semibold cursor-pointer transition-colors"
                         >
                           {verifyingId === item.orderId
                             ? t('Approving...', 'যাচাই হচ্ছে...')
-                            : t('Approve Full', 'সম্পূর্ণ অনুমোদন')}
+                            : t('Mark Paid', 'পরিশোধিত')}
                         </button>
+                      )}
+                      {item.advancePaid > 0 && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmAction({
+                                type: 'reverse_payment',
+                                item,
+                                amount: item.advancePaid,
+                              })
+                            }
+                            disabled={verifyingId === item.orderId}
+                            className="min-h-[44px] px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 rounded-xl border border-amber-200 text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer shrink-0 disabled:opacity-50"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>{t('Reverse', 'রিভার্স')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openRefundModal(item)}
+                            className="min-h-[44px] px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl border border-rose-200 text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer shrink-0"
+                          >
+                            <span>{t('Refund', 'রিফান্ড')}</span>
+                          </button>
+                        </>
                       )}
                       <button
                         type="button"
                         onClick={() => openManageModal(item)}
-                        className={`${
-                          verified || refunded ? 'flex-1' : ''
-                        } min-h-[44px] px-3.5 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0`}
+                        className="min-h-[44px] px-3.5 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
-                        <span>{t('Edit / Refund', 'যাচাই / এডিট')}</span>
+                        <span>{t('Edit', 'এডিট')}</span>
                       </button>
                     </>
                   )}
@@ -889,19 +1039,47 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
                       )}
                     </td>
                     <td className="p-3.5 text-right">
-                      {canVerifyPayment && !item.isCancelled ? (
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          {!verified && !refunded && (
+                      {canVerifyPayment && !item.isCancelled && !refunded ? (
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          {!verified && (
                             <button
                               type="button"
-                              onClick={() => handleQuickApprove(item)}
+                              onClick={() =>
+                                setConfirmAction({ type: 'approve_full', item, amount: item.amount })
+                              }
                               disabled={verifyingId === item.orderId}
                               className="min-h-[36px] px-3 py-1.5 bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-50 text-[#FCFBF8] rounded-xl text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap"
                             >
                               {verifyingId === item.orderId
                                 ? t('Approving...', 'যাচাই হচ্ছে...')
-                                : t('Approve', 'অনুমোদন')}
+                                : t('Mark Paid', 'পরিশোধিত')}
                             </button>
+                          )}
+                          {item.advancePaid > 0 && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setConfirmAction({
+                                    type: 'reverse_payment',
+                                    item,
+                                    amount: item.advancePaid,
+                                  })
+                                }
+                                disabled={verifyingId === item.orderId}
+                                className="min-h-[36px] px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 rounded-xl border border-amber-200 text-xs font-semibold cursor-pointer inline-flex items-center gap-1 whitespace-nowrap disabled:opacity-50"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                <span>{t('Reverse collection', 'আদায় রিভার্স')}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openRefundModal(item)}
+                                className="min-h-[36px] px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl border border-rose-200 text-xs font-semibold cursor-pointer whitespace-nowrap"
+                              >
+                                {t('Refund', 'রিফান্ড')}
+                              </button>
+                            </>
                           )}
                           <button
                             type="button"
@@ -994,7 +1172,6 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
               <option value="paid">{t('Verified / Fully Paid', 'অনুমোদিত (সম্পূর্ণ পরিশোধ)')}</option>
               <option value="pending">{t('Pending / Partial Advance', 'অপেক্ষমাণ / আংশিক অগ্রিম')}</option>
               <option value="cod_pending">{t('COD Pending', 'সিওডি বকেয়া')}</option>
-              <option value="refunded">{t('Refunded', 'রিফান্ড করা হয়েছে')}</option>
             </select>
           </div>
 
@@ -1049,6 +1226,141 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
           </div>
         </ModalShell>
       )}
+
+      {/* Dedicated Refund Modal (Amount + Reason Required) */}
+      {refundTarget && (
+        <ModalShell
+          onClose={() => !submittingRefund && setRefundTarget(null)}
+          onSubmit={handleConfirmRefund}
+          maxWidthClass="max-w-md"
+          panelClassName="bg-[#FCFBF8] border-[#DCE0E6] text-[#0F172A]"
+          headerClassName="border-[#DCE0E6] bg-[#FCFBF8]"
+          footerClassName="border-[#DCE0E6] bg-[#F6F4EF]"
+          title={
+            <span className="text-rose-700 font-serif-title">
+              {t(`Issue Refund · ${refundTarget.orderNumber}`, `রিফান্ড · ${refundTarget.orderNumber}`)}
+            </span>
+          }
+          bodyClassName="p-5 space-y-4 text-xs"
+          footer={
+            <div className="flex items-center justify-end gap-2 text-xs">
+              <button
+                type="button"
+                disabled={submittingRefund}
+                onClick={() => setRefundTarget(null)}
+                className="min-h-[42px] px-4 py-2 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {t('Cancel', 'বাতিল')}
+              </button>
+              <button
+                type="submit"
+                disabled={
+                  submittingRefund ||
+                  !(Number(refundAmountInput) > 0) ||
+                  refundReasonInput.trim().length < 3
+                }
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-bold cursor-pointer disabled:opacity-50"
+              >
+                {submittingRefund
+                  ? t('Processing...', 'প্রক্রিয়াকরণ হচ্ছে...')
+                  : t('Confirm Refund', 'রিফান্ড নিশ্চিত করুন')}
+              </button>
+            </div>
+          }
+        >
+          <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] flex items-center justify-between">
+            <span className="font-semibold text-[#334155]">
+              {t('Paid / Max Refundable', 'পরিশোধিত (সর্বোচ্চ রিফান্ড)')}
+            </span>
+            <span className="font-mono tabular-nums font-bold text-emerald-700">
+              {fmtMoney(refundTarget.advancePaid)}
+            </span>
+          </div>
+          <div>
+            <label className="block font-semibold text-[#0F172A] mb-1">
+              {t('Refund Amount (BDT) *', 'রিফান্ডের পরিমাণ (টাকা) *')}
+            </label>
+            <input
+              type="number"
+              required
+              min={1}
+              max={refundTarget.advancePaid}
+              value={refundAmountInput}
+              onChange={(e) => setRefundAmountInput(e.target.value)}
+              className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#C5CBD4] bg-[#F6F4EF] font-mono font-bold text-[#0F172A]"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-[#0F172A] mb-1">
+              {t('Reason for Refund *', 'রিফান্ডের কারণ *')}
+            </label>
+            <textarea
+              required
+              rows={3}
+              value={refundReasonInput}
+              onChange={(e) => setRefundReasonInput(e.target.value)}
+              placeholder={t(
+                'Enter required reason (at least 3 characters)...',
+                'রিফান্ডের কারণ লিখুন (কমপক্ষে ৩ অক্ষর)...'
+              )}
+              className="w-full p-2.5 rounded-xl border border-[#C5CBD4] bg-[#F6F4EF] text-[#0F172A]"
+            />
+          </div>
+        </ModalShell>
+      )}
+
+      {/* Confirmation Modal for Mark Paid, Reverse Collection, and Manage Save */}
+      <AdminActionConfirmModal
+        open={Boolean(confirmAction)}
+        loading={
+          savingModal ||
+          Boolean(confirmAction && verifyingId === confirmAction.item.orderId)
+        }
+        orderNumber={confirmAction?.item?.orderNumber}
+        tone={confirmAction?.type === 'reverse_payment' ? 'warning' : 'primary'}
+        title={
+          confirmAction?.type === 'approve_full'
+            ? t('Confirm Mark Payment as Paid', 'পেমেন্ট পরিশোধিত নিশ্চিত করুন')
+            : confirmAction?.type === 'reverse_payment'
+            ? t('Reverse Payment Collection', 'পেমেন্ট আদায় রিভার্স করুন')
+            : t('Confirm Payment Update', 'পেমেন্ট পরিবর্তন নিশ্চিত করুন')
+        }
+        highlightLabel={
+          confirmAction?.type === 'approve_full'
+            ? `${t('Mark Paid in Full', 'সম্পূর্ণ পরিশোধিত')}: ${fmtMoney(confirmAction.amount || 0)}`
+            : confirmAction?.type === 'reverse_payment'
+            ? `${t('Reverse Collected Amount', 'রিভার্সের পরিমাণ')}: ${fmtMoney(confirmAction.amount || 0)}`
+            : `${t('Update Status', 'নতুন স্ট্যাটাস')}: ${confirmAction?.nextStatus || ''} (${t('Paid', 'আদায়')}: ${fmtMoney(confirmAction?.amount || 0)})`
+        }
+        description={
+          confirmAction?.type === 'reverse_payment'
+            ? t(
+                'Restores prior payment status and recalculates paid/due totals across Orders, Logistics, Payments, Dashboard, and Reports.',
+                'পূর্বের পেমেন্ট অবস্থা এবং সকল ড্যাশবোর্ড ও রিপোর্টের হিসাব আগের অবস্থায় ফিরিয়ে আনবে।'
+              )
+            : t(
+                'This updates the single canonical payment record across Orders, Logistics, Payments, Dashboard, and Reports.',
+                'এটি অর্ডার, লজিস্টিকস, পেমেন্ট, ড্যাশবোর্ড ও রিপোর্টের একক পেমেন্ট রেকর্ড আপডেট করবে।'
+              )
+        }
+        showOptionalReason={confirmAction?.type === 'reverse_payment'}
+        confirmLabel={
+          confirmAction?.type === 'reverse_payment'
+            ? t('Confirm Reversal', 'রিভার্স নিশ্চিত করুন')
+            : t('Confirm Payment Update', 'নিশ্চিত করুন')
+        }
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={async (reason) => {
+          if (!confirmAction) return;
+          if (confirmAction.type === 'approve_full') {
+            await executeQuickApprove(confirmAction.item);
+          } else if (confirmAction.type === 'reverse_payment') {
+            await executeReversePayment(confirmAction.item, reason);
+          } else if (confirmAction.type === 'save_manage') {
+            await executeSavePaymentModal();
+          }
+        }}
+      />
     </div>
   );
 };

@@ -468,18 +468,46 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
 
       if (isEditing && product?.id) {
         await productStudioApi.updateReadyMadeProduct(product.id, payload);
-        toast.success(
-          isAccessory
-            ? t('Other item saved & live.', 'অন্যান্য পণ্য সেভ হয়েছে।')
-            : t('Ready-Made product saved & live.', 'রেডিমেড প্রোডাক্ট সেভ হয়েছে।')
-        );
+        if (status === 'draft') {
+          toast.success(
+            isAccessory
+              ? t('Other item saved as draft (hidden from storefront).', 'অন্যান্য পণ্য ড্রাফট হিসেবে সেভ হয়েছে (স্টোরফ্রন্ট থেকে গোপন)।')
+              : t('Ready-Made product saved as draft (hidden from storefront).', 'রেডিমেড প্রোডাক্ট ড্রাফট হিসেবে সেভ হয়েছে (স্টোরফ্রন্ট থেকে গোপন)।')
+          );
+        } else if (status === 'archived') {
+          toast.success(
+            isAccessory
+              ? t('Other item archived (hidden from storefront).', 'অন্যান্য পণ্য আর্কাইভ হয়েছে (স্টোরফ্রন্ট থেকে গোপন)।')
+              : t('Ready-Made product archived (hidden from storefront).', 'রেডিমেড প্রোডাক্ট আর্কাইভ হয়েছে (স্টোরফ্রন্ট থেকে গোপন)।')
+          );
+        } else {
+          toast.success(
+            isAccessory
+              ? t('Other item saved & live.', 'অন্যান্য পণ্য সেভ ও লাইভ হয়েছে।')
+              : t('Ready-Made product saved & live.', 'রেডিমেড প্রোডাক্ট সেভ ও লাইভ হয়েছে।')
+          );
+        }
       } else {
         await productStudioApi.createReadyMadeProduct(payload);
-        toast.success(
-          isAccessory
-            ? t('New other item created.', 'নতুন অন্যান্য পণ্য তৈরি হয়েছে।')
-            : t('New Ready-Made product created.', 'নতুন রেডিমেড প্রোডাক্ট তৈরি হয়েছে।')
-        );
+        if (status === 'draft') {
+          toast.success(
+            isAccessory
+              ? t('New other item saved as draft (hidden from storefront).', 'নতুন অন্যান্য পণ্য ড্রাফট হিসেবে সেভ হয়েছে।')
+              : t('New Ready-Made product saved as draft (hidden from storefront).', 'নতুন রেডিমেড প্রোডাক্ট ড্রাফট হিসেবে সেভ হয়েছে।')
+          );
+        } else if (status === 'archived') {
+          toast.success(
+            isAccessory
+              ? t('New other item created as archived.', 'নতুন অন্যান্য পণ্য আর্কাইভ হিসেবে তৈরি হয়েছে।')
+              : t('New Ready-Made product created as archived.', 'নতুন রেডিমেড প্রোডাক্ট আর্কাইভ হিসেবে তৈরি হয়েছে।')
+          );
+        } else {
+          toast.success(
+            isAccessory
+              ? t('New other item created & live.', 'নতুন অন্যান্য পণ্য তৈরি ও লাইভ হয়েছে।')
+              : t('New Ready-Made product created & live.', 'নতুন রেডিমেড প্রোডাক্ট তৈরি ও লাইভ হয়েছে।')
+          );
+        }
       }
       onSaved();
       onClose();

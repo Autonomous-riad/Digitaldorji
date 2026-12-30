@@ -72,6 +72,8 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const audioEnabledRef = useRef(audioEnabled);
   audioEnabledRef.current = audioEnabled;
   const activeStorageKeyRef = useRef(storageKey);
+  const userRef = useRef(user);
+  userRef.current = user;
 
   // Isolate notification feed and refresh SSE scope whenever user signs in, switches account, or logs out
   useEffect(() => {
@@ -113,11 +115,29 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     });
 
     const unsubscribeNotification = realtimeNotificationService.subscribe((incomingNotif, updatedOrder) => {
+      const currentUser = userRef.current;
+      const isAdminOrStaff = currentUser?.role === 'admin' || currentUser?.role === 'staff';
+      const isAdminOnlyEvent = Boolean(
+        incomingNotif.adminOnly ||
+          incomingNotif.type === 'customer_inquiry' ||
+          incomingNotif.type === 'catalog_updated'
+      );
+
+      // Privacy gate: non-admin/staff sessions must never store or display admin-only / inquiry events
+      if (isAdminOnlyEvent && !isAdminOrStaff) {
+        return;
+      }
+
+      const currentPath = typeof window !== 'undefined' ? window.location.pathname : '';
+      const isAdminRoute = currentPath.startsWith('/admin') || currentPath.startsWith('/staff');
+
+      // Always keep admin live views updated via custom event when authenticated as admin/staff
       setNotifications(prev => {
         const exists = prev.some(
           n =>
             n.id === incomingNotif.id ||
-            (n.orderId === incomingNotif.orderId &&
+            (Boolean(n.orderId && incomingNotif.orderId) &&
+              n.orderId === incomingNotif.orderId &&
               n.stage === incomingNotif.stage &&
               Math.abs(new Date(n.timestamp).getTime() - new Date(incomingNotif.timestamp).getTime()) < 3000)
         );
@@ -125,11 +145,21 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         return [incomingNotif, ...prev];
       });
 
-      if (audioEnabledRef.current) {
-        playRealtimeNotificationChime(0.18);
-      }
+      // Determine whether a popup toast should appear on the current route:
+      // - Admin-only / inquiry notifications NEVER pop up on public storefront routes (e.g. /contact)
+      // - Admin/staff browsing public storefront routes should not get popups for other customers' orders
+      const shouldShowPopupToast = isAdminOnlyEvent
+        ? isAdminOrStaff && isAdminRoute
+        : isAdminOrStaff
+        ? isAdminRoute
+        : true;
 
-      setActiveToast(incomingNotif);
+      if (shouldShowPopupToast) {
+        if (audioEnabledRef.current) {
+          playRealtimeNotificationChime(0.18);
+        }
+        setActiveToast(incomingNotif);
+      }
 
       if (typeof window !== 'undefined') {
         const event = new CustomEvent('digitaldorji:order_updated', {
@@ -137,6 +167,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
             orderId: incomingNotif.orderId,
             orderNumber: incomingNotif.orderNumber,
             stage: incomingNotif.stage,
+            type: incomingNotif.type,
             order: updatedOrder,
             notification: incomingNotif
           }

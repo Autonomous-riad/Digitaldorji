@@ -3,11 +3,12 @@ import { useRouter } from '../../context/RouterContext';
 import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
 import { canAccessRoute } from '../../utils/permissions';
-import { adminApi } from '../../services/api';
-import { toBengaliNumerals } from '../../utils/currency';
+import { adminApi, ADMIN_COUNTS_CHANGED_EVENT } from '../../services/api';
+import { safeFormatCount } from '../../utils/currency';
 import { ShoppingBag, Scissors, Truck, Wrench, Users, MessageSquare } from 'lucide-react';
 
 interface HubCounts {
+  allOrders: number;
   workshop: number;
   logistics: number;
   alterations: number;
@@ -19,12 +20,13 @@ export const AdminOrdersHubBar: React.FC = () => {
   const { user } = useAuth();
   const { lang, t } = useTailor();
   const isBn = lang === 'bn';
-  const fmtNum = (val: number) => (isBn ? toBengaliNumerals(val) : String(val));
+  const fmtNum = (val: number | string | null | undefined) => safeFormatCount(val, isBn);
 
   const basePath = currentPath.split('?')[0];
   const isStaffPortal = basePath.startsWith('/staff');
 
   const [counts, setCounts] = useState<HubCounts>({
+    allOrders: 0,
     workshop: 0,
     logistics: 0,
     alterations: 0,
@@ -37,15 +39,16 @@ export const AdminOrdersHubBar: React.FC = () => {
 
     const loadCounts = () => {
       adminApi
-        .getDashboard()
+        .getCounts()
         .then((res: any) => {
-          if (!active || !res?.kpis) return;
-          const k = res.kpis;
+          if (!active || !res?.counts) return;
+          const c = res.counts;
           setCounts({
-            workshop: Number(k.ordersInTailoringCount) || 0,
-            logistics: (Number(k.pendingPickupsCount) || 0) + (Number(k.readyForDeliveryCount) || 0),
-            alterations: Number(k.pendingAlterationsCount) || 0,
-            inquiries: Number(k.newInquiriesCount) || 0,
+            allOrders: Number(c.allOrdersCount) || 0,
+            workshop: Number(c.ordersInTailoringCount) || 0,
+            logistics: Number(c.activeLogisticsCount) || 0,
+            alterations: Number(c.pendingAlterationsCount) || 0,
+            inquiries: Number(c.newInquiriesCount) || 0,
           });
         })
         .catch(() => {});
@@ -56,12 +59,14 @@ export const AdminOrdersHubBar: React.FC = () => {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const handleRealtime = () => {
       if (timer) clearTimeout(timer);
-      timer = setTimeout(loadCounts, 600);
+      timer = setTimeout(loadCounts, 150);
     };
+    window.addEventListener(ADMIN_COUNTS_CHANGED_EVENT, handleRealtime);
     window.addEventListener('digitaldorji:order_updated', handleRealtime);
     return () => {
       active = false;
       if (timer) clearTimeout(timer);
+      window.removeEventListener(ADMIN_COUNTS_CHANGED_EVENT, handleRealtime);
       window.removeEventListener('digitaldorji:order_updated', handleRealtime);
     };
   }, [isStaffPortal, user?.id, basePath]);
@@ -77,7 +82,7 @@ export const AdminOrdersHubBar: React.FC = () => {
       icon: ShoppingBag,
       labelEn: 'All Orders',
       labelBn: 'সকল অর্ডার',
-      count: 0,
+      count: counts.allOrders,
     },
     {
       id: 'workshop',
@@ -132,7 +137,7 @@ export const AdminOrdersHubBar: React.FC = () => {
     <div
       role="tablist"
       aria-label={t('Orders & Customers Navigation', 'অর্ডার ও গ্রাহক নেভিগেশন')}
-      className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:items-center gap-1.5 bg-[#FCFBF8] p-1.5 lg:p-1 rounded-2xl lg:rounded-xl border border-[#DCE0E6]"
+      className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:flex-wrap lg:items-center gap-1.5 bg-[#FCFBF8] p-1.5 lg:p-1.5 rounded-2xl lg:rounded-xl border border-[#DCE0E6] w-full max-w-full"
     >
       {tabs.map((tab) => {
         const Icon = tab.icon;
@@ -146,7 +151,7 @@ export const AdminOrdersHubBar: React.FC = () => {
             role="tab"
             aria-selected={active}
             onClick={() => navigate(tab.path)}
-            className={`min-h-[46px] lg:min-h-[38px] px-2.5 lg:px-3.5 py-2 lg:py-1.5 rounded-xl lg:rounded-lg text-xs lg:text-[13.5px] font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors min-w-0 ${
+            className={`min-h-[44px] lg:min-h-[38px] px-2.5 lg:px-3 py-2 lg:py-1.5 rounded-xl lg:rounded-lg text-xs lg:text-[13px] font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors min-w-0 shrink-0 ${
               active
                 ? 'bg-[#1E293B] text-[#FCFBF8]'
                 : 'text-[#334155] hover:text-[#0F172A] hover:bg-[#EFECE6]'

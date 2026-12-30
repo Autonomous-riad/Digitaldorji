@@ -2,6 +2,7 @@ import React from 'react';
 import { useNotifications } from '../../context/NotificationContext';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
+import { useAuth } from '../../context/AuthContext';
 import { 
   Package, 
   Scissors, 
@@ -11,7 +12,7 @@ import {
   Clock, 
   X, 
   ExternalLink,
-  Radio
+  MessageSquare
 } from 'lucide-react';
 import { NotificationIconType } from '../../types/notifications';
 import { ViewportPortal } from '../common/ViewportPortal';
@@ -19,17 +20,48 @@ import { ViewportPortal } from '../common/ViewportPortal';
 export const RealtimeToastBanner: React.FC = () => {
   const { activeToast, dismissToast, markAsRead } = useNotifications();
   const { t, lang } = useTailor();
-  const { navigate } = useRouter();
+  const { navigate, currentPath } = useRouter();
+  const { user } = useAuth();
 
   if (!activeToast) return null;
 
-  const handleTrackClick = () => {
+  const isAdminOrStaff = user?.role === 'admin' || user?.role === 'staff';
+  const isAdminRoute = currentPath.startsWith('/admin') || currentPath.startsWith('/staff');
+  const isInquiry = activeToast.type === 'customer_inquiry';
+  const isAdminOnlyEvent = Boolean(
+    activeToast.adminOnly || isInquiry || activeToast.type === 'catalog_updated'
+  );
+
+  // Never display admin-only, inquiry, or admin-broadcast order popups on public storefront pages
+  if (isAdminOnlyEvent && (!isAdminOrStaff || !isAdminRoute)) {
+    return null;
+  }
+  if (isAdminOrStaff && !isAdminRoute) {
+    return null;
+  }
+
+  const handleActionClick = () => {
     markAsRead(activeToast.id);
     dismissToast();
-    navigate(`/track-orders?orderId=${encodeURIComponent(activeToast.orderNumber || activeToast.orderId)}&phone=${encodeURIComponent(activeToast.customerPhone || '')}`);
+    if (isInquiry) {
+      navigate('/admin/inquiries');
+      return;
+    }
+    if (isAdminOrStaff && isAdminRoute && (activeToast.orderNumber || activeToast.orderId)) {
+      navigate(`/admin/orders/${encodeURIComponent(activeToast.orderNumber || activeToast.orderId)}`);
+      return;
+    }
+    if (activeToast.orderNumber || activeToast.orderId) {
+      navigate(
+        `/track-orders?orderId=${encodeURIComponent(activeToast.orderNumber || activeToast.orderId)}&phone=${encodeURIComponent(activeToast.customerPhone || '')}`
+      );
+    }
   };
 
   const renderIcon = (type: NotificationIconType) => {
+    if (isInquiry) {
+      return <MessageSquare className="w-5 h-5 text-indigo-700" />;
+    }
     switch (type) {
       case 'fabric_picked':
         return <Package className="w-5 h-5 text-emerald-700" />;
@@ -47,6 +79,11 @@ export const RealtimeToastBanner: React.FC = () => {
     }
   };
 
+  const titleText =
+    lang === 'bn'
+      ? activeToast.stageTitleBn || activeToast.titleBn || ''
+      : activeToast.stageTitleEn || activeToast.titleEn || '';
+
   return (
     <ViewportPortal lockScroll={false}>
       <div 
@@ -62,11 +99,17 @@ export const RealtimeToastBanner: React.FC = () => {
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
             <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400"></span>
           </span>
-          <span>{t('Supabase Realtime Live Update', 'সুপাবেস লাইভ অর্ডার আপডেট')}</span>
+          <span>
+            {isInquiry
+              ? t('New Customer Inquiry', 'নতুন গ্রাহক বার্তা')
+              : t('Live Order Update', 'লাইভ অর্ডার আপডেট')}
+          </span>
         </div>
-        <span className="font-mono bg-white/20 px-1.5 py-0.5 rounded text-xs tracking-wide">
-          {activeToast.orderNumber}
-        </span>
+        {activeToast.orderNumber && (
+          <span className="font-mono bg-white/20 px-1.5 py-0.5 rounded text-xs tracking-wide">
+            {activeToast.orderNumber}
+          </span>
+        )}
       </div>
 
       {/* Main Toast Content */}
@@ -80,7 +123,7 @@ export const RealtimeToastBanner: React.FC = () => {
         <div className="flex-1 min-w-0 space-y-1">
           <div className="flex items-start justify-between gap-2">
             <h4 className="text-sm font-bold text-slate-950 leading-snug">
-              {lang === 'bn' ? activeToast.stageTitleBn : activeToast.stageTitleEn}
+              {titleText}
             </h4>
             <button
               type="button"
@@ -100,10 +143,16 @@ export const RealtimeToastBanner: React.FC = () => {
           <div className="pt-2 flex items-center gap-2">
             <button
               type="button"
-              onClick={handleTrackClick}
+              onClick={handleActionClick}
               className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer"
             >
-              <span>{t('Track Live Status', 'লাইভ অগ্রগতি দেখুন')}</span>
+              <span>
+                {isInquiry
+                  ? t('View Inquiries', 'বার্তা দেখুন')
+                  : isAdminOrStaff && isAdminRoute
+                  ? t('Open Order', 'অর্ডার খুলুন')
+                  : t('Track Live Status', 'লাইভ অগ্রগতি দেখুন')}
+              </span>
               <ExternalLink className="w-3 h-3" />
             </button>
 

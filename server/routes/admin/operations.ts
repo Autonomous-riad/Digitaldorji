@@ -7,6 +7,17 @@ import { normalizePhoneDigits, generateId } from '../../lib/security';
 import { appendAuditLog } from '../../lib/audit';
 import { broadcastServerNotification } from '../realtime';
 import { createAdminOrderNotification } from '../admin';
+import { calculateDeliveryCharge } from '../../../src/config/deliveryFees';
+import { canTransitionStage } from '../../../src/utils/orderTransitions';
+import {
+  resolveCanonicalOrderState,
+  applyCanonicalStageFields,
+  applyCanonicalPaymentFields,
+} from '../../lib/orderIntegrity';
+import {
+  findDuplicateMeasurementProfile,
+  normalizeMeasurementEntries,
+} from '../../lib/measurementDedup';
 
 const ALLOWED_BULK_STAGES = new Set([
   'order_placed',
@@ -69,16 +80,53 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
       const customerEmail = String(body.customerEmail || '').trim().toLowerCase();
       const customerAddress =
         String(body.address ?? body.customerAddress ?? '').trim() || 'Walk-in Shop Counter';
-      const customerDistrict = String(body.district || 'Chattogram').trim();
-      const customerArea = String(body.area || 'Shop Counter').trim();
+      const rawDeliveryZone = String(body.deliveryZone || '').trim().toLowerCase();
+      const deliveryZone: 'chattogram' | 'dhaka' | 'outside' | 'pickup' =
+        rawDeliveryZone === 'dhaka' || rawDeliveryZone === 'outside' || rawDeliveryZone === 'pickup' || rawDeliveryZone === 'chattogram'
+          ? rawDeliveryZone
+          : String(body.district || '').toLowerCase().includes('dhaka')
+          ? 'dhaka'
+          : String(body.district || '').toLowerCase().includes('chattogram') || String(body.district || '').toLowerCase().includes('chittagong')
+          ? 'chattogram'
+          : body.district
+          ? 'outside'
+          : 'chattogram';
+      const customerDistrict =
+        deliveryZone === 'dhaka'
+          ? 'Dhaka'
+          : deliveryZone === 'chattogram' || deliveryZone === 'pickup'
+          ? 'Chattogram'
+          : String(body.district || 'Outside Dhaka & Chattogram').trim();
+      const customerArea = String(body.area || (deliveryZone === 'pickup' ? 'Shop Counter' : customerDistrict)).trim();
       const sourceChannel = ['walk_in', 'phone', 'whatsapp'].includes(String(body.sourceChannel || ''))
         ? String(body.sourceChannel)
         : 'walk_in';
       const paymentMethod = String(body.paymentMethod || 'cash').trim().toLowerCase();
       const advancePaidInput = Math.max(0, Number(body.advancePaid) || 0);
-      const deliveryCharge = Math.max(0, Number(body.deliveryCharge) || 0);
+      const deliveryFeeOverridden = Boolean(body.deliveryFeeOverridden);
+      const deliveryFeeOverrideReason = deliveryFeeOverridden
+        ? String(body.deliveryFeeOverrideReason || '').trim().slice(0, 200)
+        : '';
+      const manualDeliveryChargeInput = Math.max(0, Number(body.deliveryCharge) || 0);
       const discountAmount = Math.max(0, Number(body.discountAmount) || 0);
       const notes = String(body.notes ?? body.tailorNotes ?? '').trim().slice(0, 800);
+
+      const resolveManualDeliveryFee = (orderSubtotal: number, orderType: 'ready_made' | 'tailoring_shop_fabric' | 'tailoring_own_fabric', settings: any) => {
+        if (deliveryZone === 'pickup') {
+          const calculated = 0;
+          const applied = deliveryFeeOverridden ? manualDeliveryChargeInput : 0;
+          return { calculatedDeliveryFee: calculated, appliedDeliveryFee: applied };
+        }
+        const calc = calculateDeliveryCharge({
+          district: deliveryZone === 'dhaka' ? 'Dhaka' : deliveryZone === 'chattogram' ? 'Chattogram' : 'Sylhet',
+          subtotal: orderSubtotal,
+          orderType,
+          settings,
+        });
+        const calculated = calc.deliveryFee;
+        const applied = deliveryFeeOverridden ? manualDeliveryChargeInput : calculated;
+        return { calculatedDeliveryFee: calculated, appliedDeliveryFee: applied };
+      };
 
       if (customerName.length < 2) {
         return res.status(400).json({ error: 'Customer name is required (at least 2 characters).' });
@@ -149,14 +197,21 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
             });
           }
 
-          const total = Math.max(0, subtotal - discountAmount + deliveryCharge);
+          const { calculatedDeliveryFee, appliedDeliveryFee } = resolveManualDeliveryFee(
+            subtotal,
+            'ready_made',
+            data.settings
+          );
+          const total = Math.max(0, subtotal - discountAmount + appliedDeliveryFee);
           const clampedPaid = Math.min(total, advancePaidInput);
           const balanceDue = Math.max(0, total - clampedPaid);
-          const paymentStatus: 'paid' | 'advance_paid' | 'pending' =
+          const paymentStatus: 'paid' | 'advance_paid' | 'cod_pending' | 'pending' =
             clampedPaid >= total && total > 0
               ? 'paid'
               : clampedPaid > 0
               ? 'advance_paid'
+              : paymentMethod === 'cod'
+              ? 'cod_pending'
               : 'pending';
 
           const orderNumber = `RM-${new Date().getFullYear().toString().slice(-2)}${String(
@@ -181,7 +236,13 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
             items: builtItems,
             subtotal,
             discount: discountAmount,
-            delivery_charge: deliveryCharge,
+            delivery_charge: appliedDeliveryFee,
+            deliveryZone,
+            calculatedDeliveryFee,
+            deliveryFeeOverridden,
+            ...(deliveryFeeOverridden && deliveryFeeOverrideReason
+              ? { deliveryFeeOverrideReason }
+              : {}),
             total,
             advance_paid: clampedPaid,
             balance_due: balanceDue,
@@ -194,13 +255,25 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
             status_history: [
               {
                 status: 'Confirmed',
+                stage: 'confirmed',
+                changedBy: actorName,
                 timestamp: nowIso,
-                note: `Manual ${sourceChannel.replace('_', ' ')} order created by ${actorName}`,
+                note: `Manual ${sourceChannel.replace('_', ' ')} order created by ${actorName}${
+                  deliveryFeeOverridden ? ` (Delivery fee manually overridden: ৳${calculatedDeliveryFee} → ৳${appliedDeliveryFee})` : ''
+                }`,
               },
             ],
             created_at: nowIso,
             updated_at: nowIso,
           };
+
+          applyCanonicalStageFields(newOrder, true, 'confirmed', data);
+          applyCanonicalPaymentFields(
+            newOrder,
+            true,
+            { paymentStatus, paidAmount: clampedPaid, dueAmount: balanceDue },
+            data
+          );
 
           if (!Array.isArray(data.ready_made_orders)) data.ready_made_orders = [];
           data.ready_made_orders.unshift(newOrder);
@@ -211,10 +284,22 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
             action: 'manual_order_created',
             targetId: newOrder.id,
             targetLabel: orderNumber,
-            summary: `Created manual Ready-Made order ${orderNumber} for ${customerName} (৳${total}, Paid: ৳${clampedPaid})`,
+            orderNumber,
+            summary: `Created manual Ready-Made order ${orderNumber} for ${customerName} (৳${total}, Delivery: ৳${appliedDeliveryFee}${deliveryFeeOverridden ? ' [OVERRIDE]' : ''}, Paid: ৳${clampedPaid})`,
             actorId: req.user?.id,
             actorName,
             actorRole: req.user?.role,
+            after: {
+              stage: 'confirmed',
+              paymentStatus,
+              total,
+              paidAmount: clampedPaid,
+              dueAmount: balanceDue,
+              deliveryZone,
+              deliveryCharge: appliedDeliveryFee,
+              calculatedDeliveryFee,
+              deliveryFeeOverridden,
+            },
           });
         });
 
@@ -307,10 +392,15 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
             : 0;
 
         const subtotal = stitchingBase + fabricCost + urgencyFee;
-        const grandTotal = Math.max(0, subtotal - discountAmount + deliveryCharge);
+        const { calculatedDeliveryFee, appliedDeliveryFee } = resolveManualDeliveryFee(
+          subtotal,
+          fabricSource === 'shop_fabric' ? 'tailoring_shop_fabric' : 'tailoring_own_fabric',
+          settings
+        );
+        const grandTotal = Math.max(0, subtotal - discountAmount + appliedDeliveryFee);
         const clampedPaid = Math.min(grandTotal, advancePaidInput);
         const balanceDue = Math.max(0, grandTotal - clampedPaid);
-        const paymentStatus =
+        const paymentStatus: 'paid' | 'advance_paid' | 'cod_pending' | 'pending' =
           clampedPaid >= grandTotal && grandTotal > 0
             ? 'paid'
             : clampedPaid > 0
@@ -385,7 +475,13 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
           deliverySpeedFee: urgencyFee,
           stitchingCharge: stitchingBase,
           fabricCost,
-          deliveryCharge,
+          deliveryCharge: appliedDeliveryFee,
+          deliveryZone,
+          calculatedDeliveryFee,
+          deliveryFeeOverridden,
+          ...(deliveryFeeOverridden && deliveryFeeOverrideReason
+            ? { deliveryFeeOverrideReason }
+            : {}),
           discount: discountAmount,
           subtotal,
           grandTotal,
@@ -425,36 +521,65 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
             {
               stage: initialStage,
               timestamp: nowIso,
-              note: `Manual ${sourceChannel.replace('_', ' ')} order created by ${actorName}`,
-              updatedBy: actorName,
+              changedBy: actorName,
+              noteEn: `Manual ${sourceChannel.replace('_', ' ')} order created by ${actorName}${
+                deliveryFeeOverridden ? ` (Delivery fee manually overridden: ৳${calculatedDeliveryFee} → ৳${appliedDeliveryFee})` : ''
+              }`,
+              noteBn: `${actorName} কর্তৃক ম্যানুয়াল অর্ডার তৈরি করা হয়েছে`,
             },
           ],
           createdAt: nowIso,
           updatedAt: nowIso,
         };
 
+        applyCanonicalStageFields(order, false, initialStage, data);
+        applyCanonicalPaymentFields(
+          order,
+          false,
+          { paymentStatus, paidAmount: clampedPaid, dueAmount: balanceDue },
+          data
+        );
+
         if (!Array.isArray(data.orders)) data.orders = [];
         data.orders.unshift(order);
         createdOrder = order;
 
-        // Save customer measurements to vault using canonical SavedMeasurementProfile schema
+        // Save customer measurements to vault using canonical SavedMeasurementProfile schema (deduplicated)
         if (body.saveMeasurementsToVault && Object.keys(measurements).length > 0) {
           if (!Array.isArray(data.savedMeasurements)) data.savedMeasurements = [];
-          data.savedMeasurements.unshift({
-            id: generateId('meas'),
+          const normalizedMeas = normalizeMeasurementEntries(measurements);
+          const resolvedProfileName = `${customerName} - ${garment.nameEn}`;
+          const resolvedFit = body.fitPreference || 'regular';
+          const existingProfile = findDuplicateMeasurementProfile(data.savedMeasurements, {
             userId: matchedUser?.id || undefined,
-            profileName: `${customerName} - ${garment.nameEn}`,
-            personName: customerName,
             phone: customerPhone,
+            personName: customerName,
+            profileName: resolvedProfileName,
             garmentId: garment.id,
             garmentName: garment.nameEn,
-            gender: garment.gender || garment.category || 'men',
-            fitPreference: body.fitPreference || 'regular',
-            measurements,
-            notes,
-            createdAt: nowIso,
-            updatedAt: nowIso,
+            fitPreference: resolvedFit,
+            measurements: normalizedMeas,
           });
+          if (existingProfile) {
+            if (notes) existingProfile.notes = notes;
+            existingProfile.updatedAt = nowIso;
+          } else if (Object.keys(normalizedMeas).length > 0) {
+            data.savedMeasurements.unshift({
+              id: generateId('meas'),
+              userId: matchedUser?.id || undefined,
+              profileName: resolvedProfileName,
+              personName: customerName,
+              phone: customerPhone,
+              garmentId: garment.id,
+              garmentName: garment.nameEn,
+              gender: garment.gender || garment.category || 'men',
+              fitPreference: resolvedFit,
+              measurements: normalizedMeas,
+              notes,
+              createdAt: nowIso,
+              updatedAt: nowIso,
+            });
+          }
         }
 
         appendAuditLog(data, {
@@ -462,10 +587,22 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
           action: 'manual_order_created',
           targetId: order.id,
           targetLabel: orderNumber,
-          summary: `Created manual tailoring order ${orderNumber} (${garment.nameEn}) for ${customerName} — ৳${grandTotal} (Paid: ৳${clampedPaid})`,
+          orderNumber,
+          summary: `Created manual tailoring order ${orderNumber} (${garment.nameEn}) for ${customerName} — ৳${grandTotal} (Delivery: ৳${appliedDeliveryFee}${deliveryFeeOverridden ? ' [OVERRIDE]' : ''}, Paid: ৳${clampedPaid})`,
           actorId: req.user?.id,
           actorName,
           actorRole: req.user?.role,
+          after: {
+            stage: initialStage,
+            paymentStatus,
+            grandTotal,
+            paidAmount: clampedPaid,
+            dueAmount: balanceDue,
+            deliveryZone,
+            deliveryCharge: appliedDeliveryFee,
+            calculatedDeliveryFee,
+            deliveryFeeOverridden,
+          },
         });
       });
 
@@ -515,6 +652,7 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
       const nowIso = new Date().toISOString();
       const actorName = req.user?.name || req.user?.email || 'Admin';
       const updatedOrderNumbers: string[] = [];
+      const skippedOrders: Array<{ orderNumber: string; reason: string }> = [];
 
       db.mutate((data) => {
         const staffList = data.staff || [];
@@ -527,10 +665,23 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
 
         for (const order of data.orders || []) {
           if (!idSet.has(String(order.id)) && !idSet.has(String(order.orderNumber))) continue;
+          const prevState = resolveCanonicalOrderState(order, false);
+          const beforeSnapshot: Record<string, any> = {
+            stage: prevState.canonicalStage,
+            assignedTailor: order.assignedTailor || order.masterTailorName || '',
+            assignedRider: order.assignedRider || order.assignedDeliveryMan?.name || '',
+          };
 
           if (status) {
-            order.currentStage = status;
-            order.status = status;
+            const check = canTransitionStage(prevState.canonicalStage, String(status));
+            if (!check.allowed) {
+              skippedOrders.push({
+                orderNumber: order.orderNumber || order.id,
+                reason: check.reason || `Cannot transition from ${prevState.canonicalStage} to ${status}`,
+              });
+              continue;
+            }
+            applyCanonicalStageFields(order, false, String(status), data);
             if (status === 'delivered') {
               order.deliveredAt = order.deliveredAt || nowIso;
             }
@@ -538,8 +689,8 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
             order.statusHistory.push({
               stage: status,
               timestamp: nowIso,
-              note: note ? String(note).trim() : `Bulk status updated to ${status} by ${actorName}`,
-              updatedBy: actorName,
+              changedBy: actorName,
+              noteEn: note ? String(note).trim() : `Bulk status updated to ${status} by ${actorName}`,
             });
           }
 
@@ -560,41 +711,75 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
 
           order.updatedAt = nowIso;
           updatedOrderNumbers.push(order.orderNumber || order.id);
+
+          appendAuditLog(data, {
+            category: 'order',
+            action: 'bulk_order_update',
+            targetId: order.id,
+            targetLabel: order.orderNumber || order.id,
+            orderNumber: order.orderNumber || order.id,
+            summary: `Bulk updated ${order.orderNumber || order.id}`,
+            actorId: req.user?.id,
+            actorName,
+            actorRole: req.user?.role,
+            before: beforeSnapshot,
+            after: {
+              stage: order.currentStage,
+              assignedTailor: order.assignedTailor || order.masterTailorName || '',
+              assignedRider: order.assignedRider || order.assignedDeliveryMan?.name || '',
+            },
+          });
         }
 
         for (const rmOrder of data.ready_made_orders || []) {
           if (!idSet.has(String(rmOrder.id)) && !idSet.has(String(rmOrder.order_number))) continue;
+          const prevState = resolveCanonicalOrderState(rmOrder, true);
+          const beforeSnapshot: Record<string, any> = {
+            stage: prevState.canonicalStage,
+            assignedRider: (rmOrder as any).assignedRider || '',
+          };
+
           if (status) {
+            const check = canTransitionStage(prevState.canonicalStage, String(status));
+            if (!check.allowed) {
+              skippedOrders.push({
+                orderNumber: rmOrder.order_number || rmOrder.id,
+                reason: check.reason || `Cannot transition from ${prevState.canonicalStage} to ${status}`,
+              });
+              continue;
+            }
+            applyCanonicalStageFields(rmOrder, true, String(status), data);
             const mappedRm = mapStageToReadyMadeStatus(String(status));
-            rmOrder.order_status = mappedRm as any;
             if (!Array.isArray(rmOrder.status_history)) rmOrder.status_history = [];
             rmOrder.status_history.push({
               status: mappedRm as any,
+              stage: String(status),
+              changedBy: actorName,
               timestamp: nowIso,
               note: note ? String(note).trim() : `Bulk updated to ${mappedRm} by ${actorName}`,
-            });
+            } as any);
           }
           if (typeof assignedRider === 'string' && assignedRider.trim()) {
             (rmOrder as any).assignedRider = assignedRider.trim();
           }
           rmOrder.updated_at = nowIso;
           updatedOrderNumbers.push(rmOrder.order_number || rmOrder.id);
-        }
 
-        if (updatedOrderNumbers.length > 0) {
-          const parts: string[] = [];
-          if (status) parts.push(`status → ${status}`);
-          if (assignedTailor) parts.push(`tailor → ${assignedTailor}`);
-          if (assignedRider) parts.push(`rider → ${assignedRider}`);
           appendAuditLog(data, {
             category: 'order',
             action: 'bulk_order_update',
-            targetId: updatedOrderNumbers.slice(0, 5).join(','),
-            targetLabel: `${updatedOrderNumbers.length} orders`,
-            summary: `Bulk updated ${updatedOrderNumbers.length} order(s): ${parts.join(', ')}`,
+            targetId: rmOrder.id,
+            targetLabel: rmOrder.order_number || rmOrder.id,
+            orderNumber: rmOrder.order_number || rmOrder.id,
+            summary: `Bulk updated ${rmOrder.order_number || rmOrder.id}`,
             actorId: req.user?.id,
             actorName,
             actorRole: req.user?.role,
+            before: beforeSnapshot,
+            after: {
+              stage: (rmOrder as any).currentStage || prevState.canonicalStage,
+              assignedRider: (rmOrder as any).assignedRider || '',
+            },
           });
         }
       });
@@ -603,6 +788,7 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
         success: true,
         updatedCount: updatedOrderNumbers.length,
         updatedOrderNumbers,
+        skippedOrders,
       });
     }
   );

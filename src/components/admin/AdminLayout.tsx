@@ -2,9 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
-import { adminApi } from '../../services/api';
+import { adminApi, ADMIN_COUNTS_CHANGED_EVENT } from '../../services/api';
 import { ViewportPortal } from '../common/ViewportPortal';
-import { toBengaliNumerals } from '../../utils/currency';
+import { safeFormatCount } from '../../utils/currency';
 import {
   hasPermission,
   canAccessRoute,
@@ -97,34 +97,45 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const isBn = lang === 'bn';
-  const fmtNum = (val: number) => (isBn ? toBengaliNumerals(val) : String(val));
+  const fmtNum = (val: number | string | null | undefined) => safeFormatCount(val, isBn);
 
   const activeRoute = currentPath.split('?')[0];
 
-  // Refresh lightweight live counters from dashboard summary quietly on route transitions
+  // Refresh canonical live counters on mount, route transitions, admin mutations, and SSE updates
   useEffect(() => {
     let active = true;
     if (!user || user.role === 'customer') return;
-    adminApi
-      .getDashboard()
-      .then((res: any) => {
-        if (!active || !res?.kpis) return;
-        const k = res.kpis;
-        const ordersQueue =
-          (Number(k.pendingPickupsCount) || 0) +
-          (Number(k.ordersInTailoringCount) || 0) +
-          (Number(k.readyForDeliveryCount) || 0) +
-          (Number(k.pendingAlterationsCount) || 0) +
-          (Number(k.newInquiriesCount) || 0);
-        const lowStock =
-          Number(k.totalLowStockCount) ||
-          (Number(k.lowStockFabricsCount) || 0) + (Number(k.lowStockReadyMadeCount) || 0);
-        const pendingPayments = Number(k.pendingPaymentsCount) || 0;
-        setLiveCounts({ ordersQueue, lowStock, pendingPayments });
-      })
-      .catch(() => {});
+
+    const loadCounts = () => {
+      adminApi
+        .getCounts()
+        .then((res: any) => {
+          if (!active || !res?.counts) return;
+          const c = res.counts;
+          setLiveCounts({
+            ordersQueue: Number(c.openOrdersCount) || 0,
+            lowStock: Number(c.totalLowStockCount) || 0,
+            pendingPayments: Number(c.pendingPaymentsCount) || 0,
+          });
+        })
+        .catch(() => {});
+    };
+
+    loadCounts();
+
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefresh = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(loadCounts, 150);
+    };
+
+    window.addEventListener(ADMIN_COUNTS_CHANGED_EVENT, scheduleRefresh);
+    window.addEventListener('digitaldorji:order_updated', scheduleRefresh);
     return () => {
       active = false;
+      if (timer) clearTimeout(timer);
+      window.removeEventListener(ADMIN_COUNTS_CHANGED_EVENT, scheduleRefresh);
+      window.removeEventListener('digitaldorji:order_updated', scheduleRefresh);
     };
   }, [activeRoute, user?.id]);
 

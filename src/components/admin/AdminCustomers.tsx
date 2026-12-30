@@ -6,7 +6,7 @@ import { useRouter } from '../../context/RouterContext';
 import { hasPermission } from '../../utils/permissions';
 import { AdminMeasurements, CustomerQuickPrefill } from './AdminMeasurements';
 import { AdminOrdersHubBar } from './AdminOrdersHubBar';
-import { formatBDT, toBengaliNumerals } from '../../utils/currency';
+import { formatBDT, safeFormatCount } from '../../utils/currency';
 import {
   formatFitLabel,
   formatGenderLabel,
@@ -69,7 +69,7 @@ export const AdminCustomers: React.FC = () => {
   const isStaffPortal = currentPath.startsWith('/staff');
 
   const isBn = lang === 'bn';
-  const fmtNum = (val: number | string) => (isBn ? toBengaliNumerals(val) : String(val));
+  const fmtNum = (val: number | string | null | undefined) => safeFormatCount(val, isBn);
   const fmtMoney = (val: number | string | null | undefined) => formatBDT(val, { useBanglaNumerals: isBn });
 
   const resolveTab = (path: string, searchQuery: string): 'customers' | 'measurements' => {
@@ -457,10 +457,13 @@ export const AdminCustomers: React.FC = () => {
 
             <div className="text-left rounded-xl border border-[#DCE0E6] bg-[#FCFBF8] px-3.5 py-3">
               <span className="text-[11px] text-[#475569] font-medium block">
-                {t('Combined Order Value', 'মোট অর্ডার মূল্য')}
+                {t('Combined Order Value (All-Time Active)', 'মোট সক্রিয় অর্ডার মূল্য (সর্বমোট)')}
               </span>
               <span className="text-lg font-bold font-mono tabular-nums text-[#0F172A] mt-0.5 block truncate">
                 {fmtMoney(summary.totalRevenue)}
+              </span>
+              <span className="text-[10px] text-[#64748B] block mt-0.5">
+                {t('Excl. cancelled & refunded orders', 'বাতিল ও রিফান্ড অর্ডার ব্যতীত')}
               </span>
             </div>
           </div>

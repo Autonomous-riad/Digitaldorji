@@ -29,6 +29,10 @@ class RealtimeNotificationService {
         this.localBroadcastChannel.onmessage = (event) => {
           const data = event.data;
           if (data && data.type === 'order_status_update' && data.notification) {
+            // Never accept admin-only or customer-inquiry PII events via unscoped BroadcastChannel
+            if (data.notification.adminOnly || data.notification.type === 'customer_inquiry') {
+              return;
+            }
             this.handleIncoming(data.notification, data.order, 'local_broadcast');
           }
         };
@@ -148,7 +152,7 @@ class RealtimeNotificationService {
     if (!notification || !notification.id) return;
 
     const timestampSlice = typeof notification.timestamp === 'string' ? notification.timestamp.slice(0, 16) : '';
-    const dedupeKey = `${notification.orderId}-${notification.stage}-${timestampSlice}`;
+    const dedupeKey = `${notification.orderId || notification.id}-${notification.stage || notification.type || 'evt'}-${timestampSlice}`;
     if (this.processedIds.has(notification.id) || this.processedIds.has(dedupeKey)) {
       return;
     }
@@ -175,7 +179,8 @@ class RealtimeNotificationService {
   public async broadcast(notification: OrderNotification, order?: any): Promise<void> {
     this.processedIds.add(notification.id);
 
-    if (this.localBroadcastChannel) {
+    const isAdminOnly = Boolean(notification.adminOnly || notification.type === 'customer_inquiry');
+    if (this.localBroadcastChannel && !isAdminOnly) {
       try {
         this.localBroadcastChannel.postMessage({
           type: 'order_status_update',

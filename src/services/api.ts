@@ -11,6 +11,13 @@ import {
 
 const TOKEN_STORAGE_KEY = 'digitaldorji_auth_token_v2';
 export const AUTH_SESSION_EXPIRED_EVENT = 'digitaldorji:session-expired';
+export const ADMIN_COUNTS_CHANGED_EVENT = 'digitaldorji:admin_counts_changed';
+
+export function notifyAdminDataChanged() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(ADMIN_COUNTS_CHANGED_EVENT));
+  }
+}
 
 const AUTH_CREDENTIAL_ENDPOINTS = new Set([
   '/api/auth/login',
@@ -134,7 +141,25 @@ export async function apiRequest<T = any>(
     throw err;
   }
 
-  return response.json();
+  const payload = await response.json();
+
+  const method = String(fetchOptions.method || 'GET').toUpperCase();
+  const basePath = endpoint.split('?')[0];
+  if (
+    method !== 'GET' &&
+    method !== 'HEAD' &&
+    !AUTH_CREDENTIAL_ENDPOINTS.has(basePath) &&
+    (basePath.startsWith('/api/admin/') ||
+      basePath.startsWith('/api/payment/') ||
+      basePath.startsWith('/api/contact') ||
+      basePath.startsWith('/api/alterations') ||
+      basePath.startsWith('/api/orders') ||
+      basePath.startsWith('/api/ready-made/admin'))
+  ) {
+    notifyAdminDataChanged();
+  }
+
+  return payload;
 }
 
 // Authentication API
@@ -435,6 +460,10 @@ export const adminApi = {
     const q = new URLSearchParams(cleanParams).toString();
     return apiRequest<{ orders: any[] }>(`/api/admin/orders${q ? `?${q}` : ''}`);
   },
+  getOrderById: (idOrOrderNumber: string) =>
+    apiRequest<{ order: any; customer?: any; tailors?: any[]; deliveryRiders?: any[] }>(
+      `/api/admin/orders/${encodeURIComponent(idOrOrderNumber)}`
+    ),
   updateOrderStage: (id: string, stage: string, note?: string) =>
     apiRequest(`/api/admin/orders/${id}/stage`, {
       method: 'PUT',
@@ -582,6 +611,7 @@ export const adminApi = {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
+  getCounts: () => apiRequest<{ counts: any }>('/api/admin/counts'),
   getPayments: () => apiRequest<{ payments: any[] }>('/api/admin/payments'),
   verifyPayment: (
     id: string,
@@ -723,6 +753,12 @@ export const adminApi = {
     const qs = query.toString();
     return apiRequest<{ logs: any[]; total: number }>(`/api/admin/audit-logs${qs ? `?${qs}` : ''}`);
   },
+  getIntegrityReport: () =>
+    apiRequest<{ lastReport: any; liveAudit: any }>('/api/admin/integrity/report'),
+  reconcileIntegrity: () =>
+    apiRequest<{ success: boolean; report: any }>('/api/admin/integrity/reconcile', {
+      method: 'POST',
+    }),
 };
 
 // Unified Product Studio & Shared Libraries API (Accessible by Owner & Manager)
@@ -988,7 +1024,16 @@ export const paymentApi = {
     apiRequest<{ message: string; order: any }>(`/api/payment/cod-collected/${encodeURIComponent(orderId)}`, {
       method: 'PUT',
       body: JSON.stringify(payload || {})
-    })
+    }),
+
+  reversePayment: (orderId: string, reason?: string) =>
+    apiRequest<{ success: boolean; message: string; messageBn?: string; order: any }>(
+      `/api/payment/reverse/${encodeURIComponent(orderId)}`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reason: reason || '' }),
+      }
+    ),
 };
 
 export interface BackupBusinessSummary {

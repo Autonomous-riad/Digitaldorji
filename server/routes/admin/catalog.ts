@@ -6,6 +6,7 @@ import { broadcastServerNotification } from '../realtime';
 import { syncMeasurementPromptsToFields } from '../../../src/utils/measurementPromptSync';
 import { computeFabricCostFields } from '../../lib/costAccounting';
 import { generateId } from '../../lib/security';
+import { appendAuditLog } from '../../lib/audit';
 
 export function registerAdminCatalogRoutes(adminRouter: Router) {
   // GET /api/admin/catalog - Dynamic Garments & Fabrics catalog
@@ -102,6 +103,17 @@ export function registerAdminCatalogRoutes(adminRouter: Router) {
     db.mutate((data) => {
       if (!Array.isArray(data.garments_catalog)) data.garments_catalog = [];
       data.garments_catalog.unshift(newGarment);
+      appendAuditLog(data, {
+        category: 'catalog',
+        action: 'garment_created',
+        targetId: newGarment.id,
+        targetLabel: newGarment.nameEn,
+        summary: `Created tailoring garment "${newGarment.nameEn}" (৳${newGarment.basePrice})`,
+        actorId: req.user?.id,
+        actorName: req.user?.name || req.user?.email || 'Admin',
+        actorRole: req.user?.role,
+        after: { nameEn: newGarment.nameEn, basePrice: newGarment.basePrice, active: newGarment.active },
+      });
     });
 
     res.status(201).json({ message: 'Garment style created successfully', garment: newGarment });
@@ -150,6 +162,12 @@ export function registerAdminCatalogRoutes(adminRouter: Router) {
       const list = data.garments_catalog || [];
       const item = list.find((g) => g.id === id);
       if (item) {
+        const beforeSnap = {
+          nameEn: item.nameEn,
+          basePrice: item.basePrice,
+          standardDays: item.standardDays,
+          active: item.active,
+        };
         if (nameEn !== undefined && String(nameEn).trim()) item.nameEn = String(nameEn).trim();
         if (nameBn !== undefined && String(nameBn).trim()) item.nameBn = String(nameBn).trim();
         if (descriptionEn !== undefined) item.descriptionEn = String(descriptionEn).trim();
@@ -188,6 +206,23 @@ export function registerAdminCatalogRoutes(adminRouter: Router) {
         }
         if (tags !== undefined && Array.isArray(tags)) item.tags = tags;
         updatedGarment = item;
+        appendAuditLog(data, {
+          category: 'catalog',
+          action: 'garment_updated',
+          targetId: item.id,
+          targetLabel: item.nameEn,
+          summary: `Updated tailoring garment "${item.nameEn}"`,
+          actorId: req.user?.id,
+          actorName: req.user?.name || req.user?.email || 'Admin',
+          actorRole: req.user?.role,
+          before: beforeSnap,
+          after: {
+            nameEn: item.nameEn,
+            basePrice: item.basePrice,
+            standardDays: item.standardDays,
+            active: item.active,
+          },
+        });
       }
     });
 
@@ -203,9 +238,21 @@ export function registerAdminCatalogRoutes(adminRouter: Router) {
     const { id } = req.params;
     let removed = false;
     db.mutate((data) => {
-      const before = (data.garments_catalog || []).length;
+      const target = (data.garments_catalog || []).find((g: any) => g.id === id);
+      if (!target) return;
       data.garments_catalog = (data.garments_catalog || []).filter((g: any) => g.id !== id);
-      removed = data.garments_catalog.length < before;
+      removed = true;
+      appendAuditLog(data, {
+        category: 'catalog',
+        action: 'garment_deleted',
+        targetId: id,
+        targetLabel: target.nameEn || id,
+        summary: `Deleted tailoring garment "${target.nameEn || id}"`,
+        actorId: req.user?.id,
+        actorName: req.user?.name || req.user?.email || 'Admin',
+        actorRole: req.user?.role,
+        before: { nameEn: target.nameEn, basePrice: target.basePrice },
+      });
     });
     if (!removed) {
       return res.status(404).json({ error: 'Garment style not found' });
@@ -229,6 +276,17 @@ export function registerAdminCatalogRoutes(adminRouter: Router) {
         active: false,
       };
       list.unshift(cloned);
+      appendAuditLog(data, {
+        category: 'catalog',
+        action: 'garment_duplicated',
+        targetId: cloned.id,
+        targetLabel: cloned.nameEn,
+        summary: `Duplicated garment "${source.nameEn}" → "${cloned.nameEn}"`,
+        actorId: req.user?.id,
+        actorName: req.user?.name || req.user?.email || 'Admin',
+        actorRole: req.user?.role,
+        after: { id: cloned.id, nameEn: cloned.nameEn, sourceId: id },
+      });
     });
     if (!cloned) {
       return res.status(404).json({ error: 'Garment style not found' });
@@ -354,6 +412,17 @@ export function registerAdminCatalogRoutes(adminRouter: Router) {
     db.mutate((data) => {
       if (!data.fabrics_catalog) data.fabrics_catalog = [];
       data.fabrics_catalog.unshift(newFabric);
+      appendAuditLog(data, {
+        category: 'catalog',
+        action: 'fabric_created',
+        targetId: newFabric.id,
+        targetLabel: newFabric.nameEn,
+        summary: `Added fabric "${newFabric.nameEn}" (৳${newFabric.pricePerGaz}/gaz, ${newFabric.stockGaz} gaz)`,
+        actorId: req.user?.id,
+        actorName: req.user?.name || req.user?.email || 'Admin',
+        actorRole: req.user?.role,
+        after: { nameEn: newFabric.nameEn, pricePerGaz: newFabric.pricePerGaz, stockGaz: newFabric.stockGaz },
+      });
     });
 
     res.status(201).json({ message: 'Fabric added to catalog', fabric: newFabric });
@@ -418,6 +487,12 @@ export function registerAdminCatalogRoutes(adminRouter: Router) {
       const list = data.fabrics_catalog || [];
       const item = list.find((f) => f.id === id);
       if (item) {
+        const beforeFab = {
+          nameEn: item.nameEn,
+          pricePerGaz: item.pricePerGaz,
+          stockGaz: item.stockGaz,
+          inStock: item.inStock,
+        };
         const effectiveGaz =
           stockGaz !== undefined
             ? Number(Number(stockGaz).toFixed(2))
@@ -494,6 +569,23 @@ export function registerAdminCatalogRoutes(adminRouter: Router) {
         if (Array.isArray(tags)) item.tags = tags;
         Object.assign(item, fabricCostValidation.fields);
         updatedFabric = item;
+        appendAuditLog(data, {
+          category: 'catalog',
+          action: 'fabric_updated',
+          targetId: item.id,
+          targetLabel: item.nameEn,
+          summary: `Updated fabric "${item.nameEn}"`,
+          actorId: req.user?.id,
+          actorName: req.user?.name || req.user?.email || 'Admin',
+          actorRole: req.user?.role,
+          before: beforeFab,
+          after: {
+            nameEn: item.nameEn,
+            pricePerGaz: item.pricePerGaz,
+            stockGaz: item.stockGaz,
+            inStock: item.inStock,
+          },
+        });
       }
     });
 
@@ -524,6 +616,17 @@ export function registerAdminCatalogRoutes(adminRouter: Router) {
         featured: false,
       };
       list.unshift(cloned);
+      appendAuditLog(data, {
+        category: 'catalog',
+        action: 'fabric_duplicated',
+        targetId: cloned.id,
+        targetLabel: cloned.nameEn,
+        summary: `Duplicated fabric "${source.nameEn}" → "${cloned.nameEn}"`,
+        actorId: req.user?.id,
+        actorName: req.user?.name || req.user?.email || 'Admin',
+        actorRole: req.user?.role,
+        after: { id: cloned.id, nameEn: cloned.nameEn, sourceId: id },
+      });
     });
     if (!cloned) {
       return res.status(404).json({ error: 'Fabric not found' });
@@ -536,9 +639,21 @@ export function registerAdminCatalogRoutes(adminRouter: Router) {
     const { id } = req.params;
     let removed = false;
     db.mutate((data) => {
-      const before = (data.fabrics_catalog || []).length;
+      const target = (data.fabrics_catalog || []).find((f: any) => f.id === id);
+      if (!target) return;
       data.fabrics_catalog = (data.fabrics_catalog || []).filter((f: any) => f.id !== id);
-      removed = data.fabrics_catalog.length < before;
+      removed = true;
+      appendAuditLog(data, {
+        category: 'catalog',
+        action: 'fabric_deleted',
+        targetId: id,
+        targetLabel: target.nameEn || id,
+        summary: `Deleted fabric "${target.nameEn || id}"`,
+        actorId: req.user?.id,
+        actorName: req.user?.name || req.user?.email || 'Admin',
+        actorRole: req.user?.role,
+        before: { nameEn: target.nameEn, pricePerGaz: target.pricePerGaz, stockGaz: target.stockGaz },
+      });
     });
     if (!removed) {
       return res.status(404).json({ error: 'Fabric not found' });

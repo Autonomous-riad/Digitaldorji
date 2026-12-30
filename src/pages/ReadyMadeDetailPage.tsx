@@ -37,6 +37,7 @@ import {
   formatDeliveryTimelineLine,
   resolveEffectiveDeliveryConfig,
 } from '../config/deliveryFees';
+import { getStoredToken } from '../services/api';
 
 const CATEGORY_BN_MAP: Record<string, string> = {
   'panjabi-kurta': 'পাঞ্জাবি / কুর্তা',
@@ -103,7 +104,13 @@ export const ReadyMadeDetailPage: React.FC = () => {
       setQuantity(1);
       setAddNotice(null);
       try {
-        const res = await fetch(`/api/ready-made/products/${slug}`);
+        const token = getStoredToken();
+        const authHeaders: HeadersInit | undefined = token
+          ? { Authorization: `Bearer ${token}` }
+          : undefined;
+        const res = await fetch(`/api/ready-made/products/${slug}`, {
+          headers: authHeaders,
+        });
         const data = await res.json();
 
         if (!res.ok || !data.success || !data.data) {
@@ -145,7 +152,9 @@ export const ReadyMadeDetailPage: React.FC = () => {
         setShowReferencePhoto(false);
 
         // Fetch related
-        const relRes = await fetch(`/api/ready-made/products/${slug}/related`);
+        const relRes = await fetch(`/api/ready-made/products/${slug}/related`, {
+          headers: authHeaders,
+        });
         const relData = await relRes.json();
         if (relData.success) {
           setRelated(relData.data);
@@ -492,7 +501,26 @@ export const ReadyMadeDetailPage: React.FC = () => {
         description={productSeoDesc}
         lang={lang}
         ogImage={activeImage || product.primary_image || fallbackImage}
+        noIndex={product.status !== 'published'}
       />
+      {product.status !== 'published' && (
+        <div className="bg-amber-50 border-b border-amber-300 text-amber-950">
+          <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
+            <span className="inline-flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" />
+              {product.status === 'archived'
+                ? t(
+                    'Archived Preview (Admin/Staff Only) — This product is hidden from public visitors.',
+                    'আর্কাইভ প্রিভিউ (শুধুমাত্র অ্যাডমিন/স্টাফ) — এই পণ্যটি সাধারণ গ্রাহকদের কাছে অদৃশ্য।'
+                  )
+                : t(
+                    'Draft Preview (Admin/Staff Only) — This product is hidden from public visitors until published.',
+                    'ড্রাফট প্রিভিউ (শুধুমাত্র অ্যাডমিন/স্টাফ) — পাবলিশ না করা পর্যন্ত এই পণ্যটি সাধারণ গ্রাহকদের কাছে অদৃশ্য।'
+                  )}
+            </span>
+          </div>
+        </div>
+      )}
       {/* Breadcrumbs */}
       <div className="bg-cream-50 border-b border-cream-300">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3 text-xs text-[#434C5E] flex items-center gap-1.5 overflow-x-auto no-scrollbar">

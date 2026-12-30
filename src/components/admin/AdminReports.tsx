@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { adminApi } from '../../services/api';
+import { adminApi, ADMIN_COUNTS_CHANGED_EVENT } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
 import { useAuth } from '../../context/AuthContext';
 import { hasPermission } from '../../utils/permissions';
 import { AdminPayments } from './AdminPayments';
-import { formatBDT, toBengaliNumerals } from '../../utils/currency';
-import { getStageMeta } from '../../utils/orderStageMeta';
+import { formatBDT, safeFormatCount } from '../../utils/currency';
+import { getStageMeta, normalizeStageKey } from '../../utils/orderStageMeta';
 import { toast } from 'sonner';
 import { ModalShell } from '../common/ModalShell';
 import {
@@ -85,7 +85,7 @@ export const AdminReports: React.FC = () => {
   const { user } = useAuth();
   const { currentPath, search: routeSearch, navigate } = useRouter();
   const isBn = lang === 'bn';
-  const fmtNum = (val: number | string) => (isBn ? toBengaliNumerals(val) : String(val));
+  const fmtNum = (val: number | string | null | undefined) => safeFormatCount(val, isBn);
   const fmtMoney = (val: number | string | null | undefined) =>
     formatBDT(val, { useBanglaNumerals: isBn });
 
@@ -158,6 +158,21 @@ export const AdminReports: React.FC = () => {
   useEffect(() => {
     fetchReports(timeframe, Boolean(data));
   }, [timeframe]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefresh = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => fetchReports(timeframe, true), 250);
+    };
+    window.addEventListener(ADMIN_COUNTS_CHANGED_EVENT, scheduleRefresh);
+    window.addEventListener('digitaldorji:order_updated', scheduleRefresh);
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener(ADMIN_COUNTS_CHANGED_EVENT, scheduleRefresh);
+      window.removeEventListener('digitaldorji:order_updated', scheduleRefresh);
+    };
+  }, [timeframe, fetchReports]);
 
   const openCreateExpenseModal = () => {
     setEditingExpenseId(null);
@@ -240,12 +255,24 @@ export const AdminReports: React.FC = () => {
     fabricCost: 0,
     clothesCost: 0,
     accessoriesCost: 0,
-    missingCostItemsCount: 0
+    missingCostItemsCount: 0,
+    marginAvailable: true
   };
   const divisionBreakdown = data?.divisionBreakdown || [];
   const paymentMethodBreakdown = data?.paymentMethodBreakdown || [];
   const expenses = data?.expenses || [];
-  const ordersByStatus = data?.ordersByStatus || [];
+  // Deduplicate ordersByStatus by canonical stage key so no stage label can ever appear twice
+  const ordersByStatus = useMemo(() => {
+    const raw = Array.isArray(data?.ordersByStatus) ? data.ordersByStatus : [];
+    const grouped: Record<string, number> = {};
+    for (const item of raw) {
+      const key = normalizeStageKey(item?.name);
+      grouped[key] = (grouped[key] || 0) + (Number(item?.value) || 0);
+    }
+    return Object.entries(grouped)
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value);
+  }, [data?.ordersByStatus]);
   const topGarmentsChart = data?.topGarmentsChart || [];
   const topCustomers = data?.topCustomers || [];
 
@@ -267,17 +294,34 @@ export const AdminReports: React.FC = () => {
   const activeTimeframeMeta =
     TIMEFRAME_OPTIONS.find((item) => item.id === timeframe) || TIMEFRAME_OPTIONS[2];
 
-  const activeSales = summary.activeRevenue ?? 0;
-  const activeItemCost = summary.activeItemCost ?? 0;
-  const activeGrossProfit = summary.activeGrossProfit ?? activeSales - activeItemCost;
-  const activeExpenses = summary.activeExpenses ?? 0;
-  const activeProfit = summary.activeProfit ?? activeGrossProfit - activeExpenses;
+  const activeSales = Number(summary.activeRevenue ?? 0) || 0;
+  const activeItemCost = Number(summary.activeItemCost ?? 0) || 0;
+  const missingCostItemsCount = Number(
+    summary.missingCostItemsCount ?? itemCostBreakdown.missingCostItemsCount ?? 0
+  ) || 0;
+  const marginAvailable =
+    summary.marginAvailable !== undefined
+      ? Boolean(summary.marginAvailable)
+      : missingCostItemsCount === 0;
+  const activeGrossProfit =
+    marginAvailable && summary.activeGrossProfit !== null && summary.activeGrossProfit !== undefined
+      ? Number(summary.activeGrossProfit)
+      : activeSales - activeItemCost;
+  const activeExpenses = Number(summary.activeExpenses ?? 0) || 0;
+  const activeProfit =
+    marginAvailable && summary.activeProfit !== null && summary.activeProfit !== undefined
+      ? Number(summary.activeProfit)
+      : activeGrossProfit - activeExpenses;
   const netMarginPct =
-    activeSales > 0 ? Math.round((activeProfit / activeSales) * 1000) / 10 : 0;
-  const activeOrdersCount = summary.activeOrders ?? 0;
-  const activeCollected = summary.activeCollected ?? 0;
-  const activeDue = summary.activeDue ?? 0;
-  const pendingPaymentsCount = summary.pendingPaymentsCount ?? 0;
+    marginAvailable && activeSales > 0 ? Math.round((activeProfit / activeSales) * 1000) / 10 : 0;
+  const activeOrdersCount = Number(summary.activeOrders ?? 0) || 0;
+  const activeCollected = Number(summary.activeCollected ?? 0) || 0;
+  const activeDue = Number(summary.activeDue ?? 0) || 0;
+  const refundedOrdersCount = Number(summary.refundedOrdersCount ?? 0) || 0;
+  const refundedAmount = Number(summary.refundedAmount ?? 0) || 0;
+  const cancelledOrdersCount = Number(summary.cancelledOrdersCount ?? 0) || 0;
+  const cancelledAmount = Number(summary.cancelledAmount ?? 0) || 0;
+  const pendingPaymentsCount = Number(summary.pendingPaymentsCount ?? 0) || 0;
 
   const totalStageCount = useMemo(
     () => ordersByStatus.reduce((sum: number, item: any) => sum + (Number(item.value) || 0), 0),
@@ -551,7 +595,7 @@ export const AdminReports: React.FC = () => {
             <div className="p-4 sm:p-5 bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] min-w-0">
               <div className="flex items-center justify-between gap-2 text-[#475569] text-xs font-semibold">
                 <span className="truncate">
-                  {t('Sales Revenue', 'মোট বিক্রি')} ({t(activeTimeframeMeta.labelEn, activeTimeframeMeta.labelBn)})
+                  {t('Active Sales Revenue', 'সক্রিয় বিক্রি')} ({t(activeTimeframeMeta.labelEn, activeTimeframeMeta.labelBn)})
                 </span>
                 <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
                   <TrendingUp className="w-4 h-4" />
@@ -571,8 +615,24 @@ export const AdminReports: React.FC = () => {
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>
-                    {fmtNum(activeOrdersCount)} {t('orders', 'টি')}
+                    {fmtNum(activeOrdersCount)} {t('active orders', 'টি সক্রিয় অর্ডার')}
                   </span>
+                </div>
+                <div className="text-[11px] text-[#64748B] mt-1 flex items-center gap-x-1.5 gap-y-0.5 flex-wrap">
+                  <span>
+                    {t('Excl. cancelled/refunded', 'বাতিল ও রিফান্ড ব্যতীত')}
+                  </span>
+                  {(refundedOrdersCount > 0 || cancelledOrdersCount > 0) && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="text-rose-700 font-medium font-mono tabular-nums">
+                        {t('Refunded', 'রিফান্ড')}: {fmtNum(refundedOrdersCount)} ({fmtMoney(refundedAmount)})
+                        {cancelledOrdersCount > 0 && (
+                          <> · {t('Cancelled', 'বাতিল')}: {fmtNum(cancelledOrdersCount)} ({fmtMoney(cancelledAmount)})</>
+                        )}
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -588,23 +648,36 @@ export const AdminReports: React.FC = () => {
                 </div>
               </div>
               <div className="mt-2.5">
-                <span className="text-2xl font-bold font-mono tabular-nums text-amber-900 block truncate">
-                  {fmtMoney(activeItemCost)}
-                </span>
-                <div className="text-[11px] text-[#475569] font-medium mt-1.5 flex items-center gap-x-1.5 gap-y-0.5 flex-wrap font-mono tabular-nums">
-                  <span>{t('Fab', 'কাপড়')}: {fmtMoney(itemCostBreakdown.fabricCost || 0)}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{t('Clothes', 'পোশাক')}: {fmtMoney(itemCostBreakdown.clothesCost || 0)}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{t('Others', 'অন্যান্য')}: {fmtMoney(itemCostBreakdown.accessoriesCost || 0)}</span>
-                </div>
-                {itemCostBreakdown.missingCostItemsCount > 0 && (
+                {!marginAvailable && activeItemCost === 0 ? (
+                  <span className="text-lg sm:text-xl font-bold text-amber-800 block">
+                    {t('Cost data unavailable', 'ক্রয়খরচের তথ্য নেই')}
+                  </span>
+                ) : (
+                  <span className="text-2xl font-bold font-mono tabular-nums text-amber-900 block truncate">
+                    {fmtMoney(activeItemCost)}
+                    {!marginAvailable && (
+                      <span className="text-xs font-sans font-semibold text-amber-700 ml-1.5">
+                        ({t('incomplete', 'অসম্পূর্ণ')})
+                      </span>
+                    )}
+                  </span>
+                )}
+                {activeItemCost > 0 && (
+                  <div className="text-[11px] text-[#475569] font-medium mt-1.5 flex items-center gap-x-1.5 gap-y-0.5 flex-wrap font-mono tabular-nums">
+                    <span>{t('Fab', 'কাপড়')}: {fmtMoney(itemCostBreakdown.fabricCost || 0)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{t('Clothes', 'পোশাক')}: {fmtMoney(itemCostBreakdown.clothesCost || 0)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{t('Others', 'অন্যান্য')}: {fmtMoney(itemCostBreakdown.accessoriesCost || 0)}</span>
+                  </div>
+                )}
+                {missingCostItemsCount > 0 && (
                   <button
                     type="button"
                     onClick={() => navigate('/admin/products?tab=fabrics')}
                     className="mt-1.5 text-[11px] font-semibold text-amber-800 hover:underline cursor-pointer block text-left"
                   >
-                    {fmtNum(itemCostBreakdown.missingCostItemsCount)}{' '}
+                    {fmtNum(missingCostItemsCount)}{' '}
                     {t('sold item(s) missing cost — Set costs', 'টি বিক্রিত পণ্যের ক্রয়খরচ সেট নেই — সেট করুন')}
                   </button>
                 )}
@@ -641,38 +714,58 @@ export const AdminReports: React.FC = () => {
             <div className="p-4 sm:p-5 bg-[#1E293B] text-[#FCFBF8] rounded-2xl border border-[#334155] min-w-0">
               <div className="flex items-center justify-between gap-2 text-[#CBD5E1] text-xs font-semibold">
                 <span className="truncate">
-                  {activeProfit >= 0 ? t('Net Profit', 'নিট লাভ') : t('Net Loss', 'নিট লোকসান')} (
-                  {t(activeTimeframeMeta.labelEn, activeTimeframeMeta.labelBn)})
+                  {!marginAvailable
+                    ? t('Net Profit & Margin', 'নিট লাভ ও মার্জিন')
+                    : activeProfit >= 0
+                    ? t('Net Profit', 'নিট লাভ')
+                    : t('Net Loss', 'নিট লোকসান')}{' '}
+                  ({t(activeTimeframeMeta.labelEn, activeTimeframeMeta.labelBn)})
                 </span>
                 <div className="w-8 h-8 rounded-xl bg-[#FCFBF8] text-[#0F172A] flex items-center justify-center shrink-0">
                   <Wallet className="w-4 h-4" />
                 </div>
               </div>
               <div className="mt-2.5">
-                <span
-                  className={`text-2xl font-bold font-mono tabular-nums block truncate ${
-                    activeProfit >= 0 ? 'text-emerald-300' : 'text-rose-300'
-                  }`}
-                >
-                  {activeProfit >= 0 ? '+' : '−'}
-                  {fmtMoney(Math.abs(activeProfit))}
-                </span>
-                <div className="text-[11px] text-[#CBD5E1] font-medium mt-1.5 space-y-0.5 font-mono tabular-nums">
-                  <div className="flex items-center justify-between gap-2">
-                    <span>{t('Gross Profit', 'গ্রস লাভ')}:</span>
-                    <span className="font-semibold text-[#FCFBF8]">
-                      {activeGrossProfit >= 0 ? '+' : '−'}
-                      {fmtMoney(Math.abs(activeGrossProfit))}
+                {!marginAvailable ? (
+                  <>
+                    <span className="text-lg sm:text-xl font-bold text-amber-300 block">
+                      {t('Margin unavailable', 'মার্জিন অপ্রাপ্য')}
                     </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span>{t('Margin', 'মার্জিন')}:</span>
-                    <span className={activeProfit >= 0 ? 'text-emerald-300 font-semibold' : 'text-rose-300 font-semibold'}>
-                      {netMarginPct >= 0 ? '+' : '−'}
-                      {fmtNum(Math.abs(netMarginPct))}%
+                    <div className="text-[11px] text-[#CBD5E1] font-medium mt-1.5 leading-relaxed">
+                      {t(
+                        `${fmtNum(missingCostItemsCount)} sold item(s) have no cost price set. Set unit/fabric costs to compute gross profit and net margin.`,
+                        `${fmtNum(missingCostItemsCount)}টি বিক্রিত পণ্যের ক্রয়খরচ সেট নেই। লাভ ও মার্জিন দেখতে ক্রয়খরচ সেট করুন।`
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <span
+                      className={`text-2xl font-bold font-mono tabular-nums block truncate ${
+                        activeProfit >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                      }`}
+                    >
+                      {activeProfit >= 0 ? '+' : '−'}
+                      {fmtMoney(Math.abs(activeProfit))}
                     </span>
-                  </div>
-                </div>
+                    <div className="text-[11px] text-[#CBD5E1] font-medium mt-1.5 space-y-0.5 font-mono tabular-nums">
+                      <div className="flex items-center justify-between gap-2">
+                        <span>{t('Gross Profit', 'গ্রস লাভ')}:</span>
+                        <span className="font-semibold text-[#FCFBF8]">
+                          {activeGrossProfit >= 0 ? '+' : '−'}
+                          {fmtMoney(Math.abs(activeGrossProfit))}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span>{t('Margin', 'মার্জিন')}:</span>
+                        <span className={activeProfit >= 0 ? 'text-emerald-300 font-semibold' : 'text-rose-300 font-semibold'}>
+                          {netMarginPct >= 0 ? '+' : '−'}
+                          {fmtNum(Math.abs(netMarginPct))}%
+                        </span>
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -702,8 +795,14 @@ export const AdminReports: React.FC = () => {
                       : Shirt;
                   const divRev = Number(div.revenue) || 0;
                   const divCost = Number(div.itemCost) || 0;
-                  const divGross = div.grossProfit !== undefined ? Number(div.grossProfit) : divRev - divCost;
-                  const divMargin = divRev > 0 ? Math.round((divGross / divRev) * 100) : 0;
+                  const divMissingCost = Number(div.missingCostItemsCount) || 0;
+                  const divMarginAvailable =
+                    div.marginAvailable !== undefined ? Boolean(div.marginAvailable) : divMissingCost === 0;
+                  const divGross =
+                    divMarginAvailable && div.grossProfit !== null && div.grossProfit !== undefined
+                      ? Number(div.grossProfit)
+                      : divRev - divCost;
+                  const divMargin = divMarginAvailable && divRev > 0 ? Math.round((divGross / divRev) * 100) : 0;
                   const sharePct = activeSales > 0 ? Math.round((divRev / activeSales) * 100) : 0;
 
                   return (
@@ -726,15 +825,28 @@ export const AdminReports: React.FC = () => {
                           {fmtMoney(divRev)}
                         </span>
                       </div>
-                      <div className="pl-10 flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
-                        <span className="text-[#475569]">
-                          {t('Item Cost', 'ক্রয়খরচ')}: <strong className="text-[#334155]">{fmtMoney(divCost)}</strong>
-                        </span>
-                        <span className={`font-semibold ${divGross >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                          {divGross >= 0 ? t('Gross Profit', 'গ্রস লাভ') : t('Loss', 'লোকসান')}{' '}
-                          {divGross >= 0 ? '+' : '−'}
-                          {fmtMoney(Math.abs(divGross))} ({fmtNum(divMargin)}%)
-                        </span>
+                      <div className="pl-10 flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums flex-wrap">
+                        {!divMarginAvailable ? (
+                          <>
+                            <span className="text-amber-800 font-sans font-medium">
+                              {fmtNum(divMissingCost)} {t('item(s) missing cost', 'টি পণ্যের ক্রয়খরচ নেই')}
+                            </span>
+                            <span className="text-[#64748B] font-sans font-semibold">
+                              {t('Margin unavailable', 'মার্জিন অপ্রাপ্য')}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="text-[#475569]">
+                              {t('Item Cost', 'ক্রয়খরচ')}: <strong className="text-[#334155]">{fmtMoney(divCost)}</strong>
+                            </span>
+                            <span className={`font-semibold ${divGross >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                              {divGross >= 0 ? t('Gross Profit', 'গ্রস লাভ') : t('Loss', 'লোকসান')}{' '}
+                              {divGross >= 0 ? '+' : '−'}
+                              {fmtMoney(Math.abs(divGross))} ({fmtNum(divMargin)}%)
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
                   );

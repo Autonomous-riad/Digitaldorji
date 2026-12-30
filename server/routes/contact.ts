@@ -87,10 +87,17 @@ contactRouter.post('/', (req: Request, res: Response) => {
     broadcastServerNotification({
       id: generateId('rt-inq'),
       type: 'customer_inquiry',
+      orderId: inquiry.id,
+      orderNumber: ticketNumber,
+      stage: 'customer_inquiry',
+      stageTitleEn: `New Inquiry: ${trimmedSubject}`,
+      stageTitleBn: `নতুন গ্রাহক বার্তা: ${trimmedSubject}`,
       titleEn: `New Inquiry: ${trimmedSubject}`,
       titleBn: `নতুন গ্রাহক বার্তা: ${trimmedSubject}`,
       messageEn: `${trimmedName} (${phoneDigits}): ${trimmedMessage.slice(0, 120)}`,
       messageBn: `${trimmedName} (${phoneDigits}): ${trimmedMessage.slice(0, 120)}`,
+      iconType: 'info',
+      read: false,
       timestamp: nowIso,
       adminOnly: true,
     });
@@ -109,12 +116,17 @@ contactRouter.post('/', (req: Request, res: Response) => {
 // GET /api/contact - Staff/Admin view of submitted inquiries
 contactRouter.get('/', requirePermission('orders', 'view'), (_req: AuthenticatedRequest, res: Response) => {
   const inquiries = db.getData().contactInquiries || [];
+  const resolvedCount = inquiries.filter((i) => i.status === 'resolved').length;
+  const closedCount = inquiries.filter((i) => i.status === 'closed').length;
   const counts = {
     all: inquiries.length,
+    total: inquiries.length,
     new: inquiries.filter((i) => i.status === 'new').length,
     in_progress: inquiries.filter((i) => i.status === 'in_progress').length,
     replied: inquiries.filter((i) => i.status === 'replied').length,
-    resolved: inquiries.filter((i) => i.status === 'resolved' || i.status === 'closed').length,
+    resolved: resolvedCount,
+    closed: closedCount,
+    resolvedTotal: resolvedCount + closedCount,
   };
   res.json({ inquiries, counts });
 });

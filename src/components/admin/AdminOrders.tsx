@@ -6,8 +6,15 @@ import { useRouter } from '../../context/RouterContext';
 import { toast } from 'sonner';
 import { ModalShell } from '../common/ModalShell';
 import { ViewportPortal } from '../common/ViewportPortal';
-import { formatBDT, toBengaliNumerals } from '../../utils/currency';
+import { formatBDT, safeFormatCount } from '../../utils/currency';
 import { getStageMeta } from '../../utils/orderStageMeta';
+import {
+  canCollectCodAtStage,
+  getAllowedNextStages,
+  isCancelledStage,
+  isTerminalStage,
+} from '../../utils/orderTransitions';
+import { AdminActionConfirmModal } from './AdminActionConfirmModal';
 import { AdminOrdersHubBar } from './AdminOrdersHubBar';
 import { canManageOrderFinance, hasPermission } from '../../utils/permissions';
 import {
@@ -123,12 +130,23 @@ export const AdminOrders: React.FC = () => {
   const canManageFinance = canManageOrderFinance(user);
 
   const isBn = lang === 'bn';
-  const fmtNum = (val: number | string) => (isBn ? toBengaliNumerals(val) : String(val));
+  const fmtNum = (val: number | string | null | undefined) => safeFormatCount(val, isBn);
   const fmtMoney = (val: number | string | null | undefined) => formatBDT(val, { useBanglaNumerals: isBn });
   const radiusKm = shopSettings?.pickupServiceRadiusKm || 3;
 
   const resolveQueryParam = (queryStr: string, key: string): string => {
     return new URLSearchParams(queryStr || '').get(key) || '';
+  };
+
+  const extractOrderKeyFromPath = (path: string): string => {
+    const clean = (path || '').split('?')[0];
+    if (!clean.startsWith('/admin/orders/')) return '';
+    const rest = clean.slice('/admin/orders/'.length).split('/')[0] || '';
+    try {
+      return decodeURIComponent(rest).trim();
+    } catch {
+      return rest.trim();
+    }
   };
 
   const resolveOrderTypeFromSearch = (queryStr: string): 'all' | 'custom_own_fabric' | 'fabric_and_tailoring' | 'ready_made' => {
@@ -149,6 +167,7 @@ export const AdminOrders: React.FC = () => {
 
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [search, setSearch] = useState(
     () => resolveQueryParam(routeSearch, 'order') || resolveQueryParam(routeSearch, 'search')
   );
@@ -160,6 +179,30 @@ export const AdminOrders: React.FC = () => {
   );
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
+  const openOrderWithUrl = (order: any, openMobile = false) => {
+    setSelectedOrder(order);
+    setEditingNotes(false);
+    setMapSectionOpen(false);
+    if (openMobile && typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setMobileDrawerOpen(true);
+    }
+    const orderKey = String(order?.orderNumber || order?.id || '').trim();
+    if (orderKey) {
+      const nextUrl = `/admin/orders/${encodeURIComponent(orderKey)}${routeSearch || ''}`;
+      const currentFull = `${currentPath.split('?')[0]}${routeSearch || ''}`;
+      if (currentFull !== nextUrl) {
+        navigate(nextUrl, { replace: true, scroll: false });
+      }
+    }
+  };
+
+  const closeMobileDrawer = () => {
+    setMobileDrawerOpen(false);
+    if (extractOrderKeyFromPath(currentPath)) {
+      navigate(`/admin/orders${routeSearch || ''}`, { replace: true, scroll: false });
+    }
+  };
 
   // Collapsible UI sections for mobile clarity
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -173,6 +216,18 @@ export const AdminOrders: React.FC = () => {
   const [reconcilingPayment, setReconcilingPayment] = useState(false);
   const [checkingRefundStatus, setCheckingRefundStatus] = useState(false);
   const [clearingRiskFlag, setClearingRiskFlag] = useState(false);
+
+  // Staged stage selection (never commits on dropdown change / arrow keys)
+  const [stagedStage, setStagedStage] = useState<string>('');
+  const [confirmAction, setConfirmAction] = useState<{
+    type: 'stage_change' | 'mark_paid' | 'collect_cod' | 'reverse_payment';
+    order: any;
+    fromStage?: string;
+    toStage?: string;
+    fromLabel?: string;
+    toLabel?: string;
+    amount?: number;
+  } | null>(null);
 
   const [manualOrderPrefill, setManualOrderPrefill] = useState<ManualOrderCustomerPrefill | null>(null);
   const canCreateOrder = user?.role === 'admin' || hasPermission(user, 'orders', 'create');
@@ -287,7 +342,12 @@ export const AdminOrders: React.FC = () => {
       const loaded = res.orders || [];
       setOrders(loaded);
 
-      const targetOrderParam = resolveQueryParam(routeSearch, 'order') || (ov.search ? ov.search.trim() : '');
+      const pathOrderKey = extractOrderKeyFromPath(currentPath);
+      const targetOrderParam =
+        pathOrderKey ||
+        resolveQueryParam(routeSearch, 'order') ||
+        (ov.search ? ov.search.trim() : '');
+
       if (targetOrderParam) {
         const matched = loaded.find(
           (o: any) => o.orderNumber === targetOrderParam || o.id === targetOrderParam
@@ -298,6 +358,19 @@ export const AdminOrders: React.FC = () => {
             setMobileDrawerOpen(true);
           }
           return;
+        }
+        // Deep-linked order not in current filtered list: fetch directly by ID/orderNumber so refresh preserves it
+        try {
+          const singleRes = await adminApi.getOrderById(targetOrderParam);
+          if (singleRes?.order) {
+            setSelectedOrder(singleRes.order);
+            if (typeof window !== 'undefined' && window.innerWidth < 1024 && !silent) {
+              setMobileDrawerOpen(true);
+            }
+            return;
+          }
+        } catch {
+          // Fall through to standard selection if order no longer exists
         }
       }
 
@@ -319,6 +392,7 @@ export const AdminOrders: React.FC = () => {
         toast.error(t('Could not load orders list.', 'অর্ডার তালিকা লোড করা যায়নি।'));
       }
     } finally {
+      setHasLoadedOnce(true);
       if (!silent) setLoading(false);
     }
   };
@@ -336,6 +410,15 @@ export const AdminOrders: React.FC = () => {
     fetchOrders();
     fetchAssignees();
   }, [selectedStatus, selectedDateRange, selectedPaymentStatus, selectedOrderType]);
+
+  // Keep stagedStage in sync when switching orders or after a confirmed update
+  useEffect(() => {
+    if (selectedOrder) {
+      setStagedStage(normalizeStageKey(selectedOrder.currentStage || selectedOrder.status));
+    } else {
+      setStagedStage('');
+    }
+  }, [selectedOrder?.id, selectedOrder?.currentStage, selectedOrder?.status]);
 
   const fetchOrdersRef = useRef(fetchOrders);
   fetchOrdersRef.current = fetchOrders;
@@ -404,7 +487,7 @@ export const AdminOrders: React.FC = () => {
     }
   };
 
-  const handleStatusChange = async (orderId: string, newStatus: string) => {
+  const executeStatusChange = async (orderId: string, newStatus: string) => {
     if (!canFollowUp) {
       toast.error(t('Permission denied: You cannot change order stages.', 'অনুমতি নেই: অর্ডারের ধাপ পরিবর্তন করার অনুমতি আপনার নেই।'));
       return;
@@ -413,7 +496,9 @@ export const AdminOrders: React.FC = () => {
     try {
       const res = await adminApi.updateOrderStatus(orderId, newStatus);
       mergeUpdatedOrder(orderId, res.order, { currentStage: newStatus, status: newStatus });
+      setConfirmAction(null);
       toast.success(t('Order stage updated successfully', 'অর্ডারের ধাপ সফলভাবে আপডেট করা হয়েছে'));
+      await fetchOrders(undefined, true);
     } catch (err: any) {
       console.error('Failed to update order status:', err);
       toast.error(err.message || t('Could not update order stage.', 'অর্ডারের ধাপ আপডেট করা যায়নি।'));
@@ -422,7 +507,7 @@ export const AdminOrders: React.FC = () => {
     }
   };
 
-  const handleMarkAsPaid = async (order: any) => {
+  const executeMarkAsPaid = async (order: any) => {
     if (!canManageFinance) {
       toast.error(
         t(
@@ -435,19 +520,70 @@ export const AdminOrders: React.FC = () => {
     setMarkingPaid(true);
     try {
       const trxId = order.paymentTrxId || order.transactionId || `PAID-${order.orderNumber}`;
-      await adminApi.verifyPayment(order.id, 'paid', trxId);
+      const res: any = await adminApi.verifyPayment(order.id, 'paid', trxId);
       const totalAmt = Number(order.grandTotal ?? order.total) || 0;
-      mergeUpdatedOrder(order.id, null, {
+      mergeUpdatedOrder(order.id, res?.order || null, {
         paymentStatus: 'paid',
         paidAmount: totalAmt,
         advancePaid: totalAmt,
         balanceDue: 0,
+        dueAmount: 0,
         paymentTrxId: trxId
       });
+      setConfirmAction(null);
       toast.success(t('Payment marked as paid', 'পেমেন্ট পরিশোধিত হিসেবে সংরক্ষিত হয়েছে'));
+      await fetchOrders(undefined, true);
     } catch (err: any) {
       console.error('Failed to verify payment:', err);
       toast.error(err.message || t('Could not update payment status.', 'পেমেন্ট স্ট্যাটাস আপডেট করা যায়নি।'));
+    } finally {
+      setMarkingPaid(false);
+    }
+  };
+
+  const executeCollectCod = async (order: any, dueAmount: number) => {
+    if (!canFollowUp) {
+      toast.error(t('Permission denied: You cannot collect COD.', 'অনুমতি নেই।'));
+      return;
+    }
+    setMarkingPaid(true);
+    try {
+      const res = await paymentApi.markCodCollected(order.id, {
+        amountCollected: dueAmount,
+        notes: 'Collected via Admin Orders detail',
+      });
+      mergeUpdatedOrder(order.id, res?.order || null);
+      setConfirmAction(null);
+      toast.success(
+        t(
+          `Collected ${formatBDT(dueAmount)} COD for ${order.orderNumber}`,
+          `${order.orderNumber}-এর ${fmtMoney(dueAmount)} সিওডি আদায় হয়েছে`
+        )
+      );
+      await fetchOrders(undefined, true);
+    } catch (err: any) {
+      toast.error(err?.message || t('Could not record COD collection.', 'সিওডি আদায় সংরক্ষণ করা যায়নি।'));
+    } finally {
+      setMarkingPaid(false);
+    }
+  };
+
+  const executeReversePayment = async (order: any, reason?: string) => {
+    if (!canManageFinance && !canFollowUp) return;
+    setMarkingPaid(true);
+    try {
+      const res = await paymentApi.reversePayment(order.id, reason);
+      mergeUpdatedOrder(order.id, res?.order || null);
+      setConfirmAction(null);
+      toast.success(
+        t(
+          res?.message || `Reversed payment collection for ${order.orderNumber}`,
+          res?.messageBn || `${order.orderNumber}-এর পেমেন্ট আদায় রিভার্স হয়েছে`
+        )
+      );
+      await fetchOrders(undefined, true);
+    } catch (err: any) {
+      toast.error(err?.message || t('Could not reverse payment collection.', 'পেমেন্ট রিভার্স করা যায়নি।'));
     } finally {
       setMarkingPaid(false);
     }
@@ -704,7 +840,8 @@ export const AdminOrders: React.FC = () => {
 
     const paySummary = getPaymentAmounts(selectedOrder);
     const maxRefundable = paySummary.paid;
-    const requestedAmount = Number(refundAmountInput) || maxRefundable;
+    const requestedAmount = Number(refundAmountInput);
+    const cleanReason = refundReasonInput.trim();
 
     if (maxRefundable <= 0) {
       toast.error(t('Cannot refund an unpaid order.', 'অপরিশোধিত অর্ডারে রিফান্ড করা যাবে না।'));
@@ -719,19 +856,26 @@ export const AdminOrders: React.FC = () => {
       );
       return;
     }
+    if (cleanReason.length < 3) {
+      toast.error(
+        t('Please enter a refund reason (at least 3 characters).', 'অনুগ্রহ করে কমপক্ষে ৩ অক্ষরের রিফান্ডের কারণ লিখুন।')
+      );
+      return;
+    }
 
     setProcessingRefund(true);
     try {
       const res = await paymentApi.refund({
         orderId: selectedOrder.id,
         amount: requestedAmount,
-        reason: refundReasonInput || 'Admin requested cancellation and refund',
+        reason: cleanReason,
       });
-      mergeUpdatedOrder(selectedOrder.id, undefined, {
+      mergeUpdatedOrder(selectedOrder.id, res?.order || undefined, {
         paymentStatus: 'refunded',
         currentStage: 'cancelled',
         status: 'cancelled',
         balanceDue: 0,
+        dueAmount: 0,
         refundAmount: res.refundAmount ?? requestedAmount,
         refundRefId: res.refundRefId || '',
         refundStatus: res.refundStatus || 'initiated',
@@ -967,13 +1111,22 @@ export const AdminOrders: React.FC = () => {
 
   const renderOrderInspectorBody = (order: any) => {
     const isRM = Boolean(order.isReadyMade || order.orderType === 'ready_made');
-    const normalizedCurrentStage = normalizeStageKey(order.currentStage || order.status);
+    const rawCurrentStage = order.currentStage || order.status || 'new';
+    const normalizedCurrentStage = normalizeStageKey(rawCurrentStage);
+    const orderIsCancelled = isCancelledStage(rawCurrentStage);
+    const orderIsTerminal = isTerminalStage(rawCurrentStage);
     const availableStages = getStagesForOrder(order);
-    const nextStage = getNextLinearStage(order);
+    const allowedTargets = new Set(
+      getAllowedNextStages(rawCurrentStage, isRM ? 'ready_made' : order.orderType)
+        .map((k) => normalizeStageKey(k))
+    );
+    const currentStageMetaForOrder = getStageMeta(rawCurrentStage);
+    const nextStage = orderIsTerminal ? null : getNextLinearStage(order);
     const designSummary = resolveOrderCustomDesign(order, garments, lang);
     const paySummary = getPaymentAmounts(order);
     const settled = isPaymentSettled(order.paymentStatus);
     const isRefunded = String(order.paymentStatus || '').toLowerCase() === 'refunded';
+    const codAllowedNow = canCollectCodAtStage(rawCurrentStage);
     const garmentLabel = isBn
       ? order.garment?.nameBn || order.garment?.nameEn || 'কাস্টম পোশাক'
       : order.garment?.nameEn || 'Custom Garment';
@@ -984,12 +1137,37 @@ export const AdminOrders: React.FC = () => {
 
     return (
       <div className="space-y-4">
-        {/* 1-Tap Quick Stage Advance Banner */}
-        {canFollowUp && nextStage && (
+        {/* Cancelled / Terminal Order Lock Banner */}
+        {orderIsCancelled && (
+          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">{t('Order Cancelled / Locked', 'অর্ডার বাতিল ও লক করা হয়েছে')}</p>
+              <p className="text-[11px] text-rose-800/90 mt-0.5">
+                {t(
+                  'Stage changes and payment actions are disabled. Excluded from revenue, payments, and active counts.',
+                  'ধাপ পরিবর্তন ও পেমেন্ট কার্যক্রম বন্ধ রাখা হয়েছে। এটি রাজস্ব ও সক্রিয় হিসাব থেকে বাদ দেওয়া হয়েছে।'
+                )}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* 1-Tap Quick Stage Advance Banner (Always Opens Confirmation Modal) */}
+        {canFollowUp && nextStage && !orderIsTerminal && (
           <button
             type="button"
             disabled={updatingStatus}
-            onClick={() => handleStatusChange(order.id, nextStage.key)}
+            onClick={() =>
+              setConfirmAction({
+                type: 'stage_change',
+                order,
+                fromStage: rawCurrentStage,
+                toStage: nextStage.key,
+                fromLabel: t(currentStageMetaForOrder.stageTitleEn, currentStageMetaForOrder.stageTitleBn),
+                toLabel: t(nextStage.labelEn, nextStage.labelBn),
+              })
+            }
             className="w-full min-h-[46px] px-4 py-2.5 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 cursor-pointer transition-colors disabled:opacity-50"
           >
             <span className="truncate">
@@ -1327,38 +1505,98 @@ export const AdminOrders: React.FC = () => {
             </div>
           )}
 
-          {/* Admin Finance Actions: Re-Verify with SSLCommerz & Manual Mark Paid */}
-          {canManageFinance && !settled && !isRefunded && (
+          {order.deliveryFeeOverridden && (
+            <div className="text-[11px] px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 font-semibold">
+              {t(
+                `Delivery fee manually overridden to ${fmtMoney(order.deliveryCharge ?? order.shippingCost ?? 0)}`,
+                `ডেলিভারি ফি ম্যানুয়াল ওভাররাইড করা হয়েছে: ${fmtMoney(order.deliveryCharge ?? order.shippingCost ?? 0)}`
+              )}
+              {order.deliveryFeeOverrideReason ? ` · ${order.deliveryFeeOverrideReason}` : ''}
+            </div>
+          )}
+
+          {/* Admin Finance Actions (Disabled for Cancelled / Returned Orders) */}
+          {!orderIsCancelled && !isRefunded && (
             <div className="space-y-2">
-              {order.latestTranId && (
+              {!settled && canFollowUp && codAllowedNow && paySummary.due > 0 && (
                 <button
                   type="button"
-                  disabled={reconcilingPayment}
-                  onClick={() => handleReconcilePayment(order)}
-                  className="w-full min-h-[40px] px-3 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+                  disabled={markingPaid}
+                  onClick={() =>
+                    setConfirmAction({
+                      type: 'collect_cod',
+                      order,
+                      amount: paySummary.due,
+                    })
+                  }
+                  className="w-full min-h-[40px] px-3 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${reconcilingPayment ? 'animate-spin' : ''}`} />
+                  <CreditCard className="w-3.5 h-3.5" />
                   <span>
-                    {reconcilingPayment
-                      ? t('Verifying with SSLCommerz...', 'SSLCommerz-এ যাচাই হচ্ছে...')
-                      : t('Re-Verify Payment with SSLCommerz', 'SSLCommerz থেকে পেমেন্ট যাচাই করুন')}
+                    {markingPaid
+                      ? t('Updating...', 'আপডেট হচ্ছে...')
+                      : t(`Collect COD (${fmtMoney(paySummary.due)})`, `সিওডি আদায় (${fmtMoney(paySummary.due)})`)}
                   </span>
                 </button>
               )}
 
-              <button
-                type="button"
-                disabled={markingPaid}
-                onClick={() => handleMarkAsPaid(order)}
-                className="w-full min-h-[40px] px-3 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
-                <span>
-                  {markingPaid
-                    ? t('Updating...', 'আপডেট হচ্ছে...')
-                    : t('Mark Payment as Paid', 'পেমেন্ট পরিশোধিত চিহ্নিত করুন')}
-                </span>
-              </button>
+              {canManageFinance && !settled && (
+                <>
+                  {order.latestTranId && (
+                    <button
+                      type="button"
+                      disabled={reconcilingPayment}
+                      onClick={() => handleReconcilePayment(order)}
+                      className="w-full min-h-[40px] px-3 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${reconcilingPayment ? 'animate-spin' : ''}`} />
+                      <span>
+                        {reconcilingPayment
+                          ? t('Verifying with SSLCommerz...', 'SSLCommerz-এ যাচাই হচ্ছে...')
+                          : t('Re-Verify Payment with SSLCommerz', 'SSLCommerz থেকে পেমেন্ট যাচাই করুন')}
+                      </span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={markingPaid}
+                    onClick={() =>
+                      setConfirmAction({
+                        type: 'mark_paid',
+                        order,
+                        amount: paySummary.total,
+                      })
+                    }
+                    className="w-full min-h-[40px] px-3 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>
+                      {markingPaid
+                        ? t('Updating...', 'আপডেট হচ্ছে...')
+                        : t('Mark Payment as Paid', 'পেমেন্ট পরিশোধিত চিহ্নিত করুন')}
+                    </span>
+                  </button>
+                </>
+              )}
+
+              {(canManageFinance || canFollowUp) && paySummary.paid > 0 && (
+                <button
+                  type="button"
+                  disabled={markingPaid}
+                  onClick={() =>
+                    setConfirmAction({
+                      type: 'reverse_payment',
+                      order,
+                      amount: paySummary.paid,
+                    })
+                  }
+                  className="w-full min-h-[40px] px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-amber-800" />
+                  <span>{t('Reverse collection', 'পেমেন্ট আদায় রিভার্স করুন')}</span>
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -1614,27 +1852,82 @@ export const AdminOrders: React.FC = () => {
           </div>
         </div>
 
-        {/* Stage Change Selector (Normalized & Type-Specific) */}
+        {/* Stage Change Selector (Staged Locally — Never Commits on Change/Arrow Keys) */}
         <div className="space-y-2.5 pt-2 border-t border-[#DCE0E6]">
           <label className="text-xs font-bold text-[#0F172A] block">
             {t('Update Order Stage', 'অর্ডারের ধাপ পরিবর্তন করুন')}
           </label>
-          <select
-            value={
-              availableStages.some((s) => s.key === normalizedCurrentStage)
-                ? normalizedCurrentStage
-                : availableStages[0]?.key || 'fabric_received'
-            }
-            disabled={updatingStatus || !canFollowUp}
-            onChange={(e) => handleStatusChange(order.id, e.target.value)}
-            className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-xs font-semibold text-[#0F172A] focus:outline-none focus:border-[#1E293B] disabled:opacity-50"
-          >
-            {availableStages.map((s) => (
-              <option key={s.key} value={s.key}>
-                {t(s.labelEn, s.labelBn)}
-              </option>
-            ))}
-          </select>
+          {(() => {
+            const currentDropdownValue = availableStages.some((s) => s.key === normalizedCurrentStage)
+              ? normalizedCurrentStage
+              : availableStages[0]?.key || 'fabric_received';
+            const effectiveStaged = availableStages.some((s) => s.key === stagedStage)
+              ? stagedStage
+              : currentDropdownValue;
+            const stageDirty = effectiveStaged !== currentDropdownValue;
+            const targetStageObj = availableStages.find((s) => s.key === effectiveStaged);
+
+            return (
+              <div className="space-y-2">
+                <select
+                  value={effectiveStaged}
+                  disabled={updatingStatus || !canFollowUp || orderIsTerminal}
+                  onChange={(e) => setStagedStage(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-xs font-semibold text-[#0F172A] focus:outline-none focus:border-[#1E293B] disabled:opacity-50"
+                >
+                  {availableStages.map((s) => {
+                    const isCurrent = s.key === currentDropdownValue;
+                    const isAllowed = isCurrent || allowedTargets.has(s.key);
+                    return (
+                      <option key={s.key} value={s.key} disabled={!isAllowed}>
+                        {t(s.labelEn, s.labelBn)}
+                        {isCurrent ? ` (${t('Current', 'বর্তমান')})` : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+
+                {orderIsTerminal && (
+                  <p className="text-[11px] text-[#64748B]">
+                    {t(
+                      'This order is in a final stage and cannot be moved to another stage.',
+                      'এই অর্ডারটি চূড়ান্ত ধাপে রয়েছে এবং পরিবর্তন করা যাবে না।'
+                    )}
+                  </p>
+                )}
+
+                {!orderIsTerminal && canFollowUp && stageDirty && targetStageObj && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={updatingStatus}
+                      onClick={() => setStagedStage(currentDropdownValue)}
+                      className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#EFECE6] hover:bg-[#E4E1DA] border border-[#C5CBD4] text-[#0F172A] text-xs font-semibold cursor-pointer"
+                    >
+                      {t('Reset', 'রিসেট')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={updatingStatus}
+                      onClick={() =>
+                        setConfirmAction({
+                          type: 'stage_change',
+                          order,
+                          fromStage: rawCurrentStage,
+                          toStage: targetStageObj.key,
+                          fromLabel: t(currentStageMetaForOrder.stageTitleEn, currentStageMetaForOrder.stageTitleBn),
+                          toLabel: t(targetStageObj.labelEn, targetStageObj.labelBn),
+                        })
+                      }
+                      className="flex-1 min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {t('Confirm Stage Change', 'ধাপ পরিবর্তন নিশ্চিত করুন')}
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* 1-Click Customer Update via WhatsApp or Copy (Uses Shop Setup Custom Templates) */}
           {(() => {
@@ -1809,9 +2102,10 @@ export const AdminOrders: React.FC = () => {
             {canManageFinance && (
               <button
                 type="button"
-                disabled={isRefunded || paySummary.paid <= 0}
+                disabled={isRefunded || orderIsCancelled || paySummary.paid <= 0}
                 onClick={() => {
                   setRefundAmountInput(String(paySummary.paid || ''));
+                  setRefundReasonInput('');
                   setShowRefundModal(true);
                 }}
                 className="flex-1 min-h-[44px] px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl border border-rose-200 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
@@ -1885,7 +2179,7 @@ export const AdminOrders: React.FC = () => {
             </span>
             <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
               {historyItems.map((h: any, idx: number) => {
-                const hMeta = getStageMeta(h.stage || h.status || 'new');
+                const hMeta = getStageMeta(h.eventType || h.stage || h.status || 'new');
                 return (
                   <div
                     key={h.id || idx}
@@ -1912,7 +2206,7 @@ export const AdminOrders: React.FC = () => {
                       </p>
                     )}
                     {h.changedBy && (
-                      <p className="text-[10px] text-[#64748B]">
+                      <p className="text-[10px] text-[#64748B] font-medium">
                         {t('By', 'আপডেটকারী')}: {h.changedBy}
                       </p>
                     )}
@@ -2221,7 +2515,9 @@ export const AdminOrders: React.FC = () => {
                 />
               )}
               <span>
-                {fmtNum(orders.length)} {t('Orders Found', 'টি অর্ডার পাওয়া গেছে')}
+                {loading && !hasLoadedOnce
+                  ? t('Loading orders...', 'অর্ডার লোড হচ্ছে...')
+                  : `${fmtNum(orders.length)} ${t('Orders Found', 'টি অর্ডার পাওয়া গেছে')}`}
               </span>
             </div>
             <span className="text-[11px] text-[#475569] lg:hidden">
@@ -2230,7 +2526,16 @@ export const AdminOrders: React.FC = () => {
           </div>
 
           <div className="divide-y divide-[#DCE0E6] lg:max-h-[calc(100vh-280px)] lg:overflow-y-auto">
-            {orders.length === 0 ? (
+            {loading && !hasLoadedOnce ? (
+              <div className="p-8 space-y-3" aria-busy="true">
+                {Array.from({ length: 4 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="h-16 rounded-xl bg-[#EFECE6] animate-pulse border border-[#DCE0E6]"
+                  />
+                ))}
+              </div>
+            ) : orders.length === 0 ? (
               <div className="p-10 text-center text-xs sm:text-sm text-[#475569] space-y-3">
                 <p>{t('No orders match your current filter.', 'এই ফিল্টারে কোনো অর্ডার খুঁজে পাওয়া যায়নি।')}</p>
                 {hasAnyActiveFilter && (
@@ -2256,14 +2561,7 @@ export const AdminOrders: React.FC = () => {
                 return (
                   <div
                     key={order.id}
-                    onClick={() => {
-                      setSelectedOrder(order);
-                      setEditingNotes(false);
-                      setMapSectionOpen(false);
-                      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-                        setMobileDrawerOpen(true);
-                      }
-                    }}
+                    onClick={() => openOrderWithUrl(order, true)}
                     className={`p-4 transition-colors cursor-pointer flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
                       isSelected ? 'bg-[#EFECE6]' : 'hover:bg-[#F6F4EF]'
                     }`}
@@ -2377,11 +2675,11 @@ export const AdminOrders: React.FC = () => {
 
       {/* Mobile Slide-Up Order Detail Sheet */}
       {mobileDrawerOpen && selectedOrder && (
-        <ViewportPortal onClose={() => setMobileDrawerOpen(false)}>
+        <ViewportPortal onClose={closeMobileDrawer}>
           <div className="fixed inset-0 z-[60] lg:hidden flex flex-col justify-end" role="dialog" aria-modal="true">
             <div
               className="fixed inset-0 bg-[#0F172A]/50 backdrop-blur-xs animate-fadeIn"
-              onClick={() => setMobileDrawerOpen(false)}
+              onClick={closeMobileDrawer}
             />
             <div className="relative z-10 bg-[#FCFBF8] rounded-t-3xl border-t border-[#DCE0E6] max-h-[90vh] flex flex-col shadow-2xl">
               <div className="pt-2.5 pb-1 flex justify-center shrink-0">
@@ -2418,7 +2716,7 @@ export const AdminOrders: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setMobileDrawerOpen(false)}
+                    onClick={closeMobileDrawer}
                     className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-[#EFECE6] text-[#0F172A] cursor-pointer"
                     aria-label={t('Close order details', 'বন্ধ করুন')}
                   >
@@ -2550,7 +2848,12 @@ export const AdminOrders: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  disabled={processingRefund || maxRefundable <= 0}
+                  disabled={
+                    processingRefund ||
+                    maxRefundable <= 0 ||
+                    !(Number(refundAmountInput) > 0) ||
+                    refundReasonInput.trim().length < 3
+                  }
                   onClick={handleTriggerRefund}
                   className="min-h-[42px] px-4 py-2 bg-rose-700 hover:bg-rose-800 text-white rounded-xl cursor-pointer disabled:opacity-50"
                 >
@@ -2769,6 +3072,79 @@ export const AdminOrders: React.FC = () => {
         onChangeIndex={(nextIndex) =>
           setPhotoLightbox((prev) => (prev ? { ...prev, index: nextIndex } : null))
         }
+      />
+
+      {/* Shared Confirmation Modal for Stage Changes, COD Collection, Mark Paid & Reversal */}
+      <AdminActionConfirmModal
+        open={Boolean(confirmAction)}
+        loading={updatingStatus || markingPaid}
+        orderNumber={confirmAction?.order?.orderNumber}
+        tone={
+          confirmAction?.type === 'stage_change' &&
+          (confirmAction.toStage === 'cancelled' || confirmAction.toStage === 'returned')
+            ? 'danger'
+            : confirmAction?.type === 'reverse_payment'
+            ? 'warning'
+            : 'primary'
+        }
+        title={
+          confirmAction?.type === 'stage_change'
+            ? t('Confirm Stage Change', 'ধাপ পরিবর্তন নিশ্চিত করুন')
+            : confirmAction?.type === 'collect_cod'
+            ? t('Confirm COD Collection', 'সিওডি আদায় নিশ্চিত করুন')
+            : confirmAction?.type === 'mark_paid'
+            ? t('Confirm Mark Payment as Paid', 'পেমেন্ট পরিশোধিত নিশ্চিত করুন')
+            : t('Reverse Payment Collection', 'পেমেন্ট আদায় রিভার্স করুন')
+        }
+        highlightLabel={
+          confirmAction?.type === 'stage_change'
+            ? `${confirmAction.fromLabel || confirmAction.fromStage} → ${confirmAction.toLabel || confirmAction.toStage}`
+            : confirmAction?.type === 'collect_cod'
+            ? `${t('Collect COD Amount', 'আদায়কৃত সিওডি')}: ${fmtMoney(confirmAction.amount || 0)}`
+            : confirmAction?.type === 'mark_paid'
+            ? `${t('Mark Paid in Full', 'সম্পূর্ণ পরিশোধিত')}: ${fmtMoney(confirmAction.amount || 0)}`
+            : `${t('Reverse Collected Amount', 'রিভার্সের পরিমাণ')}: ${fmtMoney(confirmAction?.amount || 0)}`
+        }
+        description={
+          confirmAction?.type === 'stage_change' &&
+          (confirmAction.toStage === 'cancelled' || confirmAction.toStage === 'returned')
+            ? t(
+                'Cancelling/returning locks stage and payment controls and excludes this order from revenue, payments, and active counts.',
+                'অর্ডারটি বাতিল/ফেরত হলে ধাপ ও পেমেন্ট পরিবর্তন লক হবে এবং রাজস্ব হিসাব থেকে বাদ যাবে।'
+              )
+            : confirmAction?.type === 'reverse_payment'
+            ? t(
+                'Restores prior payment status and recalculates paid/due totals across every admin view.',
+                'পূর্বের পেমেন্ট অবস্থা এবং সকল ড্যাশবোর্ড ও রিপোর্টের হিসাব আগের অবস্থায় ফিরিয়ে আনবে।'
+              )
+            : t(
+                'This change will be recorded in the order timeline and admin audit log.',
+                'এই পরিবর্তন অর্ডার টাইমলাইন এবং অ্যাডমিন অডিট লগে লিপিবদ্ধ হবে।'
+              )
+        }
+        showOptionalReason={confirmAction?.type === 'reverse_payment'}
+        confirmLabel={
+          confirmAction?.type === 'stage_change'
+            ? t('Confirm Stage Change', 'ধাপ পরিবর্তন নিশ্চিত করুন')
+            : confirmAction?.type === 'collect_cod'
+            ? t('Confirm COD Collected', 'সিওডি আদায় নিশ্চিত করুন')
+            : confirmAction?.type === 'mark_paid'
+            ? t('Confirm Mark Paid', 'পরিশোধিত নিশ্চিত করুন')
+            : t('Confirm Reversal', 'রিভার্স নিশ্চিত করুন')
+        }
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={async (reason) => {
+          if (!confirmAction) return;
+          if (confirmAction.type === 'stage_change' && confirmAction.toStage) {
+            await executeStatusChange(confirmAction.order.id, confirmAction.toStage);
+          } else if (confirmAction.type === 'mark_paid') {
+            await executeMarkAsPaid(confirmAction.order);
+          } else if (confirmAction.type === 'collect_cod') {
+            await executeCollectCod(confirmAction.order, confirmAction.amount || 0);
+          } else if (confirmAction.type === 'reverse_payment') {
+            await executeReversePayment(confirmAction.order, reason);
+          }
+        }}
       />
     </div>
   );

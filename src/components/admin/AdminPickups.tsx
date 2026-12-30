@@ -27,6 +27,7 @@ import {
   ZoomIn
 } from 'lucide-react';
 import { ModalShell } from '../common/ModalShell';
+import { AdminActionConfirmModal } from './AdminActionConfirmModal';
 import { OrderRouteMap } from '../maps/OrderRouteMap';
 import {
   buildGoogleMapsNavigationUrl,
@@ -78,6 +79,12 @@ export const AdminPickups: React.FC<{
   const [photoPreview, setPhotoPreview] = useState<{ src: string; title: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [pendingPickupConfirm, setPendingPickupConfirm] = useState<{
+    id: string;
+    orderNumber: string;
+    fromStatus: 'scheduled' | 'in_transit' | 'collected';
+    nextStatus: 'scheduled' | 'in_transit' | 'collected';
+  } | null>(null);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -241,8 +248,27 @@ export const AdminPickups: React.FC<{
     setUnassignedOnly(false);
   };
 
-  const handleUpdateStatus = async (id: string, status: 'scheduled' | 'in_transit' | 'collected') => {
+  const pickupStatusLabel = (s: 'scheduled' | 'in_transit' | 'collected') =>
+    s === 'collected'
+      ? t('Fabric Collected / Received', 'কাপড় সংগৃহীত')
+      : s === 'in_transit'
+      ? t('Rider En Route (Pickup)', 'রাইডার পিকআপের পথে')
+      : t('Pickup Scheduled', 'পিকআপ নির্ধারিত');
+
+  const handleUpdateStatus = (id: string, status: 'scheduled' | 'in_transit' | 'collected') => {
     if (!canEditOrders) return;
+    const pickup = pickups.find((p) => p.id === id);
+    setPendingPickupConfirm({
+      id,
+      orderNumber: pickup?.orderNumber || id,
+      fromStatus: normalizeStatusKey(pickup?.status),
+      nextStatus: status,
+    });
+  };
+
+  const executeUpdateStatus = async () => {
+    if (!pendingPickupConfirm || !canEditOrders) return;
+    const { id, nextStatus: status } = pendingPickupConfirm;
     setUpdatingId(id);
     try {
       const res: any = await adminApi.updatePickup(id, status);
@@ -262,10 +288,11 @@ export const AdminPickups: React.FC<{
             : t('Pickup reverted to scheduled.', 'পিকআপ নির্ধারিত অবস্থায় ফেরানো হয়েছে।')
         );
       }
+      setPendingPickupConfirm(null);
       await fetchPickups();
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to update pickup status:', err);
-      toast.error(t('Failed to update pickup status.', 'পিকআপ স্ট্যাটাস আপডেট করা যায়নি।'));
+      toast.error(err?.message || t('Failed to update pickup status.', 'পিকআপ স্ট্যাটাস আপডেট করা যায়নি।'));
     } finally {
       setUpdatingId(null);
     }
@@ -1004,6 +1031,26 @@ export const AdminPickups: React.FC<{
           />
         </ModalShell>
       )}
+
+      {/* Confirmation Dialog for Pickup Status Changes */}
+      <AdminActionConfirmModal
+        open={Boolean(pendingPickupConfirm)}
+        loading={Boolean(pendingPickupConfirm && updatingId === pendingPickupConfirm.id)}
+        orderNumber={pendingPickupConfirm?.orderNumber}
+        title={t('Confirm Pickup Status Change', 'পিকআপ স্ট্যাটাস পরিবর্তন নিশ্চিত করুন')}
+        highlightLabel={
+          pendingPickupConfirm
+            ? `${pickupStatusLabel(pendingPickupConfirm.fromStatus)} → ${pickupStatusLabel(pendingPickupConfirm.nextStatus)}`
+            : undefined
+        }
+        description={t(
+          'Confirming updates the pickup workflow, canonical order stage, and audit log.',
+          'নিশ্চিত করলে পিকআপ স্ট্যাটাস, অর্ডারের ধাপ এবং অডিট লগ আপডেট হবে।'
+        )}
+        confirmLabel={t('Confirm Update', 'নিশ্চিত করুন')}
+        onCancel={() => setPendingPickupConfirm(null)}
+        onConfirm={executeUpdateStatus}
+      />
     </div>
   );
 };

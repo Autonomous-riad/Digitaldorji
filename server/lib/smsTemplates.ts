@@ -89,9 +89,7 @@ export function resolveTemplateFieldForStage(stage: string): SmsTemplateField | 
   }
   if (
     normalized === 'ready' ||
-    normalized === 'ready_for_delivery' ||
-    normalized === 'quality_check' ||
-    normalized === 'quality_and_ironing'
+    normalized === 'ready_for_delivery'
   ) {
     return 'smsTemplateReadyForDelivery';
   }

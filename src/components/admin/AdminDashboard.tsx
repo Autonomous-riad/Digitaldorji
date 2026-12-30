@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { adminApi } from '../../services/api';
+import { adminApi, ADMIN_COUNTS_CHANGED_EVENT } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { useTailor } from '../../context/TailorContext';
 import { canAccessRoute } from '../../utils/permissions';
-import { formatBDT, toBengaliNumerals } from '../../utils/currency';
+import { formatBDT, safeFormatCount } from '../../utils/currency';
 import { getStageMeta } from '../../utils/orderStageMeta';
 import {
   TrendingUp,
@@ -30,7 +30,7 @@ export const AdminDashboard: React.FC = () => {
   const [error, setError] = useState('');
 
   const isBn = lang === 'bn';
-  const fmtNum = (val: number | string) => (isBn ? toBengaliNumerals(val) : String(val));
+  const fmtNum = (val: number | string | null | undefined) => safeFormatCount(val, isBn);
   const fmtMoney = (val: number | string | null | undefined) =>
     formatBDT(val, { useBanglaNumerals: isBn });
 
@@ -44,27 +44,41 @@ export const AdminDashboard: React.FC = () => {
   const canProducts = canAccessRoute(user, '/admin/products');
   const paymentTargetPath = canReports ? '/admin/reports?tab=payments' : '/admin/payments';
 
-  const fetchDashboard = async () => {
-    setLoading(true);
+  const fetchDashboard = async (silent = false) => {
+    if (!silent) setLoading(true);
     setError('');
     try {
       const res = await adminApi.getDashboard();
       setData(res);
     } catch (err: any) {
-      setError(
-        err.message ||
-          t(
-            'Failed to load dashboard data from server.',
-            'সার্ভার থেকে ড্যাশবোর্ডের তথ্য লোড করা যায়নি।'
-          )
-      );
+      if (!silent) {
+        setError(
+          err.message ||
+            t(
+              'Failed to load dashboard data from server.',
+              'সার্ভার থেকে ড্যাশবোর্ডের তথ্য লোড করা যায়নি।'
+            )
+        );
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchDashboard();
+    fetchDashboard(false);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const handleLiveUpdate = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => fetchDashboard(true), 200);
+    };
+    window.addEventListener(ADMIN_COUNTS_CHANGED_EVENT, handleLiveUpdate);
+    window.addEventListener('digitaldorji:order_updated', handleLiveUpdate);
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener(ADMIN_COUNTS_CHANGED_EVENT, handleLiveUpdate);
+      window.removeEventListener('digitaldorji:order_updated', handleLiveUpdate);
+    };
   }, []);
 
   const kpis = data?.kpis || {};
@@ -103,7 +117,7 @@ export const AdminDashboard: React.FC = () => {
         <span>{error}</span>
         <button
           type="button"
-          onClick={fetchDashboard}
+          onClick={() => fetchDashboard(false)}
           className="min-h-[44px] px-4 py-2 bg-rose-700 hover:bg-rose-800 text-white rounded-xl text-xs font-semibold cursor-pointer shrink-0"
         >
           {t('Retry', 'পুনরায় চেষ্টা করুন')}
@@ -116,13 +130,23 @@ export const AdminDashboard: React.FC = () => {
   const pendingPickupsCount = Number(kpis.pendingPickupsCount) || 0;
   const inTailoringCount = Number(kpis.ordersInTailoringCount) || 0;
   const readyDeliveryCount = Number(kpis.readyForDeliveryCount) || 0;
+  const outForDeliveryCount = Number(kpis.outForDeliveryCount) || 0;
+  const activeDeliveryCount =
+    kpis.activeDeliveryCount !== undefined
+      ? Number(kpis.activeDeliveryCount) || 0
+      : readyDeliveryCount + outForDeliveryCount;
+  const openOrdersCount =
+    kpis.openOrdersCount !== undefined
+      ? Number(kpis.openOrdersCount) || 0
+      : pendingPickupsCount + inTailoringCount + activeDeliveryCount;
+  const activeOrdersCount = Number(kpis.activeOrdersCount ?? kpis.totalOrdersCount) || 0;
+  const allOrdersCount = Number(kpis.allOrdersCount ?? activeOrdersCount) || 0;
   const pendingAlterationsCount = Number(kpis.pendingAlterationsCount) || 0;
   const newInquiriesCount = Number(kpis.newInquiriesCount) || 0;
   const lowStockFabricsCount = Number(kpis.lowStockFabricsCount) || 0;
   const lowStockReadyMadeCount = Number(kpis.lowStockReadyMadeCount) || 0;
   const totalLowStockCount =
     Number(kpis.totalLowStockCount) || lowStockFabricsCount + lowStockReadyMadeCount;
-  const inProgressTotal = pendingPickupsCount + inTailoringCount + readyDeliveryCount;
 
   // Actionable Today's To-Do checklist (only items with actual work waiting)
   const todoItems = [
@@ -174,18 +198,18 @@ export const AdminDashboard: React.FC = () => {
           }
         ]
       : []),
-    ...(readyDeliveryCount > 0 && canLogistics
+    ...(activeDeliveryCount > 0 && canLogistics
       ? [
           {
             key: 'delivery',
             icon: Package,
             iconClass: 'bg-emerald-50 text-emerald-700',
-            title: t('Dispatch ready orders', 'প্রস্তুত অর্ডার ডেলিভারি পাঠান'),
+            title: t('Manage active deliveries', 'চলমান ডেলিভারি পরিচালনা করুন'),
             subtitle: t(
-              `${readyDeliveryCount} order${readyDeliveryCount > 1 ? 's' : ''} ready to hand over to rider/courier`,
-              `${fmtNum(readyDeliveryCount)}টি অর্ডার ডেলিভারির জন্য প্রস্তুত`
+              `${readyDeliveryCount} ready · ${outForDeliveryCount} out for delivery (${activeDeliveryCount} total)`,
+              `${fmtNum(readyDeliveryCount)}টি প্রস্তুত · ${fmtNum(outForDeliveryCount)}টি পথে (মোট ${fmtNum(activeDeliveryCount)}টি)`
             ),
-            count: readyDeliveryCount,
+            count: activeDeliveryCount,
             onClick: () => navigate('/admin/logistics?tab=delivery')
           }
         ]
@@ -240,13 +264,16 @@ export const AdminDashboard: React.FC = () => {
       : [])
   ];
 
-  // 4 Clean Everyday Stat Cards
+  // 4 Clean Everyday Stat Cards (explicitly period-labelled)
   const statCards = [
     {
       key: 'today-orders',
-      title: t("Today's Orders", 'আজকের অর্ডার'),
+      title: t("Today's Orders (Today)", 'আজকের অর্ডার (আজ)'),
       value: fmtNum(kpis.todayNewOrdersCount || 0),
-      subtitle: `${fmtNum(kpis.totalOrdersCount || 0)} ${t('active total', 'টি সক্রিয়')}`,
+      subtitle: t(
+        `All-time: ${fmtNum(activeOrdersCount)} active · ${fmtNum(allOrdersCount)} total`,
+        `সর্বমোট: ${fmtNum(activeOrdersCount)}টি সক্রিয় · ${fmtNum(allOrdersCount)}টি মোট`
+      ),
       icon: ShoppingBag,
       iconBg: 'bg-[#EFECE6] text-[#1E293B]',
       canNavigate: canOrders,
@@ -254,22 +281,22 @@ export const AdminDashboard: React.FC = () => {
     },
     {
       key: 'in-progress',
-      title: t('Work in Progress', 'চলমান কাজ'),
-      value: fmtNum(inProgressTotal),
+      title: t('Open Orders (Live Queue)', 'চলমান অর্ডার (লাইভ)'),
+      value: fmtNum(openOrdersCount),
       subtitle: t(
-        `${pendingPickupsCount} pickup · ${inTailoringCount} sewing · ${readyDeliveryCount} ready`,
-        `${fmtNum(pendingPickupsCount)} পিকআপ · ${fmtNum(inTailoringCount)} সেলাই · ${fmtNum(readyDeliveryCount)} প্রস্তুত`
+        `${fmtNum(pendingPickupsCount)} pickup · ${fmtNum(inTailoringCount)} workshop · ${fmtNum(activeDeliveryCount)} delivery`,
+        `${fmtNum(pendingPickupsCount)} পিকআপ · ${fmtNum(inTailoringCount)} ওয়ার্কশপ · ${fmtNum(activeDeliveryCount)} ডেলিভারি`
       ),
       icon: Scissors,
       iconBg: 'bg-[#EFECE6] text-[#1E293B]',
-      canNavigate: canProduction || canOrders,
-      onClick: () => navigate(canProduction ? '/admin/production' : '/admin/orders')
+      canNavigate: canOrders,
+      onClick: () => navigate('/admin/orders')
     },
     {
       key: 'today-sales',
-      title: t("Today's Sales", 'আজকের বিক্রি'),
+      title: t("Today's Sales (Today)", 'আজকের বিক্রি (আজ)'),
       value: fmtMoney(kpis.todayRevenue || 0),
-      subtitle: `${t('All-time', 'মোট')}: ${fmtMoney(kpis.totalRevenue || 0)}`,
+      subtitle: `${t('All-time active', 'সর্বমোট সক্রিয়')}: ${fmtMoney(kpis.totalRevenue || 0)}`,
       icon: TrendingUp,
       iconBg: 'bg-emerald-50 text-emerald-700',
       canNavigate: canReports,
@@ -277,7 +304,7 @@ export const AdminDashboard: React.FC = () => {
     },
     {
       key: 'pending-payments',
-      title: t('Pending Payments', 'অপেক্ষমাণ পেমেন্ট'),
+      title: t('Pending Payments (All-Time Active)', 'অপেক্ষমাণ পেমেন্ট (সক্রিয়)'),
       value: fmtNum(pendingPaymentsCount),
       subtitle:
         pendingPaymentsCount > 0
@@ -328,7 +355,7 @@ export const AdminDashboard: React.FC = () => {
           )}
           <button
             type="button"
-            onClick={fetchDashboard}
+            onClick={() => fetchDashboard(false)}
             className="min-w-[44px] min-h-[44px] flex items-center justify-center bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] cursor-pointer transition-colors shrink-0"
             title={t('Refresh', 'রিফ্রেশ')}
             aria-label={t('Refresh dashboard', 'ড্যাশবোর্ড রিফ্রেশ করুন')}

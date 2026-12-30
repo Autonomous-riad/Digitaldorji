@@ -6,6 +6,7 @@ import { useRouter } from '../../context/RouterContext';
 import { hasPermission } from '../../utils/permissions';
 import { formatBDT, toBengaliNumerals } from '../../utils/currency';
 import { ModalShell } from '../common/ModalShell';
+import { AdminActionConfirmModal } from '../admin/AdminActionConfirmModal';
 import { ViewportPortal } from '../common/ViewportPortal';
 import { OrderRouteMap } from '../maps/OrderRouteMap';
 import {
@@ -135,6 +136,15 @@ export const StaffLocalLogistics: React.FC = () => {
   const [cashConfirmTarget, setCashConfirmTarget] = useState<RiderCashConfirmTarget | null>(null);
   const [confirmingCash, setConfirmingCash] = useState(false);
   const [photoLightbox, setPhotoLightbox] = useState<PickupPhotoLightboxState | null>(null);
+  const [stepConfirm, setStepConfirm] = useState<{
+    leg: 'pickup' | 'delivery';
+    item: any;
+    orderNumber: string;
+    fromLabel: string;
+    toLabel: string;
+    nextPickupStatus?: 'scheduled' | 'in_transit' | 'completed';
+    nextDeliveryStage?: 'ready' | 'out_for_delivery' | 'delivered';
+  } | null>(null);
 
   // Follow-up Note Modal State
   const [noteTarget, setNoteTarget] = useState<{
@@ -270,11 +280,36 @@ export const StaffLocalLogistics: React.FC = () => {
     });
   }, [deliveries, localOnly, myStopsOnly, deliveryFilter, search, user]);
 
-  const handlePickupStatus = async (pickup: any, nextStatus: 'scheduled' | 'in_transit' | 'completed') => {
+  const pickupStepLabel = (s?: string) =>
+    s === 'completed' || s === 'collected'
+      ? t('Collected', 'সংগৃহীত')
+      : s === 'in_transit'
+      ? t('En Route (Pickup)', 'পিকআপের পথে')
+      : t('Pending Pickup', 'পিকআপ বাকি');
+
+  const deliveryStepLabel = (s?: string) =>
+    s === 'delivered'
+      ? t('Delivered', 'ডেলিভারি সম্পন্ন')
+      : s === 'out_for_delivery'
+      ? t('Out for Delivery', 'ডেলিভারির পথে')
+      : t('Ready for Delivery', 'ডেলিভারির জন্য প্রস্তুত');
+
+  const handlePickupStatus = (pickup: any, nextStatus: 'scheduled' | 'in_transit' | 'completed') => {
     if (!canEditOrders) {
       toast.error(t('View-only access: cannot update pickup status.', 'আপনার আপডেট করার অনুমতি নেই।'));
       return;
     }
+    setStepConfirm({
+      leg: 'pickup',
+      item: pickup,
+      orderNumber: pickup.orderNumber || pickup.order_number || pickup.id,
+      fromLabel: pickupStepLabel(pickup.status),
+      toLabel: pickupStepLabel(nextStatus),
+      nextPickupStatus: nextStatus,
+    });
+  };
+
+  const executePickupStatus = async (pickup: any, nextStatus: 'scheduled' | 'in_transit' | 'completed') => {
     setBusyId(pickup.id);
     try {
       await adminApi.updatePickup(
@@ -289,6 +324,7 @@ export const StaffLocalLogistics: React.FC = () => {
           ? t('Fabric collected and checked in!', 'কাপড় সংগ্রহ সম্পন্ন হয়েছে!')
           : t('Pickup set back to pending.', 'পিকআপ পেন্ডিং অবস্থায় নেওয়া হয়েছে।')
       );
+      setStepConfirm(null);
       await fetchLogistics(true);
     } catch (err: any) {
       toast.error(err?.message || t('Failed to update pickup.', 'পিকআপ আপডেট করা যায়নি।'));
@@ -297,7 +333,7 @@ export const StaffLocalLogistics: React.FC = () => {
     }
   };
 
-  const handleDeliveryStatus = async (order: any, nextStage: 'ready' | 'out_for_delivery' | 'delivered') => {
+  const handleDeliveryStatus = (order: any, nextStage: 'ready' | 'out_for_delivery' | 'delivered') => {
     if (!canEditOrders) {
       toast.error(t('View-only access: cannot update delivery status.', 'আপনার আপডেট করার অনুমতি নেই।'));
       return;
@@ -319,6 +355,17 @@ export const StaffLocalLogistics: React.FC = () => {
       }
     }
 
+    setStepConfirm({
+      leg: 'delivery',
+      item: order,
+      orderNumber: order.orderNumber || order.id,
+      fromLabel: deliveryStepLabel(order.currentStage || order.status),
+      toLabel: deliveryStepLabel(nextStage),
+      nextDeliveryStage: nextStage,
+    });
+  };
+
+  const executeDeliveryStatus = async (order: any, nextStage: 'ready' | 'out_for_delivery' | 'delivered') => {
     setBusyId(order.id);
     try {
       await adminApi.dispatchDelivery(
@@ -335,6 +382,7 @@ export const StaffLocalLogistics: React.FC = () => {
           ? t('Order marked as delivered!', 'অর্ডার সফলভাবে ডেলিভারি সম্পন্ন হয়েছে!')
           : t('Order returned to ready queue.', 'অর্ডার প্রস্তুত তালিকায় নেওয়া হয়েছে।')
       );
+      setStepConfirm(null);
       await fetchLogistics(true);
     } catch (err: any) {
       toast.error(err?.message || t('Failed to update delivery.', 'ডেলিভারি আপডেট করা যায়নি।'));
@@ -1472,11 +1520,19 @@ export const StaffLocalLogistics: React.FC = () => {
                             ] as const
                           ).map((step) => {
                             const active = currentDeliveryStatus === step.value;
+                            const isTerminalDelivered = currentDeliveryStatus === 'delivered';
+                            const illegalFromReady =
+                              currentDeliveryStatus === 'ready' && step.value === 'delivered';
                             return (
                               <button
                                 key={step.value}
                                 type="button"
-                                disabled={busyId === item.id || active}
+                                disabled={
+                                  busyId === item.id ||
+                                  active ||
+                                  isTerminalDelivered ||
+                                  illegalFromReady
+                                }
                                 onClick={() => handleDeliveryStatus(item, step.value)}
                                 className={`min-h-[44px] px-2.5 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
                                   active
@@ -1512,6 +1568,30 @@ export const StaffLocalLogistics: React.FC = () => {
         onChangeIndex={(nextIndex) =>
           setPhotoLightbox((prev) => (prev ? { ...prev, index: nextIndex } : null))
         }
+      />
+
+      <AdminActionConfirmModal
+        open={Boolean(stepConfirm)}
+        loading={Boolean(stepConfirm && busyId === stepConfirm.item.id)}
+        orderNumber={stepConfirm?.orderNumber}
+        title={
+          stepConfirm?.leg === 'pickup'
+            ? t('Confirm Pickup Status Change', 'পিকআপ স্ট্যাটাস পরিবর্তন নিশ্চিত করুন')
+            : t('Confirm Delivery Status Change', 'ডেলিভারি স্ট্যাটাস পরিবর্তন নিশ্চিত করুন')
+        }
+        highlightLabel={
+          stepConfirm ? `${stepConfirm.fromLabel} → ${stepConfirm.toLabel}` : undefined
+        }
+        confirmLabel={t('Confirm Update', 'নিশ্চিত করুন')}
+        onCancel={() => setStepConfirm(null)}
+        onConfirm={async () => {
+          if (!stepConfirm) return;
+          if (stepConfirm.leg === 'pickup' && stepConfirm.nextPickupStatus) {
+            await executePickupStatus(stepConfirm.item, stepConfirm.nextPickupStatus);
+          } else if (stepConfirm.leg === 'delivery' && stepConfirm.nextDeliveryStage) {
+            await executeDeliveryStatus(stepConfirm.item, stepConfirm.nextDeliveryStage);
+          }
+        }}
       />
     </div>
   );

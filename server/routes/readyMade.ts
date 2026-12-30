@@ -40,6 +40,15 @@ import {
   stripPublicProductCosts,
   stripPublicOrderCosts,
 } from '../lib/costAccounting';
+import { appendAuditLog } from '../lib/audit';
+import {
+  resolveCanonicalOrderState,
+  applyCanonicalStageFields,
+  applyCanonicalPaymentFields,
+  capturePaymentSnapshot,
+} from '../lib/orderIntegrity';
+import { canTransitionStage } from '../../src/utils/orderTransitions';
+import { mapReadyMadeStatusToStage } from '../../src/utils/orderStageMeta';
 
 function sanitizeCoordinate(val: unknown, min: number, max: number): number | undefined {
   if (val === undefined || val === null || val === '') return undefined;
@@ -396,29 +405,31 @@ router.get('/products', (req: Request, res: Response) => {
 });
 
 // 3. GET /api/ready-made/products/:slug
-router.get('/products/:slug', (req: Request, res: Response) => {
+router.get('/products/:slug', optionalAuth, (req: AuthenticatedRequest, res: Response) => {
   try {
     const { slug } = req.params;
     const product = db.getReadyMadeProducts().find(p => p.slug === slug || p.id === slug);
+    const isPrivileged = req.user?.role === 'admin' || req.user?.role === 'staff';
 
-    if (!product) {
+    if (!product || (product.status !== 'published' && !isPrivileged)) {
       return res.status(404).json({ success: false, message: 'Product not found' });
     }
 
     const hydrated = hydrateProduct(product);
-    res.json({ success: true, data: hydrated });
+    res.json({ success: true, data: hydrated, isDraftPreview: product.status !== 'published' });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
   }
 });
 
 // 4. GET /api/ready-made/products/:slug/related
-router.get('/products/:slug/related', (req: Request, res: Response) => {
+router.get('/products/:slug/related', optionalAuth, (req: AuthenticatedRequest, res: Response) => {
   try {
     const { slug } = req.params;
     const current = db.getReadyMadeProducts().find(p => p.slug === slug || p.id === slug);
+    const isPrivileged = req.user?.role === 'admin' || req.user?.role === 'staff';
 
-    if (!current) {
+    if (!current || (current.status !== 'published' && !isPrivileged)) {
       return res.status(404).json({ success: false, message: 'Product not found' });
     }
 
@@ -1977,6 +1988,17 @@ router.post('/admin/products', requirePermission('readyMade', 'create'), (req: R
           }
         });
       }
+      appendAuditLog(data, {
+        category: 'catalog',
+        action: 'product_created',
+        targetId: newProduct.id,
+        targetLabel: newProduct.name_en,
+        summary: `Created ${department === 'accessories' ? 'accessory' : 'ready-made product'} "${newProduct.name_en}" (৳${newProduct.base_price})`,
+        actorId: (req as AuthenticatedRequest).user?.id,
+        actorName: (req as AuthenticatedRequest).user?.name || (req as AuthenticatedRequest).user?.email || 'Admin',
+        actorRole: (req as AuthenticatedRequest).user?.role,
+        after: { name_en: newProduct.name_en, base_price: newProduct.base_price, sale_price: newProduct.sale_price, status: newProduct.status },
+      });
     });
 
     res.status(201).json({ success: true, data: hydrateProduct(newProduct, true) });
@@ -2184,6 +2206,18 @@ router.put('/admin/products/:id', requirePermission('readyMade', 'edit'), (req: 
           ...nextVariants
         ];
       }
+      appendAuditLog(data, {
+        category: 'catalog',
+        action: 'product_updated',
+        targetId: id,
+        targetLabel: merged.name_en,
+        summary: `Updated product "${merged.name_en}"`,
+        actorId: (req as AuthenticatedRequest).user?.id,
+        actorName: (req as AuthenticatedRequest).user?.name || (req as AuthenticatedRequest).user?.email || 'Admin',
+        actorRole: (req as AuthenticatedRequest).user?.role,
+        before: { name_en: current.name_en, base_price: current.base_price, sale_price: current.sale_price, status: current.status },
+        after: { name_en: merged.name_en, base_price: merged.base_price, sale_price: merged.sale_price, status: merged.status },
+      });
     });
 
     if (!updatedProduct) {
@@ -2241,6 +2275,17 @@ router.post('/admin/products/:id/duplicate', requirePermission('readyMade', 'cre
           sku: `${v.sku}-CPY`,
           reserved_quantity: 0
         });
+      });
+      appendAuditLog(data, {
+        category: 'catalog',
+        action: 'product_duplicated',
+        targetId: newId,
+        targetLabel: clonedProduct!.name_en,
+        summary: `Duplicated product "${source.name_en}" → "${clonedProduct!.name_en}"`,
+        actorId: (req as AuthenticatedRequest).user?.id,
+        actorName: (req as AuthenticatedRequest).user?.name || (req as AuthenticatedRequest).user?.email || 'Admin',
+        actorRole: (req as AuthenticatedRequest).user?.role,
+        after: { id: newId, name_en: clonedProduct!.name_en, sourceId: id },
       });
     });
 
@@ -2349,11 +2394,23 @@ router.delete('/admin/products/:id', requirePermission('readyMade', 'delete'), (
     db.mutate(data => {
       const idx = data.ready_made_products.findIndex(p => p.id === id);
       if (idx !== -1) {
+        const target = data.ready_made_products[idx];
         data.ready_made_products.splice(idx, 1);
         // Clean up variants and images
         data.product_variants = data.product_variants.filter(v => v.product_id !== id);
         data.product_images = data.product_images.filter(img => img.product_id !== id);
         deleted = true;
+        appendAuditLog(data, {
+          category: 'catalog',
+          action: 'product_deleted',
+          targetId: id,
+          targetLabel: target.name_en || id,
+          summary: `Deleted product "${target.name_en || id}"`,
+          actorId: (req as AuthenticatedRequest).user?.id,
+          actorName: (req as AuthenticatedRequest).user?.name || (req as AuthenticatedRequest).user?.email || 'Admin',
+          actorRole: (req as AuthenticatedRequest).user?.role,
+          before: { name_en: target.name_en, base_price: target.base_price },
+        });
       }
     });
 
@@ -2543,7 +2600,14 @@ router.patch('/admin/orders/:id/status', requirePermission('readyMade', 'edit'),
           code: 'FINANCE_MANAGER_REQUIRED',
         });
       }
-      const allowedPaymentStatuses = new Set(['pending', 'paid', 'advance_paid', 'failed', 'cancelled', 'refunded']);
+      const allowedPaymentStatuses = new Set(['pending', 'cod_pending', 'paid', 'cod_collected', 'advance_paid', 'failed', 'cancelled']);
+      if (String(payment_status) === 'refunded') {
+        return res.status(400).json({
+          success: false,
+          code: 'REFUND_ENDPOINT_REQUIRED',
+          message: 'Refunds must be processed via the Refund dialog with an explicit amount and reason.',
+        });
+      }
       if (!allowedPaymentStatuses.has(String(payment_status))) {
         return res.status(400).json({
           success: false,
@@ -2553,69 +2617,114 @@ router.patch('/admin/orders/:id/status', requirePermission('readyMade', 'edit'),
     }
 
     let updatedOrder: ReadyMadeOrder | null = null;
+    let rejection: { status: number; message: string; code: string } | null = null;
+    const actorName = req.user?.name || req.user?.email || 'Admin';
 
     db.mutate(data => {
       const order = data.ready_made_orders.find(o => o.id === id || o.order_number === id);
       if (!order) return;
 
       const nowIso = new Date().toISOString();
+      const prevState = resolveCanonicalOrderState(order, true);
 
       if (status) {
-        order.order_status = status;
+        const nextCanonical = mapReadyMadeStatusToStage(String(status));
+        const check = canTransitionStage(prevState.canonicalStage, nextCanonical);
+        if (!check.allowed) {
+          rejection = {
+            status: 400,
+            code: 'INVALID_STAGE_TRANSITION',
+            message: check.reason || `Cannot move order from ${prevState.canonicalStage} to ${nextCanonical}.`,
+          };
+          return;
+        }
+        applyCanonicalStageFields(order, true, nextCanonical, data);
         order.status_history.push({
-          status,
+          status: order.order_status,
+          stage: nextCanonical,
+          changedBy: actorName,
           timestamp: nowIso,
-          note: note || `Order status updated to ${status}`
-        });
-        if (String(status).toLowerCase() === 'cancelled') {
+          note: note || `Order status updated to ${order.order_status} by ${actorName}`,
+        } as any);
+        if (nextCanonical === 'cancelled') {
           restoreReadyMadeOrderInventory(data, order, note || 'Admin Cancelled Order');
         }
       }
 
       if (payment_status) {
-        const nextPay = String(payment_status) as ReadyMadeOrder['payment_status'];
-        order.payment_status = nextPay;
-
-        if (nextPay === 'paid') {
-          const totalAmt = Number(order.total || 0);
-          order.advance_paid = totalAmt;
-          order.balance_due = 0;
-          (order as any).paidAmount = totalAmt;
-          (order as any).balanceDue = 0;
-          for (const childOrder of data.orders) {
-            if (childOrder.parentCartOrderNumber === order.order_number) {
-              const childTotal = Number(childOrder.grandTotal || 0);
-              childOrder.paymentStatus = 'paid';
-              childOrder.advancePaid = childTotal;
-              childOrder.paidAmount = childTotal;
-              childOrder.balanceDue = 0;
-            }
-          }
-        } else if (nextPay === 'refunded') {
-          order.balance_due = 0;
-          (order as any).balanceDue = 0;
-          restoreReadyMadeOrderInventory(data, order, note || 'Admin Refunded Order');
-          for (const childOrder of data.orders) {
-            if (childOrder.parentCartOrderNumber === order.order_number) {
-              childOrder.paymentStatus = 'refunded';
-              childOrder.currentStage = 'cancelled';
-              childOrder.status = 'cancelled';
-              childOrder.balanceDue = 0;
-              childOrder.inventoryRestocked = true;
-            }
-          }
-        } else if (nextPay === 'pending' || nextPay === 'failed' || nextPay === 'cancelled') {
-          const totalAmt = Number(order.total || 0);
-          order.advance_paid = 0;
-          order.balance_due = totalAmt;
-          (order as any).paidAmount = 0;
-          (order as any).balanceDue = totalAmt;
+        const currState = resolveCanonicalOrderState(order, true);
+        if (currState.isCancelled || currState.isReturned) {
+          rejection = {
+            status: 400,
+            code: 'ORDER_CANCELLED',
+            message: 'Payment controls are locked for cancelled or returned orders.',
+          };
+          return;
+        }
+        capturePaymentSnapshot(order, true, 'ready_made_payment_status_update');
+        const nextPay = String(payment_status) as any;
+        const totalAmt = currState.totalAmount;
+        if (nextPay === 'paid' || nextPay === 'cod_collected') {
+          applyCanonicalPaymentFields(
+            order,
+            true,
+            { paymentStatus: nextPay, paidAmount: totalAmt, dueAmount: 0 },
+            data
+          );
+        } else if (nextPay === 'pending' || nextPay === 'cod_pending' || nextPay === 'failed' || nextPay === 'cancelled') {
+          applyCanonicalPaymentFields(
+            order,
+            true,
+            { paymentStatus: nextPay, paidAmount: 0, dueAmount: totalAmt, clearCodMeta: true },
+            data
+          );
+        } else if (nextPay === 'advance_paid') {
+          const adv = currState.paidAmount > 0 ? currState.paidAmount : Math.round(totalAmt * 0.5);
+          applyCanonicalPaymentFields(
+            order,
+            true,
+            { paymentStatus: 'advance_paid', paidAmount: adv, dueAmount: Math.max(0, totalAmt - adv) },
+            data
+          );
         }
       }
 
       order.updated_at = nowIso;
+      const afterState = resolveCanonicalOrderState(order, true);
+      appendAuditLog(data, {
+        category: payment_status && !status ? 'payment' : 'order',
+        action: payment_status && !status ? 'payment_status_updated' : 'order_stage_updated',
+        targetId: order.id,
+        targetLabel: order.order_number,
+        orderNumber: order.order_number,
+        summary: `Updated ${order.order_number} (${prevState.canonicalStage} → ${afterState.canonicalStage}, ${prevState.paymentStatus} → ${afterState.paymentStatus})`,
+        actorId: req.user?.id,
+        actorName,
+        actorRole: req.user?.role,
+        before: {
+          stage: prevState.canonicalStage,
+          paymentStatus: prevState.paymentStatus,
+          paidAmount: prevState.paidAmount,
+          dueAmount: prevState.dueAmount,
+        },
+        after: {
+          stage: afterState.canonicalStage,
+          paymentStatus: afterState.paymentStatus,
+          paidAmount: afterState.paidAmount,
+          dueAmount: afterState.dueAmount,
+        },
+      });
       updatedOrder = order;
     });
+
+    if (rejection) {
+      return res.status(rejection.status).json({
+        success: false,
+        code: rejection.code,
+        error: rejection.message,
+        message: rejection.message,
+      });
+    }
 
     if (!updatedOrder) {
       return res.status(404).json({ success: false, message: 'Order not found' });
@@ -2681,6 +2790,17 @@ router.post('/admin/coupons', requirePermission('readyMade', 'create'), (req: Re
 
     db.mutate(data => {
       data.coupons.unshift(newCoupon);
+      appendAuditLog(data, {
+        category: 'catalog',
+        action: 'coupon_created',
+        targetId: newCoupon.id,
+        targetLabel: newCoupon.code,
+        summary: `Created coupon "${newCoupon.code}" (${newCoupon.discount_type === 'percentage' ? `${newCoupon.discount_value}%` : `৳${newCoupon.discount_value}`})`,
+        actorId: (req as AuthenticatedRequest).user?.id,
+        actorName: (req as AuthenticatedRequest).user?.name || (req as AuthenticatedRequest).user?.email || 'Admin',
+        actorRole: (req as AuthenticatedRequest).user?.role,
+        after: { code: newCoupon.code, discount_type: newCoupon.discount_type, discount_value: newCoupon.discount_value, active: newCoupon.active },
+      });
     });
 
     res.status(201).json({ success: true, data: newCoupon });
@@ -2723,6 +2843,12 @@ router.put('/admin/coupons/:id', requirePermission('readyMade', 'edit'), (req: R
     db.mutate(data => {
       const target: any = data.coupons.find(c => c.id === id);
       if (!target) return;
+      const beforeCoupon = {
+        code: target.code,
+        discount_type: target.discount_type,
+        discount_value: target.discount_value,
+        active: target.active,
+      };
       target.code = nextCode;
       target.discount_type = nextType;
       target.discount_value = nextValue;
@@ -2759,6 +2885,18 @@ router.put('/admin/coupons/:id', requirePermission('readyMade', 'edit'), (req: R
         }
       }
       updatedCoupon = target;
+      appendAuditLog(data, {
+        category: 'catalog',
+        action: 'coupon_updated',
+        targetId: id,
+        targetLabel: target.code,
+        summary: `Updated coupon "${target.code}"`,
+        actorId: (req as AuthenticatedRequest).user?.id,
+        actorName: (req as AuthenticatedRequest).user?.name || (req as AuthenticatedRequest).user?.email || 'Admin',
+        actorRole: (req as AuthenticatedRequest).user?.role,
+        before: beforeCoupon,
+        after: { code: target.code, discount_type: target.discount_type, discount_value: target.discount_value, active: target.active },
+      });
     });
 
     res.json({ success: true, data: updatedCoupon });
@@ -2775,8 +2913,20 @@ router.delete('/admin/coupons/:id', requirePermission('readyMade', 'delete'), (r
     db.mutate(data => {
       const idx = data.coupons.findIndex(c => c.id === id);
       if (idx !== -1) {
+        const target = data.coupons[idx];
         data.coupons.splice(idx, 1);
         deleted = true;
+        appendAuditLog(data, {
+          category: 'catalog',
+          action: 'coupon_deleted',
+          targetId: id,
+          targetLabel: target.code || id,
+          summary: `Deleted coupon "${target.code || id}"`,
+          actorId: (req as AuthenticatedRequest).user?.id,
+          actorName: (req as AuthenticatedRequest).user?.name || (req as AuthenticatedRequest).user?.email || 'Admin',
+          actorRole: (req as AuthenticatedRequest).user?.role,
+          before: { code: target.code, discount_value: target.discount_value },
+        });
       }
     });
     if (!deleted) {

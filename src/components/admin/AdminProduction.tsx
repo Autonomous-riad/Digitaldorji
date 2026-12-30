@@ -4,9 +4,11 @@ import { useTailor } from '../../context/TailorContext';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { hasPermission } from '../../utils/permissions';
-import { toBengaliNumerals } from '../../utils/currency';
+import { safeFormatCount } from '../../utils/currency';
 import { ModalShell } from '../common/ModalShell';
 import { toast } from 'sonner';
+import { AdminActionConfirmModal } from './AdminActionConfirmModal';
+import { getStageMeta } from '../../utils/orderStageMeta';
 import { AdminOrdersHubBar } from './AdminOrdersHubBar';
 import { AdminJobSlipPrint } from './AdminJobSlipPrint';
 import { OrderCustomDesignSection } from './OrderCustomDesignSection';
@@ -84,7 +86,7 @@ export const AdminProduction: React.FC = () => {
   const isStaffPortal = currentPath.startsWith('/staff');
 
   const isBn = lang === 'bn';
-  const fmtNum = (val: number | string) => (isBn ? toBengaliNumerals(val) : String(val));
+  const fmtNum = (val: number | string | null | undefined) => safeFormatCount(val, isBn);
 
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -96,6 +98,14 @@ export const AdminProduction: React.FC = () => {
   const [savingNotes, setSavingNotes] = useState(false);
   const [jobSlipOrder, setJobSlipOrder] = useState<any | null>(null);
   const [photoLightbox, setPhotoLightbox] = useState<PickupPhotoLightboxState | null>(null);
+  const [pendingStageConfirm, setPendingStageConfirm] = useState<{
+    orderId: string;
+    orderNumber: string;
+    fromStage: string;
+    nextStage: string;
+    successLabelEn: string;
+    successLabelBn: string;
+  } | null>(null);
 
   const artisanWorkload: Array<{
     id: string;
@@ -106,7 +116,19 @@ export const AdminProduction: React.FC = () => {
     qc: number;
     totalActive: number;
     overloaded: boolean;
-  }> = Array.isArray(data?.artisanWorkload) ? data.artisanWorkload : [];
+  }> = (Array.isArray(data?.artisanWorkload) ? data.artisanWorkload : []).map((a: any, idx: number) => {
+    const total = Number(a.totalActive ?? a.total ?? 0) || 0;
+    return {
+      id: a.id || `artisan-${idx}-${a.name || 'unknown'}`,
+      name: a.name || 'Artisan',
+      role: a.role || 'Tailor',
+      cutting: Number(a.cutting) || 0,
+      stitching: Number(a.stitching) || 0,
+      qc: Number(a.qc) || 0,
+      totalActive: total,
+      overloaded: Boolean(a.overloaded ?? total >= 5),
+    };
+  });
 
   const fetchProduction = async (keepSelectedId?: string) => {
     setLoading(true);
@@ -189,7 +211,7 @@ export const AdminProduction: React.FC = () => {
     }
   };
 
-  const handleStageTransition = async (
+  const handleStageTransition = (
     orderId: string,
     nextStage: string,
     successLabelEn: string,
@@ -199,10 +221,32 @@ export const AdminProduction: React.FC = () => {
       toast.error(t('You do not have permission to change workshop stages.', 'ধাপ পরিবর্তন করার অনুমতি আপনার নেই।'));
       return;
     }
+    const allOrders = [
+      ...(data?.cuttingQueue || []),
+      ...(data?.stitchingQueue || []),
+      ...(data?.qcQueue || []),
+    ];
+    const orderObj =
+      allOrders.find((item: any) => item.id === orderId) ||
+      (selectedJob?.id === orderId ? selectedJob : null);
+    setPendingStageConfirm({
+      orderId,
+      orderNumber: orderObj?.orderNumber || orderId,
+      fromStage: getNormalizedStage(orderObj) || 'fabric_received_at_shop',
+      nextStage,
+      successLabelEn,
+      successLabelBn,
+    });
+  };
+
+  const executeStageTransition = async () => {
+    if (!pendingStageConfirm) return;
+    const { orderId, nextStage, successLabelEn, successLabelBn } = pendingStageConfirm;
     setBusyOrderId(orderId);
     try {
       await adminApi.assignArtisan(orderId, { currentStage: nextStage });
       toast.success(t(successLabelEn, successLabelBn));
+      setPendingStageConfirm(null);
       await fetchProduction(selectedJob?.id === orderId && nextStage !== 'ready' ? orderId : undefined);
       if (selectedJob?.id === orderId && nextStage === 'ready') {
         setSelectedJob(null);
@@ -1303,6 +1347,32 @@ export const AdminProduction: React.FC = () => {
           setPhotoLightbox((prev) => (prev ? { ...prev, index: nextIndex } : null))
         }
       />
+
+      {/* Confirmation Dialog for Every Workshop Stage Change */}
+      {(() => {
+        const fromMeta = pendingStageConfirm ? getStageMeta(pendingStageConfirm.fromStage) : null;
+        const toMeta = pendingStageConfirm ? getStageMeta(pendingStageConfirm.nextStage) : null;
+        return (
+          <AdminActionConfirmModal
+            open={Boolean(pendingStageConfirm)}
+            loading={Boolean(pendingStageConfirm && busyOrderId === pendingStageConfirm.orderId)}
+            orderNumber={pendingStageConfirm?.orderNumber}
+            title={t('Confirm Workshop Stage Change', 'ওয়ার্কশপ ধাপ পরিবর্তন নিশ্চিত করুন')}
+            highlightLabel={
+              fromMeta && toMeta
+                ? `${t(fromMeta.stageTitleEn, fromMeta.stageTitleBn)} → ${t(toMeta.stageTitleEn, toMeta.stageTitleBn)}`
+                : undefined
+            }
+            description={t(
+              'Confirming updates the canonical order stage, timeline, and audit log.',
+              'নিশ্চিত করলে অর্ডারের ধাপ, টাইমলাইন এবং অডিট লগ আপডেট হবে।'
+            )}
+            confirmLabel={t('Confirm Stage Change', 'ধাপ পরিবর্তন নিশ্চিত করুন')}
+            onCancel={() => setPendingStageConfirm(null)}
+            onConfirm={executeStageTransition}
+          />
+        );
+      })()}
     </div>
   );
 };

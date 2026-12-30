@@ -46,11 +46,37 @@ import {
   getProductUnitCostBreakdown,
   roundMoney,
 } from '../lib/costAccounting';
+import {
+  resolveCanonicalOrderState,
+  applyCanonicalStageFields,
+  applyCanonicalPaymentFields,
+  capturePaymentSnapshot,
+  isPickupEligibleForQueue,
+  reconcileOrderIntegrity,
+} from '../lib/orderIntegrity';
+import {
+  canTransitionStage,
+  canCollectCodAtStage,
+} from '../../src/utils/orderTransitions';
+import {
+  normalizeStageKey,
+  mapReadyMadeStatusToStage,
+} from '../../src/utils/orderStageMeta';
+import {
+  computeAdminCounts,
+  isPickupEligibleForAdminQueue,
+} from '../lib/adminCounts';
 
 export const adminRouter = Router();
 
 // Unauthenticated Admin / Shop Master Login Route (POST only, rate-limited at mount)
 adminRouter.post('/login', handleAdminLogin);
+
+// GET /api/admin/counts - Single source of truth for all admin badges, tab counts & KPIs
+adminRouter.get('/counts', requireStaffOrAdmin, (_req: AuthenticatedRequest, res: Response) => {
+  const counts = computeAdminCounts(db.getData());
+  res.json({ counts });
+});
 
 // Apply requireStaffOrAdmin to ALL protected workshop admin API endpoints
 adminRouter.use(requireStaffOrAdmin);
@@ -102,11 +128,23 @@ export function createAdminOrderNotification(order: any, stage: string, note?: s
     msgEn = note || `Senior artisan has started sewing your bespoke ${order.garment?.nameEn || 'garment'}. Precision needlework in progress.`;
     msgBn = note || `আপনার পোশাকের সেলাই মেশিনের কাজ ও সূক্ষ্ম কারিগরি শুরু হয়েছে।`;
     iconType = 'sewing';
-  } else if (s === 'quality_and_ironing' || s === 'ready' || s === 'quality_check') {
+  } else if (s === 'confirmed') {
+    titleEn = 'Order Confirmed';
+    titleBn = 'অর্ডার নিশ্চিত হয়েছে';
+    msgEn = note || `Your order ${order.orderNumber || ''} has been confirmed and queued for preparation.`;
+    msgBn = note || `আপনার অর্ডার ${order.orderNumber || ''} নিশ্চিত করা হয়েছে এবং প্রস্তুতির তালিকায় যুক্ত হয়েছে।`;
+    iconType = 'info';
+  } else if (s === 'quality_and_ironing' || s === 'quality_check') {
+    titleEn = 'Quality Check & Ironing (QC)';
+    titleBn = 'মান যাচাই ও ইস্ত্রি (QC)';
+    msgEn = note || `Your bespoke ${order.garment?.nameEn || 'garment'} is undergoing quality check and steam ironing.`;
+    msgBn = note || `আপনার পোশাকের মান যাচাই ও স্টিম আয়রন চলছে।`;
+    iconType = 'info';
+  } else if (s === 'ready' || s === 'ready_for_delivery') {
     titleEn = 'Ready for Delivery';
     titleBn = 'পোশাক তৈরি ও ডেলিভারির জন্য প্রস্তুত';
-    msgEn = note || `Your bespoke ${order.garment?.nameEn || 'garment'} passed our 12-point quality check, steam pressed & packed.`;
-    msgBn = note || `আপনার পোশাকের কোয়ালিটি চেক ও স্টিম আয়রন সম্পন্ন হয়েছে, ডেলিভারির জন্য প্রস্তুত।`;
+    msgEn = note || `Your ${order.garment?.nameEn || 'order'} passed quality check and is ready for dispatch.`;
+    msgBn = note || `আপনার অর্ডারটির মান যাচাই সম্পন্ন হয়েছে এবং ডেলিভারির জন্য প্রস্তুত।`;
     iconType = 'ready';
   } else if (s === 'cutting_in_progress' || s === 'cutting') {
     titleEn = 'Master Tailor Cutting';
@@ -167,20 +205,16 @@ function toDhakaDateKey(input: Date | string | number): string {
 }
 
 function isCancelledOrRefundedBespoke(o: any): boolean {
-  const st = normalizeStage(o?.currentStage || o?.status || '').toLowerCase();
-  const paySt = String(o?.paymentStatus || '').toLowerCase();
-  return st === 'cancelled' || st === 'returned' || paySt === 'refunded';
+  return resolveCanonicalOrderState(o, false).isExcludedFromFinancials;
 }
 
 function isCancelledOrRefundedReadyMade(ro: any): boolean {
-  const st = String(ro?.order_status || '').toLowerCase();
-  const paySt = String(ro?.payment_status || '').toLowerCase();
-  return st === 'cancelled' || st === 'returned' || paySt === 'refunded';
+  return resolveCanonicalOrderState(ro, true).isExcludedFromFinancials;
 }
 
 function isPaymentPendingVerification(status: any): boolean {
   const s = String(status || 'pending').toLowerCase();
-  return !['paid', 'cod_collected', 'verified', 'completed', 'refunded'].includes(s);
+  return !['paid', 'cod_collected', 'verified', 'completed', 'refunded', 'cancelled'].includes(s);
 }
 
 // GET /api/admin/dashboard - Dashboard KPIs, Weekly Revenue Chart, Alerts & Top 5 Garments
@@ -188,70 +222,28 @@ adminRouter.get('/dashboard', requirePermission('reports', 'view'), (req: Authen
   const data = db.getData();
   const orders = data.orders || [];
   const rmOrders = data.ready_made_orders || [];
+  const canonicalCounts = computeAdminCounts(data);
   const standaloneOrders = orders.filter((o: any) => !o.parentCartOrderNumber);
 
   const activeStandaloneBespoke = standaloneOrders.filter((o: any) => !isCancelledOrRefundedBespoke(o));
   const activeAllBespoke = orders.filter((o: any) => !isCancelledOrRefundedBespoke(o));
   const activeRM = rmOrders.filter((ro: any) => !isCancelledOrRefundedReadyMade(ro));
 
-  const todayStr = toDhakaDateKey(new Date());
-
-  const todayBespoke = activeStandaloneBespoke.filter(
-    (o: any) => o.createdAt && toDhakaDateKey(o.createdAt) === todayStr
-  );
-  const todayRM = activeRM.filter(
-    (ro: any) => ro.created_at && toDhakaDateKey(ro.created_at) === todayStr
-  );
-  const todayNewOrdersCount = todayBespoke.length + todayRM.length;
-  const todayRevenue =
-    todayBespoke.reduce((sum: number, o: any) => sum + (Number(o.grandTotal ?? o.total) || 0), 0) +
-    todayRM.reduce((sum: number, ro: any) => sum + (Number(ro.total) || 0), 0);
-
-  const pendingPickupsCount = (data.pickups || []).filter((p: any) => {
-    const linked = (data.orders || []).find(
-      (o: any) => o.id === p.order_id || o.id === p.orderId || o.orderNumber === p.order_number || o.orderNumber === p.orderNumber
-    );
-    if (linked) {
-      const lst = String(linked.currentStage || linked.status || '').toLowerCase();
-      if (lst === 'cancelled' || lst === 'returned') return false;
-    }
-    return p.status === 'pending' || p.status === 'scheduled';
-  }).length;
-
-  const ordersInTailoringCount = activeAllBespoke.filter((o: any) => {
-    const st = normalizeStage(o.currentStage || o.status);
-    return ['fabric_received', 'cutting', 'sewing', 'quality_check'].includes(st);
-  }).length;
-
-  // Match GET /api/admin/delivery pendingDelivery queue (QC-completed ready bespoke + confirmed/processing/ready ready-made)
-  const readyBespokeCount = activeAllBespoke.filter((o: any) => {
-    const rawStage = String(o.currentStage || o.status || '').toLowerCase();
-    return rawStage === 'ready';
-  }).length;
-  const readyRMCount = activeRM.filter((ro: any) => {
-    const st = String(ro.order_status || '').toLowerCase();
-    return st === 'confirmed' || st === 'processing' || st === 'ready';
-  }).length;
-  const readyForDeliveryCount = readyBespokeCount + readyRMCount;
-
-  const totalRevenue =
-    activeStandaloneBespoke.reduce((sum: number, o: any) => sum + (Number(o.grandTotal ?? o.total) || 0), 0) +
-    activeRM.reduce((sum: number, ro: any) => sum + (Number(ro.total) || 0), 0);
-
-  // Pending payment verifications across active bespoke & ready-made orders
-  const pendingPaymentsCount =
-    activeStandaloneBespoke.filter((o: any) => isPaymentPendingVerification(o.paymentStatus)).length +
-    activeRM.filter((ro: any) => isPaymentPendingVerification(ro.payment_status)).length;
-
-  // Low stock across both Fabrics catalog and Ready-Made product variants
-  const lowStockFabricsCount = (data.fabrics_catalog || []).filter(
-    (f: any) => (typeof f.stockGaz === 'number' ? f.stockGaz : 85) <= (f.lowStockThresholdGaz ?? 15)
-  ).length;
-  const rmVariants = typeof db.getProductVariants === 'function' ? db.getProductVariants() : (data.product_variants || []);
-  const lowStockReadyMadeCount = rmVariants.filter(
-    (v: any) => Number(v.stock_quantity || 0) <= Number(v.low_stock_threshold ?? 5)
-  ).length;
-  const totalLowStockCount = lowStockFabricsCount + lowStockReadyMadeCount;
+  const {
+    todayNewOrdersCount,
+    todayRevenue,
+    pendingPickupsCount,
+    ordersInTailoringCount,
+    readyForDeliveryCount,
+    outForDeliveryCount,
+    activeDeliveryCount,
+    activeLogisticsCount,
+    totalRevenue,
+    pendingPaymentsCount,
+    lowStockFabricsCount,
+    lowStockReadyMadeCount,
+    totalLowStockCount,
+  } = canonicalCounts;
 
   // Generate last 7 days revenue in Bangladesh timezone (UTC+6) with bilingual day labels
   const weeklyRevenue = [];
@@ -336,24 +328,28 @@ adminRouter.get('/dashboard', requirePermission('reports', 'view'), (req: Authen
     .sort((a, b) => b.count - a.count || b.revenue - a.revenue)
     .slice(0, 5);
 
-  // Merge Bespoke & Ready-Made recent orders sorted newest-first
-  const bespokeRecent = orders.map((o: any) => ({
-    ...o,
-    orderType: o.orderType || (o.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric'),
-    isReadyMade: false
-  }));
-
-  const rmStageMap: Record<string, string> = {
-    pending: 'fabric_received_at_shop',
-    confirmed: 'fabric_received_at_shop',
-    processing: 'quality_and_ironing',
-    shipped: 'out_for_delivery',
-    delivered: 'delivered',
-    cancelled: 'cancelled'
-  };
+  // Merge Bespoke & Ready-Made recent orders sorted newest-first using canonical order state
+  const bespokeRecent = orders.map((o: any) => {
+    const st = resolveCanonicalOrderState(o, false);
+    return {
+      ...o,
+      orderType: o.orderType || (o.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric'),
+      isReadyMade: false,
+      grandTotal: st.totalAmount,
+      total: st.totalAmount,
+      paidAmount: st.paidAmount,
+      advancePaid: st.paidAmount,
+      balanceDue: st.dueAmount,
+      paymentStatus: st.paymentStatus,
+      currentStage: st.canonicalStage,
+      status: st.canonicalStage,
+      isCancelled: st.isCancelled,
+      isTerminal: st.isTerminal,
+    };
+  });
 
   const rmRecent = rmOrders.map((ro: any) => {
-    const mappedStage = rmStageMap[String(ro.order_status || '').toLowerCase()] || 'fabric_received_at_shop';
+    const st = resolveCanonicalOrderState(ro, true);
     return {
       id: ro.id,
       orderNumber: ro.order_number,
@@ -369,12 +365,17 @@ adminRouter.get('/dashboard', requirePermission('reports', 'view'), (req: Authen
         nameBn: ro.items?.map((i: any) => `${i.product_name_bn || i.product_name_en} (${i.selected_size} x${i.quantity})`).join(', ') || 'রেডিমেড পোশাক',
         image: ro.items?.[0]?.product_image || '/images/ready-made/panjabi-front.jpg'
       },
-      grandTotal: ro.total,
-      total: ro.total,
-      paymentMethod: ro.payment_method,
-      paymentStatus: ro.payment_status,
-      currentStage: mappedStage,
-      status: mappedStage
+      grandTotal: st.totalAmount,
+      total: st.totalAmount,
+      paidAmount: st.paidAmount,
+      advancePaid: st.paidAmount,
+      balanceDue: st.dueAmount,
+      paymentMethod: st.paymentMethod,
+      paymentStatus: st.paymentStatus,
+      currentStage: st.canonicalStage,
+      status: st.canonicalStage,
+      isCancelled: st.isCancelled,
+      isTerminal: st.isTerminal,
     };
   });
 
@@ -382,25 +383,34 @@ adminRouter.get('/dashboard', requirePermission('reports', 'view'), (req: Authen
     .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())
     .slice(0, 5);
 
-  const pendingAlterationsCount = (data.alteration_requests || []).filter(
-    (r: any) => r.status && r.status !== 'completed' && r.status !== 'closed'
-  ).length;
-  const newInquiriesCount = (data.contactInquiries || []).filter(
-    (q: any) => q.status === 'new' || q.status === 'in_progress'
-  ).length;
+  const { pendingAlterationsCount, newInquiriesCount } = canonicalCounts;
 
   res.json({
+    counts: canonicalCounts,
     kpis: {
       todayNewOrdersCount,
+      todayDateKey: canonicalCounts.todayDateKey,
       pendingPickupsCount,
       ordersInTailoringCount,
       readyForDeliveryCount,
+      outForDeliveryCount,
+      activeDeliveryCount,
+      activeLogisticsCount,
       todayRevenue,
-      totalOrdersCount: activeStandaloneBespoke.length + activeRM.length,
+      todayCollected: canonicalCounts.todayCollected,
+      allOrdersCount: canonicalCounts.allOrdersCount,
+      activeOrdersCount: canonicalCounts.activeOrdersCount,
+      openOrdersCount: canonicalCounts.openOrdersCount,
+      deliveredOrdersCount: canonicalCounts.deliveredOrdersCount,
+      cancelledOrdersCount: canonicalCounts.cancelledOrdersCount,
+      refundedOrdersCount: canonicalCounts.refundedOrdersCount,
+      totalOrdersCount: canonicalCounts.activeOrdersCount,
+      ordersNavBadgeCount: canonicalCounts.ordersNavBadgeCount,
       totalRevenue,
       pendingPaymentsCount,
       pendingAlterationsCount,
       newInquiriesCount,
+      totalInquiriesCount: canonicalCounts.totalInquiriesCount,
       lowStockFabricsCount,
       lowStockReadyMadeCount,
       totalLowStockCount,
@@ -410,41 +420,69 @@ adminRouter.get('/dashboard', requirePermission('reports', 'view'), (req: Authen
     weeklyRevenue,
     topGarments,
     recentOrders,
-    pendingPickups: (data.pickups || []).filter((p: any) => p.status === 'pending' || p.status === 'scheduled').slice(0, 4)
+    pendingPickups: (data.pickups || [])
+      .filter((p: any) => isPickupEligibleForAdminQueue(p, data))
+      .slice(0, 4)
   });
 });
 
-function mapReadyMadeOrderToAdminOrder(ro: any) {
-  const stMap: Record<string, string> = {
-    pending: 'fabric_received_at_shop',
-    confirmed: 'fabric_received_at_shop',
-    processing: 'quality_and_ironing',
-    ready: 'ready',
-    shipped: 'out_for_delivery',
-    delivered: 'delivered',
-    cancelled: 'cancelled',
-    returned: 'returned'
+const EXPLICIT_TIMELINE_EVENTS = new Set([
+  'cod_collected',
+  'payment_verified',
+  'payment_reversed',
+  'refund_issued',
+  'staff_assigned',
+  'order_note',
+]);
+
+function mapBespokeOrderToAdminOrder(o: any) {
+  const canonical = resolveCanonicalOrderState(o, false);
+  const resolvedType =
+    o.orderType ||
+    (o.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric');
+  return {
+    ...o,
+    orderType: resolvedType,
+    isReadyMade: false,
+    grandTotal: canonical.totalAmount,
+    total: canonical.totalAmount,
+    paidAmount: canonical.paidAmount,
+    advancePaid: canonical.paidAmount,
+    balanceDue: canonical.dueAmount,
+    paymentStatus: canonical.paymentStatus,
+    paymentMethod: canonical.paymentMethod,
+    currentStage: canonical.canonicalStage,
+    status: canonical.canonicalStage,
+    isCancelled: canonical.isCancelled,
+    isTerminal: canonical.isTerminal,
+    isSettled: canonical.isSettled,
+    canReversePayment:
+      !canonical.isCancelled &&
+      !canonical.isReturned &&
+      !canonical.isRefunded &&
+      canonical.paidAmount > 0,
   };
-  const mappedStage = stMap[String(ro.order_status || '').toLowerCase()] || 'fabric_received_at_shop';
-  const paySt = String(ro.payment_status || 'pending').toLowerCase();
-  const totalAmount = Number(ro.total) || 0;
-  const paidAmount =
-    paySt === 'paid' || paySt === 'cod_collected' || paySt === 'verified' || paySt === 'completed'
-      ? totalAmount
-      : paySt === 'advance_paid'
-      ? Math.round(totalAmount * 0.5)
-      : 0;
-  const balanceDue = paySt === 'refunded' ? 0 : Math.max(0, totalAmount - paidAmount);
+}
+
+function mapReadyMadeOrderToAdminOrder(ro: any) {
+  const canonical = resolveCanonicalOrderState(ro, true);
 
   const normalizedHistory = Array.isArray(ro.status_history)
-    ? ro.status_history.map((h: any, idx: number) => ({
-        id: h.id || `rm-his-${idx}`,
-        stage: stMap[String(h.status || '').toLowerCase()] || h.stage || h.status || mappedStage,
-        timestamp: h.timestamp || ro.created_at,
-        changedBy: h.changedBy || h.updatedBy || 'System',
-        noteEn: h.noteEn || h.note || '',
-        noteBn: h.noteBn || h.note || ''
-      }))
+    ? ro.status_history.map((h: any, idx: number) => {
+        const rawEvt = String(h.eventType || h.stage || h.status || '').trim().toLowerCase();
+        const mappedEventStage = EXPLICIT_TIMELINE_EVENTS.has(rawEvt)
+          ? rawEvt
+          : mapReadyMadeStatusToStage(h.stage || h.status || canonical.canonicalStage);
+        return {
+          id: h.id || `rm-his-${idx}`,
+          stage: mappedEventStage,
+          eventType: h.eventType || (EXPLICIT_TIMELINE_EVENTS.has(rawEvt) ? rawEvt : undefined),
+          timestamp: h.timestamp || ro.created_at,
+          changedBy: h.changedBy || h.updatedBy || 'System',
+          noteEn: h.noteEn || h.note || '',
+          noteBn: h.noteBn || h.note || ''
+        };
+      })
     : [];
 
   return {
@@ -487,12 +525,13 @@ function mapReadyMadeOrderToAdminOrder(ro: any) {
     deliveryMode: ro.deliveryMode || 'nationwide_courier',
     courierName: ro.courierName || '',
     courierTrackingNumber: ro.courierTrackingNumber || ro.trackingNumber || '',
-    grandTotal: totalAmount,
-    total: totalAmount,
-    paidAmount,
-    balanceDue,
-    paymentMethod: ro.payment_method,
-    paymentStatus: ro.payment_status,
+    grandTotal: canonical.totalAmount,
+    total: canonical.totalAmount,
+    paidAmount: canonical.paidAmount,
+    advancePaid: canonical.paidAmount,
+    balanceDue: canonical.dueAmount,
+    paymentMethod: canonical.paymentMethod,
+    paymentStatus: canonical.paymentStatus,
     paymentGateway: ro.payment_gateway || '',
     latestTranId: ro.latest_tran_id || '',
     paymentTrxId: ro.payment_trx_id || ro.latest_tran_id || '',
@@ -500,9 +539,17 @@ function mapReadyMadeOrderToAdminOrder(ro: any) {
     paymentRiskTitle: ro.paymentRiskTitle || '',
     paymentRiskReviewedAt: ro.paymentRiskReviewedAt || '',
     paymentRiskReviewedBy: ro.paymentRiskReviewedBy || '',
-    currentStage: mappedStage,
-    status: mappedStage,
+    currentStage: canonical.canonicalStage,
+    status: canonical.canonicalStage,
     rawOrderStatus: ro.order_status,
+    isCancelled: canonical.isCancelled,
+    isTerminal: canonical.isTerminal,
+    isSettled: canonical.isSettled,
+    canReversePayment:
+      !canonical.isCancelled &&
+      !canonical.isReturned &&
+      !canonical.isRefunded &&
+      canonical.paidAmount > 0,
     assignedTailor: '',
     assignedRider: ro.assignedRider || '',
     tailorNotes: ro.notes || '',
@@ -510,6 +557,9 @@ function mapReadyMadeOrderToAdminOrder(ro: any) {
     statusHistory: normalizedHistory,
     logisticsStatus: ro.logisticsStatus,
     logisticsStatusHistory: ro.logisticsStatusHistory || [],
+    codCollectedAmount: Number(ro.codCollectedAmount || 0),
+    codCollectedAt: ro.codCollectedAt || '',
+    codCollectedBy: ro.codCollectedBy || '',
     refundAmount: ro.refundAmount ?? ro.refundedAmount,
     refundReason: ro.refundReason,
     refundedAt: ro.refundedAt,
@@ -525,14 +575,7 @@ adminRouter.get('/orders', requirePermission('orders', 'view'), (req: Authentica
   const { status, dateRange, paymentStatus, search, orderType } = req.query;
   const data = db.getData();
 
-  const bespokeOrders = (data.orders || []).map((o: any) => {
-    const resolvedType = o.orderType || (o.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric');
-    return {
-      ...o,
-      orderType: resolvedType,
-      isReadyMade: false
-    };
-  });
+  const bespokeOrders = (data.orders || []).map((o: any) => mapBespokeOrderToAdminOrder(o));
 
   const rmOrdersMapped = (data.ready_made_orders || []).map((ro: any) => mapReadyMadeOrderToAdminOrder(ro));
 
@@ -633,10 +676,11 @@ adminRouter.get('/orders/:id', requirePermission('orders', 'view'), (req: Authen
   const tailors = data.staff.filter(s => s.role === 'Master Tailor' || s.role === 'Cutting Master' || s.role === 'Artisan Stitcher');
   const deliveryRiders = data.staff.filter(s => s.role === 'Delivery Rider');
 
+  const mappedBespoke = mapBespokeOrderToAdminOrder(order);
   res.json({
     order: {
-      ...order,
-      normalizedStage: normalizeStage(order.currentStage || order.status)
+      ...mappedBespoke,
+      normalizedStage: normalizeStage(mappedBespoke.currentStage)
     },
     customer,
     tailors,
@@ -647,118 +691,171 @@ adminRouter.get('/orders/:id', requirePermission('orders', 'view'), (req: Authen
 // PUT /api/admin/orders/:id/status & /api/admin/orders/:id/stage - Update order status pipeline & trigger real-time alert
 const handleStatusUpdate = (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
-  const status = req.body.stage || req.body.status;
-  const note = req.body.note;
+  const requestedStage = req.body.stage || req.body.status;
+  const note = typeof req.body.note === 'string' ? req.body.note.trim().slice(0, 400) : undefined;
 
-  if (!status) {
+  if (!requestedStage) {
     return res.status(400).json({ error: 'Status or stage is required' });
   }
 
   let updatedOrder: any = null;
   let createdNotif: any = null;
+  let transitionError: string | null = null;
+  const actorName = req.user?.name || req.user?.email || 'Admin';
+  const nowIso = new Date().toISOString();
 
   db.mutate(data => {
     const order = data.orders.find(o => o.id === id || o.orderNumber === id);
     if (order) {
-      order.currentStage = status;
-      order.status = status;
+      const beforeState = resolveCanonicalOrderState(order, false);
+      const check = canTransitionStage(beforeState.canonicalStage, String(requestedStage), false);
+      if (!check.allowed) {
+        transitionError = check.reason || 'Stage transition is not allowed.';
+        return;
+      }
+      const nextCanonical = check.toCanonical;
+      if (nextCanonical === beforeState.canonicalStage) {
+        updatedOrder = mapBespokeOrderToAdminOrder(order);
+        return;
+      }
+
+      applyCanonicalStageFields(order, false, nextCanonical, data);
+      if (nextCanonical === 'delivered') {
+        order.deliveredAt = nowIso;
+        order.deliveredBy = actorName;
+        order.logisticsStatus = 'delivered';
+      } else if (nextCanonical === 'out_for_delivery') {
+        order.logisticsStatus = 'on_the_way';
+      }
 
       if (!order.statusHistory) order.statusHistory = [];
-
-      const historyItem = {
+      order.statusHistory.push({
         id: 'his-' + Date.now().toString(36),
-        stage: status,
-        timestamp: new Date().toISOString(),
-        changedBy: req.user?.name || 'Admin',
-        noteEn: note || `Status updated to ${status.replace(/_/g, ' ')}`,
-        noteBn: note || `অর্ডার স্ট্যাটাস পরিবর্তিত হয়েছে: ${status}`
-      };
+        stage: nextCanonical,
+        timestamp: nowIso,
+        changedBy: actorName,
+        noteEn: note || `Stage changed: ${beforeState.canonicalStage.replace(/_/g, ' ')} -> ${nextCanonical.replace(/_/g, ' ')}`,
+        noteBn: note || `ধাপ পরিবর্তিত হয়েছে: ${nextCanonical}`
+      });
 
-      order.statusHistory.push(historyItem);
-
-      if (status === 'cancelled') {
+      if (nextCanonical === 'cancelled') {
         restoreBespokeOrderInventory(data, order, note || 'Order Cancelled by Admin');
       }
 
-      // Create rich notification object
-      createdNotif = createAdminOrderNotification(order, status, note);
-
-      // Save notification in database with rendered SMS template from Shop Settings
-      if (!data.notifications) data.notifications = [];
-      const renderedSms = renderSmsTemplate(data.settings, status, {
-        customerName: order.customerName,
-        orderNumber: order.orderNumber,
-        amount: order.grandTotal || order.total || 0,
-      });
-      data.notifications.unshift({
-        id: createdNotif.id,
-        order_id: order.id,
-        order_number: order.orderNumber,
-        channel: 'realtime_and_sms',
-        recipient: order.customerPhone || 'N/A',
-        template: renderedSms,
-        status: 'delivered',
-        sent_at: new Date().toISOString(),
-        notification: createdNotif
+      appendAuditLog(data, {
+        category: 'order',
+        action: nextCanonical === 'cancelled' ? 'order_cancelled' : nextCanonical === 'delivered' ? 'order_delivered' : 'order_stage_changed',
+        targetId: order.id,
+        targetLabel: order.orderNumber || order.id,
+        orderNumber: order.orderNumber || order.id,
+        summary: `Order ${order.orderNumber || order.id} stage: ${beforeState.canonicalStage} -> ${nextCanonical}${note ? ` (${note})` : ''}`,
+        actorId: req.user?.id,
+        actorName,
+        actorRole: req.user?.role,
+        before: { stage: beforeState.canonicalStage, paymentStatus: beforeState.paymentStatus, dueAmount: beforeState.dueAmount },
+        after: { stage: nextCanonical, paymentStatus: resolveCanonicalOrderState(order, false).paymentStatus, dueAmount: resolveCanonicalOrderState(order, false).dueAmount },
       });
 
-      updatedOrder = {
-        ...order,
-        orderType: order.orderType || (order.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric'),
-        isReadyMade: false
-      };
+      // Do NOT send a customer "Ready for Delivery" popup when moving to internal QC (quality_and_ironing)
+      if (nextCanonical !== 'quality_and_ironing') {
+        createdNotif = createAdminOrderNotification(order, nextCanonical, note);
+        if (!data.notifications) data.notifications = [];
+        const renderedSms = renderSmsTemplate(data.settings, nextCanonical, {
+          customerName: order.customerName,
+          orderNumber: order.orderNumber,
+          amount: order.grandTotal || order.total || 0,
+        });
+        data.notifications.unshift({
+          id: createdNotif.id,
+          order_id: order.id,
+          order_number: order.orderNumber,
+          channel: 'realtime_and_sms',
+          recipient: order.customerPhone || 'N/A',
+          template: renderedSms,
+          status: 'delivered',
+          sent_at: nowIso,
+          notification: createdNotif
+        });
+      }
+
+      updatedOrder = mapBespokeOrderToAdminOrder(order);
     } else {
-      // Support updating Ready-Made order stage directly from unified AdminOrders view
       const rmOrder = (data.ready_made_orders || []).find(ro => ro.id === id || ro.order_number === id);
       if (rmOrder) {
-        const rmStatusMap: Record<string, string> = {
-          new: 'pending',
-          confirmed: 'confirmed',
-          fabric_received: 'confirmed',
-          fabric_received_at_shop: 'confirmed',
-          processing: 'processing',
-          quality_check: 'processing',
-          quality_and_ironing: 'processing',
-          ready: 'ready',
-          out_for_delivery: 'shipped',
-          shipped: 'shipped',
-          delivered: 'delivered',
-          cancelled: 'cancelled',
-          returned: 'returned'
-        };
-        const nextRmStatus = rmStatusMap[String(status).toLowerCase()] || status;
-        rmOrder.order_status = nextRmStatus as any;
-        rmOrder.updated_at = new Date().toISOString();
+        const beforeState = resolveCanonicalOrderState(rmOrder, true);
+        const check = canTransitionStage(beforeState.canonicalStage, String(requestedStage), true);
+        if (!check.allowed) {
+          transitionError = check.reason || 'Stage transition is not allowed.';
+          return;
+        }
+        const nextCanonical = check.toCanonical;
+        if (nextCanonical === beforeState.canonicalStage) {
+          updatedOrder = mapReadyMadeOrderToAdminOrder(rmOrder);
+          return;
+        }
+
+        applyCanonicalStageFields(rmOrder, true, nextCanonical, data);
+        if (nextCanonical === 'delivered') {
+          (rmOrder as any).deliveredAt = nowIso;
+          (rmOrder as any).deliveredBy = actorName;
+          (rmOrder as any).logisticsStatus = 'delivered';
+        } else if (nextCanonical === 'out_for_delivery') {
+          (rmOrder as any).logisticsStatus = 'on_the_way';
+        }
+
         if (!Array.isArray(rmOrder.status_history)) rmOrder.status_history = [];
         rmOrder.status_history.push({
-          status: nextRmStatus,
-          timestamp: new Date().toISOString(),
-          changedBy: req.user?.name || 'Admin',
-          note: note || `Status updated to ${nextRmStatus}`
+          status: rmOrder.order_status,
+          stage: nextCanonical,
+          timestamp: nowIso,
+          changedBy: actorName,
+          note: note || `Stage changed: ${beforeState.canonicalStage} -> ${nextCanonical}`
         } as any);
-        if (nextRmStatus === 'cancelled') {
+
+        if (nextCanonical === 'cancelled') {
           restoreReadyMadeOrderInventory(data, rmOrder, note || 'Order Cancelled by Admin');
         }
+
+        const afterState = resolveCanonicalOrderState(rmOrder, true);
+        appendAuditLog(data, {
+          category: 'order',
+          action: nextCanonical === 'cancelled' ? 'order_cancelled' : nextCanonical === 'delivered' ? 'order_delivered' : 'order_stage_changed',
+          targetId: rmOrder.id,
+          targetLabel: rmOrder.order_number,
+          orderNumber: rmOrder.order_number,
+          summary: `Order ${rmOrder.order_number} stage: ${beforeState.canonicalStage} -> ${nextCanonical}${note ? ` (${note})` : ''}`,
+          actorId: req.user?.id,
+          actorName,
+          actorRole: req.user?.role,
+          before: { stage: beforeState.canonicalStage, paymentStatus: beforeState.paymentStatus, dueAmount: beforeState.dueAmount },
+          after: { stage: afterState.canonicalStage, paymentStatus: afterState.paymentStatus, dueAmount: afterState.dueAmount },
+        });
+
         updatedOrder = mapReadyMadeOrderToAdminOrder(rmOrder);
-        createdNotif = createAdminOrderNotification(
-          updatedOrder,
-          updatedOrder.currentStage || status,
-          note || `Order status updated to ${nextRmStatus}`
-        );
+        if (nextCanonical !== 'quality_and_ironing') {
+          createdNotif = createAdminOrderNotification(
+            updatedOrder,
+            nextCanonical,
+            note || `Order status updated to ${rmOrder.order_status}`
+          );
+        }
       }
     }
   });
+
+  if (transitionError) {
+    return res.status(400).json({ error: transitionError, code: 'INVALID_STAGE_TRANSITION' });
+  }
 
   if (!updatedOrder) {
     return res.status(404).json({ error: 'Order not found' });
   }
 
-  // Broadcast real-time event to all connected customers & trackers
   if (createdNotif) {
     broadcastServerNotification(createdNotif, updatedOrder);
   }
 
-  res.json({ message: 'Order status updated and real-time alert broadcasted', order: updatedOrder, notification: createdNotif });
+  res.json({ message: 'Order status updated', order: updatedOrder, notification: createdNotif });
 };
 
 adminRouter.put('/orders/:id/status', requirePermission('orders', 'edit'), handleStatusUpdate);
@@ -768,27 +865,84 @@ adminRouter.put('/orders/:id/stage', requirePermission('orders', 'edit'), handle
 adminRouter.put('/orders/:id/assign', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
   const { assignedTailor, assignedRider } = req.body;
+  const actorName = req.user?.name || req.user?.email || 'Admin';
+  const nowIso = new Date().toISOString();
 
   let updatedOrder: any = null;
   db.mutate(data => {
     const order = data.orders.find(o => o.id === id || o.orderNumber === id);
     if (order) {
+      const before = {
+        assignedTailor: order.assignedTailor || '',
+        assignedRider: order.assignedRider || '',
+      };
       if (assignedTailor !== undefined) order.assignedTailor = assignedTailor;
       if (assignedRider !== undefined) order.assignedRider = assignedRider;
-      updatedOrder = {
-        ...order,
-        orderType: order.orderType || (order.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric'),
-        isReadyMade: false
+      const after = {
+        assignedTailor: order.assignedTailor || '',
+        assignedRider: order.assignedRider || '',
       };
+      if (before.assignedTailor !== after.assignedTailor || before.assignedRider !== after.assignedRider) {
+        if (!Array.isArray(order.statusHistory)) order.statusHistory = [];
+        order.statusHistory.push({
+          id: 'his-' + Date.now().toString(36),
+          stage: 'staff_assigned',
+          eventType: 'staff_assigned',
+          timestamp: nowIso,
+          changedBy: actorName,
+          noteEn: `Assignment updated — Tailor: ${after.assignedTailor || 'Unassigned'}, Rider: ${after.assignedRider || 'Unassigned'}`,
+          noteBn: `কর্মী নির্ধারিত — টেইলার: ${after.assignedTailor || 'নেই'}, রাইডার: ${after.assignedRider || 'নেই'}`,
+        });
+        appendAuditLog(data, {
+          category: 'order',
+          action: 'order_staff_assigned',
+          targetId: order.id,
+          targetLabel: order.orderNumber || order.id,
+          orderNumber: order.orderNumber || order.id,
+          summary: `Assignment updated for ${order.orderNumber || order.id}`,
+          actorId: req.user?.id,
+          actorName,
+          actorRole: req.user?.role,
+          before,
+          after,
+        });
+      }
+      updatedOrder = mapBespokeOrderToAdminOrder(order);
       return;
     }
 
     const rmOrder = (data.ready_made_orders || []).find(ro => ro.id === id || ro.order_number === id);
     if (rmOrder) {
+      const before = { assignedRider: (rmOrder as any).assignedRider || '' };
       if (assignedRider !== undefined) {
         (rmOrder as any).assignedRider = assignedRider;
       }
-      rmOrder.updated_at = new Date().toISOString();
+      const after = { assignedRider: (rmOrder as any).assignedRider || '' };
+      if (before.assignedRider !== after.assignedRider) {
+        if (!Array.isArray(rmOrder.status_history)) rmOrder.status_history = [];
+        rmOrder.status_history.push({
+          status: 'staff_assigned',
+          stage: 'staff_assigned',
+          eventType: 'staff_assigned',
+          timestamp: nowIso,
+          changedBy: actorName,
+          note: `Delivery rider assigned: ${after.assignedRider || 'Unassigned'}`,
+        } as any);
+        appendAuditLog(data, {
+          category: 'order',
+          action: 'order_staff_assigned',
+          targetId: rmOrder.id,
+          targetLabel: rmOrder.order_number,
+          orderNumber: rmOrder.order_number,
+          summary: `Rider updated for ${rmOrder.order_number}: ${before.assignedRider || 'None'} -> ${after.assignedRider || 'None'}`,
+          actorId: req.user?.id,
+          actorName,
+          actorRole: req.user?.role,
+          before,
+          after,
+        });
+      }
+      rmOrder.updated_at = nowIso;
       updatedOrder = mapReadyMadeOrderToAdminOrder(rmOrder);
     }
   });
@@ -804,27 +958,69 @@ adminRouter.put('/orders/:id/assign', requirePermission('orders', 'edit'), (req:
 adminRouter.put('/orders/:id/notes', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
   const { tailorNotes, assignedTailor, assignedRider } = req.body;
+  const actorName = req.user?.name || req.user?.email || 'Admin';
+  const nowIso = new Date().toISOString();
 
   let updatedOrder: any = null;
   db.mutate(data => {
     const order = data.orders.find(o => o.id === id || o.orderNumber === id);
     if (order) {
+      const before = {
+        tailorNotes: order.tailorNotes || '',
+        assignedTailor: order.assignedTailor || '',
+        assignedRider: order.assignedRider || '',
+      };
       if (tailorNotes !== undefined) order.tailorNotes = tailorNotes;
       if (assignedTailor !== undefined) order.assignedTailor = assignedTailor;
       if (assignedRider !== undefined) order.assignedRider = assignedRider;
-      updatedOrder = {
-        ...order,
-        orderType: order.orderType || (order.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric'),
-        isReadyMade: false
+      const after = {
+        tailorNotes: order.tailorNotes || '',
+        assignedTailor: order.assignedTailor || '',
+        assignedRider: order.assignedRider || '',
       };
+      appendAuditLog(data, {
+        category: 'order',
+        action: 'order_note_updated',
+        targetId: order.id,
+        targetLabel: order.orderNumber || order.id,
+        orderNumber: order.orderNumber || order.id,
+        summary: `Updated workshop note/assignment on ${order.orderNumber || order.id}`,
+        actorId: req.user?.id,
+        actorName,
+        actorRole: req.user?.role,
+        before,
+        after,
+      });
+      updatedOrder = mapBespokeOrderToAdminOrder(order);
       return;
     }
 
     const rmOrder = (data.ready_made_orders || []).find(ro => ro.id === id || ro.order_number === id);
     if (rmOrder) {
+      const before = {
+        notes: rmOrder.notes || '',
+        assignedRider: (rmOrder as any).assignedRider || '',
+      };
       if (tailorNotes !== undefined) rmOrder.notes = tailorNotes;
       if (assignedRider !== undefined) (rmOrder as any).assignedRider = assignedRider;
-      rmOrder.updated_at = new Date().toISOString();
+      rmOrder.updated_at = nowIso;
+      const after = {
+        notes: rmOrder.notes || '',
+        assignedRider: (rmOrder as any).assignedRider || '',
+      };
+      appendAuditLog(data, {
+        category: 'order',
+        action: 'order_note_updated',
+        targetId: rmOrder.id,
+        targetLabel: rmOrder.order_number,
+        orderNumber: rmOrder.order_number,
+        summary: `Updated order note on ${rmOrder.order_number}`,
+        actorId: req.user?.id,
+        actorName,
+        actorRole: req.user?.role,
+        before,
+        after,
+      });
       updatedOrder = mapReadyMadeOrderToAdminOrder(rmOrder);
     }
   });
@@ -895,7 +1091,8 @@ const isOrderCancelled = (o: any) => {
 // GET /api/admin/customers - Customer list & CRM (combines registered + guest/walk-in customers across bespoke + ready-made orders)
 adminRouter.get('/customers', requirePermission('customers', 'view'), (req: AuthenticatedRequest, res: Response) => {
   const data = db.getData();
-  const bespokeAll = data.orders || [];
+  // Exclude child bespoke records inside combined cart orders so spend & order count match Reports All-Time active orders
+  const bespokeAll = (data.orders || []).filter((o: any) => !o.parentCartOrderNumber);
   const readyMadeAll = data.ready_made_orders || [];
   const savedAll = data.savedMeasurements || [];
   const addressesAll = data.addresses || [];
@@ -920,12 +1117,12 @@ adminRouter.get('/customers', requirePermission('customers', 'view'), (req: Auth
     const bespokeOrders = bespokeAll.filter(o => matchCustomerOrder(o, c));
     const rmOrders = readyMadeAll.filter(ro => matchCustomerOrder(ro, c));
 
-    const activeBespoke = bespokeOrders.filter(o => !isOrderCancelled(o));
-    const activeRm = rmOrders.filter(ro => !isOrderCancelled(ro));
+    const activeBespoke = bespokeOrders.filter(o => !resolveCanonicalOrderState(o, false).isExcludedFromFinancials);
+    const activeRm = rmOrders.filter(ro => !resolveCanonicalOrderState(ro, true).isExcludedFromFinancials);
 
-    const bespokeSpent = activeBespoke.reduce((sum, o) => sum + Number(o.grandTotal || o.total || 0), 0);
-    const rmSpent = activeRm.reduce((sum, ro) => sum + Number(ro.total || 0), 0);
-    const totalSpent = bespokeSpent + rmSpent;
+    const bespokeSpent = activeBespoke.reduce((sum, o) => sum + resolveCanonicalOrderState(o, false).totalAmount, 0);
+    const rmSpent = activeRm.reduce((sum, ro) => sum + resolveCanonicalOrderState(ro, true).totalAmount, 0);
+    const totalSpent = roundMoney(bespokeSpent + rmSpent);
 
     const customerMeasurements = savedAll.filter(
       m =>
@@ -1076,10 +1273,10 @@ adminRouter.get('/customers', requirePermission('customers', 'view'), (req: Auth
   }
 
   const guestCustomers = Array.from(guestBuckets.values()).map((g) => {
-    const activeBespoke = g.bespokeOrders.filter((o) => !isOrderCancelled(o));
-    const activeRm = g.rmOrders.filter((ro) => !isOrderCancelled(ro));
-    const bespokeSpent = activeBespoke.reduce((sum, o) => sum + Number(o.grandTotal || o.total || 0), 0);
-    const rmSpent = activeRm.reduce((sum, ro) => sum + Number(ro.total || 0), 0);
+    const activeBespoke = g.bespokeOrders.filter((o) => !resolveCanonicalOrderState(o, false).isExcludedFromFinancials);
+    const activeRm = g.rmOrders.filter((ro) => !resolveCanonicalOrderState(ro, true).isExcludedFromFinancials);
+    const bespokeSpent = activeBespoke.reduce((sum, o) => sum + resolveCanonicalOrderState(o, false).totalAmount, 0);
+    const rmSpent = activeRm.reduce((sum, ro) => sum + resolveCanonicalOrderState(ro, true).totalAmount, 0);
     const guestMeasurements = savedAll.filter(
       (m) =>
         normalizePhoneDigits(m.phone) === g.phoneDigits ||
@@ -2149,6 +2346,18 @@ adminRouter.post('/products', requirePermission('catalog', 'create'), (req: Auth
   db.mutate(data => {
     if (!data.garments) data.garments = [];
     data.garments.push(newGarment);
+    appendAuditLog(data, {
+      category: 'catalog',
+      action: 'product_created',
+      targetId: newGarment.id,
+      targetLabel: newGarment.name_en,
+      summary: `Created garment product "${newGarment.name_en}" (৳${newGarment.base_price})`,
+      actorId: req.user?.id,
+      actorName: req.user?.name || req.user?.email || 'Admin',
+      actorRole: req.user?.role,
+      before: null,
+      after: { name: newGarment.name_en, base_price: newGarment.base_price, gender: newGarment.gender },
+    });
   });
 
   res.status(201).json({ message: 'Garment added successfully', garment: newGarment });
@@ -2163,6 +2372,7 @@ adminRouter.put('/products/:id', requirePermission('catalog', 'edit'), (req: Aut
   db.mutate(data => {
     const g = (data.garments || []).find(item => item.id === id);
     if (g) {
+      const before = { name: g.name_en, base_price: g.base_price, is_active: g.is_active };
       if (typeof updates.name_en === 'string' && updates.name_en.trim()) g.name_en = updates.name_en.trim();
       if (typeof updates.name_bn === 'string') g.name_bn = updates.name_bn.trim();
       if (typeof updates.slug === 'string' && updates.slug.trim()) g.slug = updates.slug.trim();
@@ -2174,6 +2384,18 @@ adminRouter.put('/products/:id', requirePermission('catalog', 'edit'), (req: Aut
       if (typeof updates.image_url === 'string') g.image_url = updates.image_url.trim();
       if (typeof updates.is_active === 'boolean') g.is_active = updates.is_active;
       updatedGarment = g;
+      appendAuditLog(data, {
+        category: 'catalog',
+        action: 'product_updated',
+        targetId: g.id,
+        targetLabel: g.name_en,
+        summary: `Updated garment product "${g.name_en}"`,
+        actorId: req.user?.id,
+        actorName: req.user?.name || req.user?.email || 'Admin',
+        actorRole: req.user?.role,
+        before,
+        after: { name: g.name_en, base_price: g.base_price, is_active: g.is_active },
+      });
     }
   });
 
@@ -2189,7 +2411,22 @@ adminRouter.delete('/products/:id', requirePermission('catalog', 'delete'), (req
   const { id } = req.params;
 
   db.mutate(data => {
+    const existing = (data.garments || []).find(g => g.id === id);
     data.garments = (data.garments || []).filter(g => g.id !== id);
+    if (existing) {
+      appendAuditLog(data, {
+        category: 'catalog',
+        action: 'product_deleted',
+        targetId: id,
+        targetLabel: existing.name_en || id,
+        summary: `Deleted garment product "${existing.name_en || id}"`,
+        actorId: req.user?.id,
+        actorName: req.user?.name || req.user?.email || 'Admin',
+        actorRole: req.user?.role,
+        before: { name: existing.name_en, base_price: existing.base_price },
+        after: null,
+      });
+    }
   });
 
   res.json({ message: 'Garment deleted' });
@@ -2217,6 +2454,7 @@ function normalizeExpenseCategory(cat: unknown): ExpenseCategory {
 
 const ALLOWED_PAYMENT_STATUSES = new Set([
   'paid',
+  'advance_paid',
   'pending',
   'cod_pending',
   'cod_collected',
@@ -2224,13 +2462,7 @@ const ALLOWED_PAYMENT_STATUSES = new Set([
 ]);
 
 function normalizeReadyMadeStage(status: string): string {
-  const s = String(status || '').trim().toLowerCase();
-  if (s === 'delivered' || s === 'completed') return 'delivered';
-  if (s === 'shipped' || s === 'out_for_delivery' || s === 'out for delivery' || s === 'dispatched') return 'out_for_delivery';
-  if (s === 'cancelled' || s === 'canceled') return 'cancelled';
-  if (s === 'returned' || s === 'refunded') return 'returned';
-  if (s === 'confirmed' || s === 'processing' || s === 'packed') return 'ready';
-  return 'new';
+  return mapReadyMadeStatusToStage(status);
 }
 
 function isVerifiedPaymentStatus(status: string): boolean {
@@ -2271,24 +2503,19 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
 
   type DivisionKey = 'custom_own_fabric' | 'fabric_and_tailoring' | 'ready_made' | 'accessories';
 
-  // Unified list of top-level revenue-bearing orders across all 4 divisions (excluding cancelled/returned/refunded)
+  // Unified list of top-level revenue-bearing orders across all 4 divisions using canonical state
   const unifiedOrders = [
     ...topLevelBespoke.map((o: any) => {
       const div: DivisionKey =
         o.orderType === 'fabric_and_tailoring' || o.fabricDetails?.fabricSource === 'shop_fabric'
           ? 'fabric_and_tailoring'
           : 'custom_own_fabric';
-      const amount = Math.max(0, Number(o.grandTotal ?? o.total ?? 0) || 0);
-      const paymentStatus = String(o.paymentStatus || 'pending').toLowerCase();
-      const verified = isVerifiedPaymentStatus(paymentStatus);
-      const rawAdvance = Number(o.advancePaid);
-      const advancePaid = verified
-        ? amount
-        : Number.isFinite(rawAdvance) && rawAdvance > 0
-        ? Math.min(amount, rawAdvance)
-        : 0;
-      const balanceDue = verified ? 0 : Math.max(0, amount - advancePaid);
-      const stage = normalizeStage(o.currentStage || o.status);
+      const canonical = resolveCanonicalOrderState(o, false);
+      const amount = canonical.totalAmount;
+      const paymentStatus = canonical.paymentStatus;
+      const advancePaid = canonical.paidAmount;
+      const balanceDue = canonical.dueAmount;
+      const stage = canonical.canonicalStage;
 
       let fabricCost = 0;
       let missingCostCount = 0;
@@ -2320,11 +2547,16 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
         missingCostCount,
         advancePaid,
         balanceDue,
+        refundAmount: canonical.refundAmount,
+        isCancelled: canonical.isCancelled,
+        isReturned: canonical.isReturned,
+        isRefunded: canonical.isRefunded,
+        isExcludedFromFinancials: canonical.isExcludedFromFinancials,
         paymentStatus,
-        paymentMethod: normalizePaymentMethodKey(o.paymentMethod || 'cod'),
-        stage,
+        paymentMethod: normalizePaymentMethodKey(canonical.paymentMethod),
+        stage: normalizeStageKey(stage),
         division: div,
-        divisionSlices: [{ key: div, revenue: amount, itemCost: fabricCost }],
+        divisionSlices: [{ key: div, revenue: amount, itemCost: fabricCost, missingCostCount }],
         itemNameEn: o.garment?.nameEn || 'Bespoke Item',
         itemNameBn: o.garment?.nameBn || o.garment?.nameEn || 'কাস্টম পোশাক',
         customerName: o.customerName || 'Customer',
@@ -2332,17 +2564,12 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
       };
     }),
     ...rmOrders.map((ro: any) => {
-      const amount = Math.max(0, Number(ro.total ?? 0) || 0);
-      const paymentStatus = String(ro.payment_status || 'pending').toLowerCase();
-      const verified = isVerifiedPaymentStatus(paymentStatus);
-      const rawAdvance = Number((ro as any).advance_paid);
-      const advancePaid = verified
-        ? amount
-        : Number.isFinite(rawAdvance) && rawAdvance > 0
-        ? Math.min(amount, rawAdvance)
-        : 0;
-      const balanceDue = verified ? 0 : Math.max(0, amount - advancePaid);
-      const stage = normalizeReadyMadeStage(ro.order_status);
+      const canonical = resolveCanonicalOrderState(ro, true);
+      const amount = canonical.totalAmount;
+      const paymentStatus = canonical.paymentStatus;
+      const advancePaid = canonical.paidAmount;
+      const balanceDue = canonical.dueAmount;
+      const stage = canonical.canonicalStage;
 
       const items = Array.isArray(ro.items) ? ro.items : [];
       let fabricCost = 0;
@@ -2350,11 +2577,14 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
       let accessoriesCost = 0;
       let missingCostCount = 0;
 
-      const divLineMap: Record<DivisionKey, { lineRevenue: number; itemCost: number; present: boolean }> = {
-        custom_own_fabric: { lineRevenue: 0, itemCost: 0, present: false },
-        fabric_and_tailoring: { lineRevenue: 0, itemCost: 0, present: false },
-        ready_made: { lineRevenue: 0, itemCost: 0, present: false },
-        accessories: { lineRevenue: 0, itemCost: 0, present: false },
+      const divLineMap: Record<
+        DivisionKey,
+        { lineRevenue: number; itemCost: number; missingCostCount: number; present: boolean }
+      > = {
+        custom_own_fabric: { lineRevenue: 0, itemCost: 0, missingCostCount: 0, present: false },
+        fabric_and_tailoring: { lineRevenue: 0, itemCost: 0, missingCostCount: 0, present: false },
+        ready_made: { lineRevenue: 0, itemCost: 0, missingCostCount: 0, present: false },
+        accessories: { lineRevenue: 0, itemCost: 0, missingCostCount: 0, present: false },
       };
 
       items.forEach((it: any) => {
@@ -2377,7 +2607,10 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
               lineCost = roundMoney(getFabricUnitCostBreakdown(fab).totalUnitCostPerGaz * yards * qty);
             }
           }
-          if (isShopFab && lineCost <= 0) missingCostCount += 1;
+          if (isShopFab && lineCost <= 0) {
+            missingCostCount += 1;
+            divLineMap[targetDiv].missingCostCount += 1;
+          }
           fabricCost = roundMoney(fabricCost + lineCost);
           divLineMap[targetDiv].present = true;
           divLineMap[targetDiv].lineRevenue += lineRev;
@@ -2397,7 +2630,10 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
               lineCost = roundMoney(getFabricUnitCostBreakdown(fab).totalUnitCostPerGaz * yards * qty);
             }
           }
-          if (lineCost <= 0) missingCostCount += 1;
+          if (lineCost <= 0) {
+            missingCostCount += 1;
+            divLineMap.fabric_and_tailoring.missingCostCount += 1;
+          }
           fabricCost = roundMoney(fabricCost + lineCost);
           divLineMap.fabric_and_tailoring.present = true;
           divLineMap.fabric_and_tailoring.lineRevenue += lineRev;
@@ -2419,7 +2655,10 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
         } else if (prod) {
           lineCost = roundMoney(getProductUnitCostBreakdown(prod).total_unit_cost * qty);
         }
-        if (lineCost <= 0) missingCostCount += 1;
+        if (lineCost <= 0) {
+          missingCostCount += 1;
+          divLineMap[dept].missingCostCount += 1;
+        }
         if (dept === 'accessories') {
           accessoriesCost = roundMoney(accessoriesCost + lineCost);
         } else {
@@ -2435,14 +2674,25 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
           ? roundMoney(fabricCost + clothesCost + accessoriesCost)
           : roundMoney(Math.max(0, Number(ro.total_item_cost) || 0));
 
-      const presentDivs = (Object.entries(divLineMap) as Array<[DivisionKey, { lineRevenue: number; itemCost: number; present: boolean }]>)
-        .filter(([, meta]) => meta.present);
+      const presentDivs = (
+        Object.entries(divLineMap) as Array<
+          [DivisionKey, { lineRevenue: number; itemCost: number; missingCostCount: number; present: boolean }]
+        >
+      ).filter(([, meta]) => meta.present);
 
-      let divisionSlices: Array<{ key: DivisionKey; revenue: number; itemCost: number }> = [];
+      let divisionSlices: Array<{ key: DivisionKey; revenue: number; itemCost: number; missingCostCount: number }> = [];
       if (presentDivs.length === 0) {
-        divisionSlices = [{ key: 'ready_made', revenue: amount, itemCost: resolvedOrderItemCost }];
+        if (resolvedOrderItemCost <= 0 && missingCostCount === 0) missingCostCount = 1;
+        divisionSlices = [{ key: 'ready_made', revenue: amount, itemCost: resolvedOrderItemCost, missingCostCount }];
       } else if (presentDivs.length === 1) {
-        divisionSlices = [{ key: presentDivs[0][0], revenue: amount, itemCost: presentDivs[0][1].itemCost }];
+        divisionSlices = [
+          {
+            key: presentDivs[0][0],
+            revenue: amount,
+            itemCost: presentDivs[0][1].itemCost,
+            missingCostCount: presentDivs[0][1].missingCostCount,
+          },
+        ];
       } else {
         const totalLineRev = presentDivs.reduce((s, [, m]) => s + m.lineRevenue, 0);
         let allocated = 0;
@@ -2454,11 +2704,16 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
               ? roundMoney((amount * meta.lineRevenue) / totalLineRev)
               : roundMoney(amount / presentDivs.length);
           allocated = roundMoney(allocated + shareRev);
-          return { key, revenue: shareRev, itemCost: meta.itemCost };
+          return { key, revenue: shareRev, itemCost: meta.itemCost, missingCostCount: meta.missingCostCount };
         });
       }
 
-      const primaryDivision: DivisionKey = divisionSlices[0]?.key || 'ready_made';
+      // Attribute order count exclusively to the highest-revenue division slice so division counts sum to total activeOrders
+      const primaryDivision: DivisionKey =
+        divisionSlices.reduce(
+          (best, cur) => (cur.revenue > best.revenue ? cur : best),
+          divisionSlices[0] || { key: 'ready_made' as DivisionKey, revenue: 0, itemCost: 0, missingCostCount: 0 }
+        ).key || 'ready_made';
 
       return {
         createdAt: ro.created_at || '',
@@ -2470,9 +2725,14 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
         missingCostCount,
         advancePaid,
         balanceDue,
+        refundAmount: canonical.refundAmount,
+        isCancelled: canonical.isCancelled,
+        isReturned: canonical.isReturned,
+        isRefunded: canonical.isRefunded,
+        isExcludedFromFinancials: canonical.isExcludedFromFinancials,
         paymentStatus,
         paymentMethod: normalizePaymentMethodKey(ro.payment_method || 'cod'),
-        stage,
+        stage: normalizeStageKey(stage),
         division: primaryDivision,
         divisionSlices,
         itemNameEn: ro.items?.[0]?.product_name_en || (primaryDivision === 'accessories' ? 'Other Item' : 'Ready-Made Clothing'),
@@ -2481,9 +2741,11 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
         customerPhone: ro.customer_phone || 'N/A'
       };
     })
-  ].filter(
-    (o) => o.stage !== 'cancelled' && o.stage !== 'returned' && o.paymentStatus !== 'refunded'
-  );
+  ];
+
+  // Keep full unified list for refunded/cancelled audit metrics, and active subset for sales revenue
+  const allUnifiedOrders = unifiedOrders;
+  const activeUnifiedOrders = allUnifiedOrders.filter((o) => !o.isExcludedFromFinancials);
 
   // Date boundaries aligned to Bangladesh Standard Time (UTC+6) to match Dashboard
   const now = new Date();
@@ -2506,19 +2768,19 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
     return tf === 'weekly' ? parsed >= weekAgo : parsed >= monthAgo;
   };
 
-  const dailyOrders = unifiedOrders.filter((o) => matchesTimeframe(o.createdAt, 'daily'));
-  const weeklyOrders = unifiedOrders.filter((o) => matchesTimeframe(o.createdAt, 'weekly'));
-  const monthlyOrders = unifiedOrders.filter((o) => matchesTimeframe(o.createdAt, 'monthly'));
+  const dailyOrders = activeUnifiedOrders.filter((o) => matchesTimeframe(o.createdAt, 'daily'));
+  const weeklyOrders = activeUnifiedOrders.filter((o) => matchesTimeframe(o.createdAt, 'weekly'));
+  const monthlyOrders = activeUnifiedOrders.filter((o) => matchesTimeframe(o.createdAt, 'monthly'));
 
   const dailyRevenue = roundMoney(dailyOrders.reduce((sum, o) => sum + o.amount, 0));
   const weeklyRevenue = roundMoney(weeklyOrders.reduce((sum, o) => sum + o.amount, 0));
   const monthlyRevenue = roundMoney(monthlyOrders.reduce((sum, o) => sum + o.amount, 0));
-  const totalRevenue = roundMoney(unifiedOrders.reduce((sum, o) => sum + o.amount, 0));
+  const totalRevenue = roundMoney(activeUnifiedOrders.reduce((sum, o) => sum + o.amount, 0));
 
   const dailyItemCost = roundMoney(dailyOrders.reduce((sum, o) => sum + o.itemCost, 0));
   const weeklyItemCost = roundMoney(weeklyOrders.reduce((sum, o) => sum + o.itemCost, 0));
   const monthlyItemCost = roundMoney(monthlyOrders.reduce((sum, o) => sum + o.itemCost, 0));
-  const totalItemCost = roundMoney(unifiedOrders.reduce((sum, o) => sum + o.itemCost, 0));
+  const totalItemCost = roundMoney(activeUnifiedOrders.reduce((sum, o) => sum + o.itemCost, 0));
 
   const dailyExpenses = roundMoney(
     allExpenses
@@ -2540,8 +2802,31 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
   );
 
   // Active timeframe filtered subsets
-  const scopedOrders = unifiedOrders.filter((o) => matchesTimeframe(o.createdAt, timeframe));
+  const scopedOrders = activeUnifiedOrders.filter((o) => matchesTimeframe(o.createdAt, timeframe));
+  const scopedAllOrders = allUnifiedOrders.filter((o) => matchesTimeframe(o.createdAt, timeframe));
   const scopedExpenses = allExpenses.filter((e) => matchesTimeframe(e.date, timeframe));
+
+  // Accurate refunded & cancelled metrics from actual records (mutually exclusive so active + refunded + cancelled === all)
+  const scopedRefundedOrders = scopedAllOrders.filter((o) => o.isRefunded || o.refundAmount > 0);
+  const scopedCancelledOrders = scopedAllOrders.filter(
+    (o) => (o.isCancelled || o.isReturned) && !(o.isRefunded || o.refundAmount > 0)
+  );
+  const refundedOrdersCount = scopedRefundedOrders.length;
+  const refundedAmount = roundMoney(
+    scopedRefundedOrders.reduce((sum, o) => sum + (o.refundAmount > 0 ? o.refundAmount : o.amount), 0)
+  );
+  const cancelledOrdersCount = scopedCancelledOrders.length;
+  const cancelledAmount = roundMoney(scopedCancelledOrders.reduce((sum, o) => sum + o.amount, 0));
+
+  const lifetimeRefundedOrders = allUnifiedOrders.filter((o) => o.isRefunded || o.refundAmount > 0);
+  const lifetimeRefundedOrdersCount = lifetimeRefundedOrders.length;
+  const lifetimeRefundedAmount = roundMoney(
+    lifetimeRefundedOrders.reduce((sum, o) => sum + (o.refundAmount > 0 ? o.refundAmount : o.amount), 0)
+  );
+  const lifetimeCancelledOrders = allUnifiedOrders.filter(
+    (o) => (o.isCancelled || o.isReturned) && !(o.isRefunded || o.refundAmount > 0)
+  );
+  const lifetimeCancelledOrdersCount = lifetimeCancelledOrders.length;
 
   const activeRevenue = roundMoney(scopedOrders.reduce((sum, o) => sum + o.amount, 0));
   const activeItemCost = roundMoney(scopedOrders.reduce((sum, o) => sum + o.itemCost, 0));
@@ -2550,18 +2835,23 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
   const activeProfit = roundMoney(activeGrossProfit - activeExpenses);
   const activeCollected = roundMoney(scopedOrders.reduce((sum, o) => sum + o.advancePaid, 0));
   const activeDue = roundMoney(scopedOrders.reduce((sum, o) => sum + o.balanceDue, 0));
-  const pendingPaymentsCount = unifiedOrders.filter(
+  const pendingPaymentsCount = activeUnifiedOrders.filter(
     (o) => !isVerifiedPaymentStatus(o.paymentStatus) && o.paymentStatus !== 'refunded'
   ).length;
+
+  const missingCostItemsCount = scopedOrders.reduce((s, o) => s + o.missingCostCount, 0);
+  const marginAvailable = missingCostItemsCount === 0;
 
   const itemCostBreakdown = {
     fabricCost: roundMoney(scopedOrders.reduce((s, o) => s + o.fabricCost, 0)),
     clothesCost: roundMoney(scopedOrders.reduce((s, o) => s + o.clothesCost, 0)),
     accessoriesCost: roundMoney(scopedOrders.reduce((s, o) => s + o.accessoriesCost, 0)),
-    missingCostItemsCount: scopedOrders.reduce((s, o) => s + o.missingCostCount, 0),
+    missingCostItemsCount,
+    marginAvailable,
   };
 
-  // Revenue, COGS, and Gross Profit across all 4 Business Divisions (scoped to selected timeframe)
+  // Revenue, COGS, and Gross Profit across all 4 Business Divisions (scoped to selected timeframe).
+  // Each order increments `ordersCount` ONLY on its primary division so sum(division.ordersCount) === activeOrders.
   const divisionMeta: Array<{ key: DivisionKey; nameEn: string; nameBn: string }> = [
     { key: 'custom_own_fabric', nameEn: 'Custom Tailoring (Own Fabric)', nameBn: 'নিজের কাপড়ে সেলাই' },
     { key: 'fabric_and_tailoring', nameEn: 'Fabric Store + Tailoring', nameBn: 'দোকানের কাপড় + সেলাই' },
@@ -2573,14 +2863,19 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
     let ordersCount = 0;
     let revenue = 0;
     let itemCost = 0;
+    let divMissingCostCount = 0;
     scopedOrders.forEach((o) => {
+      if (o.division === meta.key) {
+        ordersCount += 1;
+      }
       const slice = o.divisionSlices.find((s) => s.key === meta.key);
       if (slice) {
-        ordersCount += 1;
         revenue = roundMoney(revenue + slice.revenue);
         itemCost = roundMoney(itemCost + slice.itemCost);
+        divMissingCostCount += slice.missingCostCount || 0;
       }
     });
+    const divMarginAvailable = divMissingCostCount === 0;
     return {
       key: meta.key,
       nameEn: meta.nameEn,
@@ -2588,7 +2883,9 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
       ordersCount,
       revenue,
       itemCost,
-      grossProfit: roundMoney(revenue - itemCost),
+      missingCostItemsCount: divMissingCostCount,
+      marginAvailable: divMarginAvailable,
+      grossProfit: divMarginAvailable ? roundMoney(revenue - itemCost) : null,
     };
   });
 
@@ -2612,10 +2909,11 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
     };
   });
 
-  // Orders by Status (Donut chart data, scoped to timeframe)
+  // Orders by Status (Donut chart data, strictly deduplicated by canonical stage key)
   const statusCounts: Record<string, number> = {};
   scopedOrders.forEach((o) => {
-    statusCounts[o.stage] = (statusCounts[o.stage] || 0) + 1;
+    const canonicalStage = normalizeStageKey(o.stage);
+    statusCounts[canonicalStage] = (statusCounts[canonicalStage] || 0) + 1;
   });
 
   const ordersByStatus = Object.entries(statusCounts)
@@ -2669,13 +2967,17 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
     .sort((a, b) => b.lifetimeValue - a.lifetimeValue)
     .slice(0, 10);
 
+  const canonicalCounts = computeAdminCounts(data);
+
   res.json({
     timeframe,
+    counts: canonicalCounts,
     summary: {
       dailyRevenue,
       weeklyRevenue,
       monthlyRevenue,
-      totalOrders: unifiedOrders.length,
+      totalOrders: activeUnifiedOrders.length,
+      allOrdersCount: allUnifiedOrders.length,
       totalRevenue,
       dailyItemCost,
       weeklyItemCost,
@@ -2695,12 +2997,21 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
       netProfit: roundMoney(totalRevenue - totalItemCost - totalExpenses),
       activeRevenue,
       activeItemCost,
-      activeGrossProfit,
+      activeGrossProfit: marginAvailable ? activeGrossProfit : null,
       activeExpenses,
-      activeProfit,
+      activeProfit: marginAvailable ? activeProfit : null,
+      marginAvailable,
+      missingCostItemsCount,
       activeOrders: scopedOrders.length,
       activeCollected,
       activeDue,
+      refundedOrdersCount,
+      refundedAmount,
+      cancelledOrdersCount,
+      cancelledAmount,
+      lifetimeRefundedOrdersCount,
+      lifetimeRefundedAmount,
+      lifetimeCancelledOrdersCount,
       pendingPaymentsCount,
       allExpensesCount: allExpenses.length
     },
@@ -3462,39 +3773,49 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
   }
 
   let updatedSettings: any = null;
-  const changedKeys = Object.keys(updates).slice(0, 8);
+  const changedKeys = Object.keys(updates).slice(0, 10);
+  const isHomepagePublish = updates.homepageCustomization !== undefined;
   db.mutate(data => {
+    const beforeSnapshot: Record<string, any> = {};
+    const afterSnapshot: Record<string, any> = {};
+    for (const k of changedKeys) {
+      if (k === 'homepageCustomization') {
+        beforeSnapshot.homepagePublishedAt = (data.settings as any)?.homepagePublishedAt || null;
+        afterSnapshot.homepagePublishedAt = new Date().toISOString();
+      } else {
+        beforeSnapshot[k] = (data.settings as any)?.[k];
+        afterSnapshot[k] = updates[k];
+      }
+    }
     data.settings = {
       ...data.settings,
-      ...updates
+      ...updates,
+      ...(isHomepagePublish ? { homepagePublishedAt: new Date().toISOString() } : {}),
     };
     updatedSettings = data.settings;
     appendAuditLog(data, {
       category: 'settings',
-      action: 'settings_updated',
-      targetId: 'shop_settings',
-      targetLabel: 'Shop Settings',
-      summary: `Updated shop settings (${changedKeys.join(', ')})`,
+      action: isHomepagePublish ? 'homepage_published' : 'settings_updated',
+      targetId: isHomepagePublish ? 'homepage_customization' : 'shop_settings',
+      targetLabel: isHomepagePublish ? 'Homepage Design' : 'Shop Settings',
+      summary: isHomepagePublish
+        ? `Published homepage customization (${changedKeys.join(', ')})`
+        : `Updated shop settings (${changedKeys.join(', ')})`,
       actorId: req.user?.id,
-      actorName: req.user?.name || req.user?.email,
+      actorName: req.user?.name || req.user?.email || 'Admin',
       actorRole: req.user?.role,
+      before: beforeSnapshot,
+      after: afterSnapshot,
     });
   });
 
   res.json({ message: 'Settings saved', settings: updatedSettings });
 });
 
-// GET /api/admin/pickups - Doorstep fabric & sample pickups
+// GET /api/admin/pickups - Doorstep fabric & sample pickups (strictly mutually exclusive with Delivery)
 adminRouter.get('/pickups', requirePermission('orders', 'view'), (req: AuthenticatedRequest, res: Response) => {
   const data = db.getData();
-  const activePickups = (data.pickups || []).filter(p => {
-    const order = (data.orders || []).find(
-      o => o.id === p.order_id || o.orderNumber === p.order_number || o.id === p.orderId || o.orderNumber === p.orderNumber
-    );
-    if (!order) return true;
-    const st = String(order.currentStage || order.status || '').toLowerCase();
-    return st !== 'cancelled' && st !== 'returned';
-  });
+  const activePickups = (data.pickups || []).filter(p => isPickupEligibleForQueue(p, data));
 
   const pickups = activePickups.map(p => {
     const order = (data.orders || []).find(o => o.id === p.order_id || o.orderNumber === p.order_number || o.id === p.orderId || o.orderNumber === p.orderNumber);
@@ -3746,14 +4067,15 @@ adminRouter.put('/pickups/:id/status', requirePermission('orders', 'edit'), (req
   let updatedOrder: any = null;
   let createdNotif: any = null;
   let workshopStagePreserved = false;
+  let transitionError: string | null = null;
+  const actorName = req.user?.name || req.user?.email || 'Delivery Staff';
+  const nowIso = new Date().toISOString();
 
   const ADVANCED_ORDER_STAGES = new Set([
+    'fabric_received_at_shop',
     'cutting_in_progress',
-    'cutting',
     'stitching_in_progress',
-    'sewing',
     'quality_and_ironing',
-    'quality_check',
     'ready',
     'out_for_delivery',
     'delivered',
@@ -3764,99 +4086,144 @@ adminRouter.put('/pickups/:id/status', requirePermission('orders', 'edit'), (req
     const pickup: any = data.pickups.find(
       p => p.id === id || p.order_id === id || p.orderId === id || p.orderNumber === id || p.order_number === id
     );
-    if (pickup) {
-      if (status) pickup.status = status;
-      if (assignedRider !== undefined) {
-        pickup.assignedRider = assignedRider;
-        pickup.assigned_rider = assignedRider;
-      }
-      if (followUpNote && String(followUpNote).trim()) {
-        if (!Array.isArray(pickup.followUpLogs)) pickup.followUpLogs = [];
-        pickup.followUpLogs.unshift({
-          id: 'fup-' + Date.now().toString(36),
-          note: String(followUpNote).trim(),
-          by: req.user?.name || 'Delivery Staff',
-          timestamp: new Date().toISOString()
-        });
-        pickup.lastFollowUpNote = String(followUpNote).trim();
-        pickup.lastFollowUpAt = new Date().toISOString();
-      }
-      updatedPickup = pickup;
+    if (!pickup) return;
 
-      // Also update linked order stage (never pull an order backward once workshop/delivery has started)
-      const order: any = data.orders.find(
-        o =>
-          o.id === pickup.order_id ||
-          o.id === pickup.orderId ||
-          o.orderNumber === pickup.order_number ||
-          o.orderNumber === pickup.orderNumber
-      );
-      if (order) {
-        const currentOrderStage = String(order.currentStage || order.status || '').toLowerCase();
-        const isOrderAdvanced = ADVANCED_ORDER_STAGES.has(currentOrderStage);
+    const order: any = data.orders.find(
+      o =>
+        o.id === pickup.order_id ||
+        o.id === pickup.orderId ||
+        o.orderNumber === pickup.order_number ||
+        o.orderNumber === pickup.orderNumber
+    );
 
-        if (status === 'completed' || status === 'collected') {
-          pickup.logisticsStatus = 'picked_up';
-          pickup.collectedAt = new Date().toISOString();
-          pickup.collectedBy = req.user?.name || assignedRider || pickup.assignedRider || 'Delivery Rider';
-          if (isOrderAdvanced) {
-            workshopStagePreserved = true;
-          } else {
-            order.currentStage = 'fabric_received_at_shop';
-            order.status = 'fabric_received_at_shop';
-            order.logisticsStatus = 'picked_up';
-          }
-        } else if (status === 'in_transit') {
-          pickup.logisticsStatus = 'on_the_way';
-          if (isOrderAdvanced) {
-            workshopStagePreserved = true;
-          } else {
-            order.currentStage = 'deliveryman_enroute_pickup';
-            order.status = 'deliveryman_enroute_pickup';
-            order.logisticsStatus = 'on_the_way';
-          }
-        } else if (status === 'assigned' || status === 'scheduled') {
-          pickup.logisticsStatus = 'assigned';
-          if (isOrderAdvanced) {
-            workshopStagePreserved = true;
-          } else {
-            if (status === 'scheduled') {
-              order.currentStage = 'pickup_scheduled';
-              order.status = 'pickup_scheduled';
-            }
-            order.logisticsStatus = 'assigned';
-          }
-        }
-        if (assignedRider !== undefined) {
-          order.assignedRider = assignedRider;
-          const matchedStaff = findUnifiedRiderByName(data, assignedRider);
-          order.assignedDeliveryMan = {
-            ...(order.assignedDeliveryMan || {
-              phone: matchedStaff?.phone || data.settings?.hotline || '',
-              vehicleNumber: data.settings?.shopCity || 'Chattogram'
-            }),
-            name: assignedRider,
-            ...(matchedStaff?.phone ? { phone: matchedStaff.phone } : {})
-          };
-        }
-        if (followUpNote && String(followUpNote).trim()) {
-          if (!Array.isArray(order.followUpLogs)) order.followUpLogs = [];
-          order.followUpLogs.unshift({
-            id: 'fup-' + Date.now().toString(36),
-            type: 'pickup',
-            note: String(followUpNote).trim(),
-            by: req.user?.name || 'Delivery Staff',
-            timestamp: new Date().toISOString()
-          });
-        }
-
-        if (status && !workshopStagePreserved) {
-          createdNotif = createAdminOrderNotification(order, order.currentStage, followUpNote);
-        }
-        updatedOrder = order;
+    if (order) {
+      const orderState = resolveCanonicalOrderState(order, false);
+      if (orderState.isTerminal && status) {
+        transitionError = `Order ${order.orderNumber || order.id} is already "${orderState.canonicalStage}" and cannot be modified.`;
+        return;
       }
     }
+
+    const beforePickup = {
+      status: pickup.status || 'scheduled',
+      assignedRider: pickup.assignedRider || pickup.assigned_rider || '',
+      orderStage: order ? resolveCanonicalOrderState(order, false).canonicalStage : undefined,
+    };
+
+    if (status) pickup.status = status;
+    if (assignedRider !== undefined) {
+      pickup.assignedRider = assignedRider;
+      pickup.assigned_rider = assignedRider;
+    }
+    if (followUpNote && String(followUpNote).trim()) {
+      if (!Array.isArray(pickup.followUpLogs)) pickup.followUpLogs = [];
+      pickup.followUpLogs.unshift({
+        id: 'fup-' + Date.now().toString(36),
+        note: String(followUpNote).trim(),
+        by: actorName,
+        timestamp: nowIso
+      });
+      pickup.lastFollowUpNote = String(followUpNote).trim();
+      pickup.lastFollowUpAt = nowIso;
+    }
+    updatedPickup = pickup;
+
+    if (order) {
+      const currentCanonical = resolveCanonicalOrderState(order, false).canonicalStage;
+      const isOrderAdvanced = ADVANCED_ORDER_STAGES.has(currentCanonical);
+
+      if (status === 'completed' || status === 'collected') {
+        pickup.logisticsStatus = 'picked_up';
+        pickup.collectedAt = nowIso;
+        pickup.collectedBy = actorName;
+        if (isOrderAdvanced) {
+          workshopStagePreserved = true;
+        } else {
+          applyCanonicalStageFields(order, false, 'fabric_received_at_shop', data);
+          order.logisticsStatus = 'picked_up';
+        }
+      } else if (status === 'in_transit') {
+        pickup.logisticsStatus = 'on_the_way';
+        if (isOrderAdvanced) {
+          workshopStagePreserved = true;
+        } else {
+          applyCanonicalStageFields(order, false, 'deliveryman_enroute_pickup', data);
+          order.logisticsStatus = 'on_the_way';
+        }
+      } else if (status === 'assigned' || status === 'scheduled') {
+        pickup.logisticsStatus = 'assigned';
+        if (isOrderAdvanced) {
+          workshopStagePreserved = true;
+        } else {
+          if (status === 'scheduled' && currentCanonical === 'order_placed') {
+            applyCanonicalStageFields(order, false, 'pickup_scheduled', data);
+          }
+          order.logisticsStatus = 'assigned';
+        }
+      }
+      if (assignedRider !== undefined) {
+        order.assignedRider = assignedRider;
+        const matchedStaff = findUnifiedRiderByName(data, assignedRider);
+        order.assignedDeliveryMan = {
+          ...(order.assignedDeliveryMan || {
+            phone: matchedStaff?.phone || data.settings?.hotline || '',
+            vehicleNumber: data.settings?.shopCity || 'Chattogram'
+          }),
+          name: assignedRider,
+          ...(matchedStaff?.phone ? { phone: matchedStaff.phone } : {})
+        };
+      }
+      if (followUpNote && String(followUpNote).trim()) {
+        if (!Array.isArray(order.followUpLogs)) order.followUpLogs = [];
+        order.followUpLogs.unshift({
+          id: 'fup-' + Date.now().toString(36),
+          type: 'pickup',
+          note: String(followUpNote).trim(),
+          by: actorName,
+          timestamp: nowIso
+        });
+      }
+
+      const nextCanonical = resolveCanonicalOrderState(order, false).canonicalStage;
+      if (status && !workshopStagePreserved && nextCanonical !== currentCanonical) {
+        if (!Array.isArray(order.statusHistory)) order.statusHistory = [];
+        order.statusHistory.push({
+          id: 'his-' + Date.now().toString(36),
+          stage: nextCanonical,
+          timestamp: nowIso,
+          changedBy: actorName,
+          noteEn: followUpNote || `Pickup updated: ${status}`,
+          noteBn: followUpNote || `পিকআপ আপডেট: ${status}`,
+        });
+        createdNotif = createAdminOrderNotification(order, nextCanonical, followUpNote);
+      }
+      updatedOrder = mapBespokeOrderToAdminOrder(order);
+    }
+
+    const afterPickup = {
+      status: pickup.status || 'scheduled',
+      assignedRider: pickup.assignedRider || pickup.assigned_rider || '',
+      orderStage: order ? resolveCanonicalOrderState(order, false).canonicalStage : undefined,
+    };
+    const ordNum = pickup.orderNumber || pickup.order_number || order?.orderNumber || id;
+    appendAuditLog(data, {
+      category: 'order',
+      action: status ? 'pickup_status_updated' : assignedRider !== undefined ? 'order_staff_assigned' : 'order_note_updated',
+      targetId: order?.id || pickup.id,
+      targetLabel: String(ordNum),
+      orderNumber: String(ordNum),
+      summary: `Pickup update for ${ordNum}: status ${beforePickup.status} -> ${afterPickup.status}`,
+      actorId: req.user?.id,
+      actorName,
+      actorRole: req.user?.role,
+      before: beforePickup,
+      after: afterPickup,
+    });
   });
+
+  if (transitionError) {
+    return res.status(400).json({ error: transitionError, code: 'INVALID_STAGE_TRANSITION' });
+  }
 
   if (!updatedPickup) {
     return res.status(404).json({ error: 'Pickup record not found' });
@@ -3880,63 +4247,71 @@ adminRouter.put('/pickups/:id/status', requirePermission('orders', 'edit'), (req
 adminRouter.get('/production', requirePermission('orders', 'view'), (req: AuthenticatedRequest, res: Response) => {
   const data = db.getData();
   const orders = (data.orders || [])
-    .filter(o => {
-      const s = String(o.currentStage || o.status || '').toLowerCase();
-      return s !== 'cancelled' && s !== 'returned';
-    })
-    .map(o => ({
-      ...o,
-      orderType:
-        o.orderType ||
-        (o.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric')
-    }));
+    .map(o => mapBespokeOrderToAdminOrder(o))
+    .filter(o => !o.isCancelled && o.currentStage !== 'returned' && o.paymentStatus !== 'refunded');
 
   const cuttingQueue = orders.filter(o => {
-    const s = String(o.currentStage || o.status || '').toLowerCase();
-    return s === 'fabric_received_at_shop' || s === 'cutting_in_progress' || s === 'fabric_received' || s === 'cutting';
+    const s = o.currentStage;
+    return s === 'fabric_received_at_shop' || s === 'cutting_in_progress';
   });
 
-  const stitchingQueue = orders.filter(o => {
-    const s = String(o.currentStage || o.status || '').toLowerCase();
-    return s === 'stitching_in_progress' || s === 'sewing';
-  });
-
-  const qcQueue = orders.filter(o => {
-    const s = String(o.currentStage || o.status || '').toLowerCase();
-    return s === 'quality_and_ironing' || s === 'quality_check';
-  });
-
-  const readyCount = orders.filter(o => {
-    const s = String(o.currentStage || o.status || '').toLowerCase();
-    return s === 'ready';
-  }).length;
+  const stitchingQueue = orders.filter(o => o.currentStage === 'stitching_in_progress');
+  const qcQueue = orders.filter(o => o.currentStage === 'quality_and_ironing');
+  const readyCount = orders.filter(o => o.currentStage === 'ready').length;
 
   const artisans = getUnifiedActiveArtisans(data);
 
   // Build real-time workload breakdown per artisan across active workshop queues
   const workloadMap: Record<
     string,
-    { name: string; role: string; phone: string; cutting: number; stitching: number; qc: number; total: number }
+    {
+      id: string;
+      name: string;
+      role: string;
+      phone: string;
+      cutting: number;
+      stitching: number;
+      qc: number;
+      total: number;
+      totalActive: number;
+      overloaded: boolean;
+    }
   > = {};
   for (const a of artisans) {
     workloadMap[a.name] = {
+      id: a.id || `artisan_${a.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
       name: a.name,
-      role: a.role,
+      role: a.role || 'Tailor',
       phone: a.phone || '',
       cutting: 0,
       stitching: 0,
       qc: 0,
       total: 0,
+      totalActive: 0,
+      overloaded: false,
     };
   }
   const bumpWorkload = (name: string | undefined, bucket: 'cutting' | 'stitching' | 'qc') => {
     const clean = String(name || '').trim();
     if (!clean) return;
     if (!workloadMap[clean]) {
-      workloadMap[clean] = { name: clean, role: 'Tailor', phone: '', cutting: 0, stitching: 0, qc: 0, total: 0 };
+      workloadMap[clean] = {
+        id: `artisan_${clean.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+        name: clean,
+        role: 'Tailor',
+        phone: '',
+        cutting: 0,
+        stitching: 0,
+        qc: 0,
+        total: 0,
+        totalActive: 0,
+        overloaded: false,
+      };
     }
     workloadMap[clean][bucket] += 1;
     workloadMap[clean].total += 1;
+    workloadMap[clean].totalActive = workloadMap[clean].total;
+    workloadMap[clean].overloaded = workloadMap[clean].total >= 5;
   };
   cuttingQueue.forEach((o: any) => bumpWorkload(o.assignedTailor || o.masterTailorName, 'cutting'));
   stitchingQueue.forEach((o: any) => bumpWorkload(o.assignedTailor || o.masterTailorName, 'stitching'));
@@ -3945,6 +4320,7 @@ adminRouter.get('/production', requirePermission('orders', 'view'), (req: Authen
   const artisanWorkload = Object.values(workloadMap).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
 
   res.json({
+    counts: computeAdminCounts(data),
     cuttingQueue,
     stitchingQueue,
     qcQueue,
@@ -3961,63 +4337,118 @@ adminRouter.put('/production/:id/artisan', requirePermission('orders', 'edit'), 
 
   let updatedOrder: any = null;
   let createdNotif: any = null;
+  let transitionError: string | null = null;
+  const actorName = req.user?.name || req.user?.email || 'Admin';
+  const nowIso = new Date().toISOString();
 
   const stageLabelBnMap: Record<string, string> = {
     fabric_received_at_shop: 'কাপড় ওয়ার্কশপে প্রাপ্ত',
     cutting_in_progress: 'কাটিং চলছে',
     stitching_in_progress: 'সেলাই লাইনে',
-    quality_and_ironing: 'মান যাচাই ও ইস্ত্রি',
+    quality_and_ironing: 'মান যাচাই ও ইস্ত্রি (QC)',
     ready: 'ডেলিভারির জন্য প্রস্তুত',
     out_for_delivery: 'ডেলিভারির পথে'
   };
 
   db.mutate(data => {
     const order = data.orders.find(o => o.id === id || o.orderNumber === id);
-    if (order) {
-      if (assignedTailor !== undefined) order.assignedTailor = String(assignedTailor);
-      if (assignedInspector !== undefined) order.assignedInspector = String(assignedInspector);
-      if (tailorNotes !== undefined) order.tailorNotes = String(tailorNotes);
-      if (currentStage) {
-        order.currentStage = currentStage;
-        order.status = currentStage;
+    if (!order) return;
+
+    const beforeState = resolveCanonicalOrderState(order, false);
+    const beforeSnap = {
+      stage: beforeState.canonicalStage,
+      assignedTailor: order.assignedTailor || '',
+      assignedInspector: order.assignedInspector || '',
+      tailorNotes: order.tailorNotes || '',
+    };
+
+    if (currentStage) {
+      const check = canTransitionStage(beforeState.canonicalStage, String(currentStage), false);
+      if (!check.allowed) {
+        transitionError = check.reason || 'Stage transition is not allowed.';
+        return;
+      }
+    }
+
+    if (assignedTailor !== undefined) order.assignedTailor = String(assignedTailor);
+    if (assignedInspector !== undefined) order.assignedInspector = String(assignedInspector);
+    if (tailorNotes !== undefined) order.tailorNotes = String(tailorNotes);
+
+    if (currentStage) {
+      const nextCanonical = normalizeStageKey(String(currentStage));
+      if (nextCanonical !== beforeState.canonicalStage) {
+        applyCanonicalStageFields(order, false, nextCanonical, data);
         if (!order.statusHistory) order.statusHistory = [];
-        const stageBn = stageLabelBnMap[currentStage] || currentStage;
+        const stageBn = stageLabelBnMap[nextCanonical] || nextCanonical;
         order.statusHistory.push({
           id: 'his-' + Date.now().toString(36),
-          stage: currentStage,
-          timestamp: new Date().toISOString(),
-          changedBy: req.user?.name || 'Admin',
-          noteEn: tailorNotes || `Updated stage to ${currentStage.replace(/_/g, ' ')}`,
+          stage: nextCanonical,
+          timestamp: nowIso,
+          changedBy: actorName,
+          noteEn: tailorNotes || `Updated stage to ${nextCanonical.replace(/_/g, ' ')}`,
           noteBn: `ধাপ আপডেট: ${stageBn}`
         });
 
-        createdNotif = createAdminOrderNotification(order, currentStage, tailorNotes);
-        if (!data.notifications) data.notifications = [];
-        const renderedStageSms = renderSmsTemplate(data.settings, String(currentStage), {
-          customerName: order.customerName,
-          orderNumber: order.orderNumber,
-          amount: order.grandTotal || order.total || 0,
-        });
-        data.notifications.unshift({
-          id: createdNotif.id,
-          order_id: order.id,
-          order_number: order.orderNumber,
-          channel: 'realtime_and_sms',
-          recipient: order.customerPhone || 'N/A',
-          template: renderedStageSms,
-          status: 'delivered',
-          sent_at: new Date().toISOString(),
-          notification: createdNotif
-        });
+        // Do NOT broadcast a customer "Ready for Delivery" popup when moving to internal QC
+        if (nextCanonical !== 'quality_and_ironing') {
+          createdNotif = createAdminOrderNotification(order, nextCanonical, tailorNotes);
+          if (!data.notifications) data.notifications = [];
+          const renderedStageSms = renderSmsTemplate(data.settings, nextCanonical, {
+            customerName: order.customerName,
+            orderNumber: order.orderNumber,
+            amount: order.grandTotal || order.total || 0,
+          });
+          data.notifications.unshift({
+            id: createdNotif.id,
+            order_id: order.id,
+            order_number: order.orderNumber,
+            channel: 'realtime_and_sms',
+            recipient: order.customerPhone || 'N/A',
+            template: renderedStageSms,
+            status: 'delivered',
+            sent_at: nowIso,
+            notification: createdNotif
+          });
+        }
       }
-      updatedOrder = {
-        ...order,
-        orderType:
-          order.orderType ||
-          (order.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric')
-      };
     }
+
+    const afterState = resolveCanonicalOrderState(order, false);
+    const afterSnap = {
+      stage: afterState.canonicalStage,
+      assignedTailor: order.assignedTailor || '',
+      assignedInspector: order.assignedInspector || '',
+      tailorNotes: order.tailorNotes || '',
+    };
+
+    appendAuditLog(data, {
+      category: 'order',
+      action:
+        beforeSnap.stage !== afterSnap.stage
+          ? 'order_stage_changed'
+          : beforeSnap.assignedTailor !== afterSnap.assignedTailor || beforeSnap.assignedInspector !== afterSnap.assignedInspector
+          ? 'order_staff_assigned'
+          : 'order_note_updated',
+      targetId: order.id,
+      targetLabel: order.orderNumber || order.id,
+      orderNumber: order.orderNumber || order.id,
+      summary:
+        beforeSnap.stage !== afterSnap.stage
+          ? `Production stage for ${order.orderNumber || order.id}: ${beforeSnap.stage} -> ${afterSnap.stage}`
+          : `Updated workshop assignment/notes for ${order.orderNumber || order.id}`,
+      actorId: req.user?.id,
+      actorName,
+      actorRole: req.user?.role,
+      before: beforeSnap,
+      after: afterSnap,
+    });
+
+    updatedOrder = mapBespokeOrderToAdminOrder(order);
   });
+
+  if (transitionError) {
+    return res.status(400).json({ error: transitionError, code: 'INVALID_STAGE_TRANSITION' });
+  }
 
   if (!updatedOrder) {
     return res.status(404).json({ error: 'Order not found' });
@@ -4030,36 +4461,17 @@ adminRouter.put('/production/:id/artisan', requirePermission('orders', 'edit'), 
   res.json({ message: 'Artisan assignment and production stage updated', order: updatedOrder });
 });
 
-// GET /api/admin/delivery - Out for delivery and ready orders (including Ready-Made & Cart orders)
+// GET /api/admin/delivery - Out for delivery and ready orders (single canonical source of truth)
 adminRouter.get('/delivery', requirePermission('orders', 'view'), (req: AuthenticatedRequest, res: Response) => {
   const data = db.getData();
-  const bespokeOrders = (data.orders || []).filter(o => {
-    const s = String(o.currentStage || o.status || '').toLowerCase();
-    return s !== 'cancelled' && s !== 'returned';
-  });
+  const bespokeOrders = (data.orders || [])
+    .filter((o: any) => !o.parentCartOrderNumber)
+    .map(o => mapBespokeOrderToAdminOrder(o))
+    .filter(o => !o.isCancelled && o.currentStage !== 'returned' && o.paymentStatus !== 'refunded');
+
   const rmOrdersMapped = (data.ready_made_orders || []).map((ro: any) => {
-    const rawRmStatus = String(ro.order_status || '').toLowerCase();
-    const mappedStage =
-      rawRmStatus === 'delivered'
-        ? 'delivered'
-        : rawRmStatus === 'shipped'
-        ? 'out_for_delivery'
-        : rawRmStatus === 'cancelled' || rawRmStatus === 'returned'
-        ? rawRmStatus
-        : rawRmStatus === 'pending'
-        ? 'pending'
-        : 'ready';
+    const canonical = resolveCanonicalOrderState(ro, true);
     const isCtg = (ro.district || '').toLowerCase().includes('chattogram') || (ro.district || '').toLowerCase().includes('chittagong');
-    const rmPaid = ['paid', 'cod_collected', 'verified', 'completed'].includes(String(ro.payment_status || '').toLowerCase());
-    const rmTotal = Number(ro.total || 0);
-    const rmPaidAmt = rmPaid
-      ? rmTotal
-      : Number((ro as any).advance_paid ?? (ro as any).advancePaid ?? (ro as any).paidAmount ?? 0);
-    const rmDueAmt = rmPaid
-      ? 0
-      : (ro as any).balance_due !== undefined && (ro as any).balance_due !== null
-      ? Math.max(0, Number((ro as any).balance_due) || 0)
-      : Math.max(0, rmTotal - rmPaidAmt);
     const rmLat =
       typeof (ro as any).customerLat === 'number' && Number.isFinite((ro as any).customerLat)
         ? (ro as any).customerLat
@@ -4098,7 +4510,7 @@ adminRouter.get('/delivery', requirePermission('orders', 'view'), (req: Authenti
       customerPhone: ro.customer_phone,
       createdAt: ro.created_at,
       updatedAt: ro.updated_at,
-      deliveredAt: (ro as any).deliveredAt || (rawRmStatus === 'delivered' ? ro.updated_at : undefined),
+      deliveredAt: (ro as any).deliveredAt || (canonical.canonicalStage === 'delivered' ? ro.updated_at : undefined),
       deliveredBy: (ro as any).deliveredBy || '',
       codCollectedAmount: Number((ro as any).codCollectedAmount || 0),
       codCollectedAt: (ro as any).codCollectedAt || '',
@@ -4124,70 +4536,104 @@ adminRouter.get('/delivery', requirePermission('orders', 'view'), (req: Authenti
       courierTrackingNumber: ro.courierTrackingNumber || ro.trackingNumber || '',
       trackingNumber: ro.trackingNumber || ro.courierTrackingNumber || '',
       assignedRider: ro.assignedRider || '',
-      grandTotal: rmTotal,
-      paidAmount: rmPaidAmt,
-      advancePaid: rmPaidAmt,
-      balanceDue: rmDueAmt,
-      paymentMethod: ro.payment_method,
-      paymentStatus: ro.payment_status,
+      grandTotal: canonical.totalAmount,
+      total: canonical.totalAmount,
+      paidAmount: canonical.paidAmount,
+      advancePaid: canonical.paidAmount,
+      balanceDue: canonical.dueAmount,
+      paymentMethod: canonical.paymentMethod,
+      paymentStatus: canonical.paymentStatus,
+      isCancelled: canonical.isCancelled,
+      isTerminal: canonical.isTerminal,
+      isSettled: canonical.isSettled,
+      canReversePayment:
+        !canonical.isCancelled &&
+        !canonical.isReturned &&
+        !canonical.isRefunded &&
+        canonical.paidAmount > 0,
       followUpLogs: ro.followUpLogs || [],
       lastFollowUpNote: ro.lastFollowUpNote || '',
       logisticsStatus: ro.logisticsStatus,
-      currentStage: mappedStage,
-      status: mappedStage
+      currentStage: canonical.canonicalStage,
+      status: canonical.canonicalStage
     };
-  });
+  }).filter(o => !o.isCancelled && o.currentStage !== 'returned' && o.paymentStatus !== 'refunded');
 
   const allOrders = [...bespokeOrders, ...rmOrdersMapped];
 
-  const pendingDelivery = allOrders.filter(o => {
-    const s = String(o.currentStage || o.status || '').toLowerCase();
-    return s === 'ready';
-  });
-
-  const outForDelivery = allOrders.filter(o => {
-    const s = String(o.currentStage || o.status || '').toLowerCase();
-    return s === 'out_for_delivery';
-  });
-
-  const deliveredToday = allOrders.filter(o => {
-    const s = String(o.currentStage || o.status || '').toLowerCase();
-    return s === 'delivered';
-  });
+  const pendingDelivery = allOrders.filter(o => o.currentStage === 'ready');
+  const outForDelivery = allOrders.filter(o => o.currentStage === 'out_for_delivery');
+  const deliveredToday = allOrders.filter(o => o.currentStage === 'delivered');
 
   const riders = getUnifiedActiveRiders(data);
   const shopSettings: Record<string, any> = data.settings || {};
 
-  // Build real-time rider workload across pickups, active deliveries, and open alterations
+  // Build real-time rider workload across eligible pickups, active deliveries, and open alterations
   const riderWorkloadMap: Record<
     string,
-    { name: string; phone: string; pickups: number; deliveries: number; alterations: number; total: number }
+    {
+      id: string;
+      name: string;
+      role: string;
+      phone: string;
+      pickups: number;
+      deliveries: number;
+      alterations: number;
+      total: number;
+      totalActive: number;
+      overloaded: boolean;
+    }
   > = {};
   for (const r of riders) {
-    riderWorkloadMap[r.name] = { name: r.name, phone: r.phone || '', pickups: 0, deliveries: 0, alterations: 0, total: 0 };
+    riderWorkloadMap[r.name] = {
+      id: r.id || `rider_${r.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+      name: r.name,
+      role: r.role || 'Delivery Rider',
+      phone: r.phone || '',
+      pickups: 0,
+      deliveries: 0,
+      alterations: 0,
+      total: 0,
+      totalActive: 0,
+      overloaded: false,
+    };
   }
   const bumpRider = (name: string | undefined, bucket: 'pickups' | 'deliveries' | 'alterations') => {
     const clean = String(name || '').trim();
     if (!clean) return;
     if (!riderWorkloadMap[clean]) {
-      riderWorkloadMap[clean] = { name: clean, phone: '', pickups: 0, deliveries: 0, alterations: 0, total: 0 };
+      riderWorkloadMap[clean] = {
+        id: `rider_${clean.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`,
+        name: clean,
+        role: 'Delivery Rider',
+        phone: '',
+        pickups: 0,
+        deliveries: 0,
+        alterations: 0,
+        total: 0,
+        totalActive: 0,
+        overloaded: false,
+      };
     }
     riderWorkloadMap[clean][bucket] += 1;
     riderWorkloadMap[clean].total += 1;
+    riderWorkloadMap[clean].totalActive = riderWorkloadMap[clean].total;
+    riderWorkloadMap[clean].overloaded = riderWorkloadMap[clean].total >= 5;
   };
   (data.pickups || [])
-    .filter((p: any) => p.status !== 'collected' && p.status !== 'completed' && p.status !== 'cancelled')
+    .filter((p: any) => isPickupEligibleForAdminQueue(p, data))
     .forEach((p: any) => bumpRider(p.assignedRider || p.assignedStaff, 'pickups'));
   [...pendingDelivery, ...outForDelivery].forEach((o: any) =>
     bumpRider(o.assignedRider || o.assignedDeliveryMan?.name, 'deliveries')
   );
   (data.alteration_requests || [])
-    .filter((a: any) => a.status && a.status !== 'completed' && a.status !== 'closed')
+    .filter((a: any) => a.status && !['completed', 'closed', 'cancelled', 'rejected'].includes(String(a.status).toLowerCase()))
     .forEach((a: any) => bumpRider(a.assignedRiderName, 'alterations'));
 
   const riderWorkload = Object.values(riderWorkloadMap).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
 
   res.json({
+    counts: computeAdminCounts(data),
     enrouteDelivery: outForDelivery,
     readyForDelivery: pendingDelivery,
     deliveredOrders: deliveredToday,
@@ -4205,7 +4651,7 @@ adminRouter.get('/delivery', requirePermission('orders', 'view'), (req: Authenti
   });
 });
 
-// PUT /api/admin/delivery/:id/dispatch - Dispatch delivery rider or nationwide courier (supports both bespoke and ready-made orders + rider cash collection confirmation)
+// PUT /api/admin/delivery/:id/dispatch - Dispatch delivery rider or nationwide courier (canonical state, transition guards, COD stage check & audit log)
 adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
   const {
@@ -4223,12 +4669,39 @@ adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (
 
   let updatedOrder: any = null;
   let createdNotif: any = null;
+  let validationError: { status: number; error: string; code: string } | null = null;
   const nowIso = new Date().toISOString();
-  const actorName = req.user?.name || 'Delivery Staff';
+  const actorName = req.user?.name || req.user?.email || 'Delivery Staff';
 
   db.mutate(data => {
     const order: any = data.orders.find(o => o.id === id || o.orderNumber === id);
     if (order) {
+      const beforeState = resolveCanonicalOrderState(order, false);
+      const beforeSnap = {
+        stage: beforeState.canonicalStage,
+        assignedRider: order.assignedRider || '',
+        paymentStatus: beforeState.paymentStatus,
+        paidAmount: beforeState.paidAmount,
+        dueAmount: beforeState.dueAmount,
+      };
+
+      if (currentStage) {
+        const check = canTransitionStage(beforeState.canonicalStage, String(currentStage), false);
+        if (!check.allowed) {
+          validationError = { status: 400, error: check.reason || 'Stage transition is not allowed.', code: 'INVALID_STAGE_TRANSITION' };
+          return;
+        }
+      }
+
+      if (collectCash === true && !canCollectCodAtStage(beforeState.canonicalStage)) {
+        validationError = {
+          status: 400,
+          error: 'COD collection is only allowed once the order is Out for Delivery.',
+          code: 'COD_ONLY_AT_OUT_FOR_DELIVERY',
+        };
+        return;
+      }
+
       if (assignedRider !== undefined) order.assignedRider = assignedRider;
       if (deliveryMode) order.deliveryMode = deliveryMode;
       if (courierName !== undefined) order.courierName = courierName;
@@ -4249,44 +4722,73 @@ adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (
         order.lastFollowUpNote = String(followUpNote).trim();
         order.lastFollowUpAt = nowIso;
       }
+
+      let cashSuffixEn = '';
+      let cashSuffixBn = '';
       if (currentStage) {
-        order.currentStage = currentStage;
-        order.status = currentStage;
-        if (currentStage === 'out_for_delivery') {
-          order.logisticsStatus = 'on_the_way';
-        } else if (currentStage === 'delivered') {
-          order.logisticsStatus = 'delivered';
-          order.deliveredAt = nowIso;
-          order.deliveredBy = actorName;
-        }
+        const nextCanonical = normalizeStageKey(String(currentStage));
+        if (nextCanonical === 'delivered' && collectCash === true) {
+          const amountToRecord =
+            collectedAmount !== undefined && collectedAmount !== null && collectedAmount !== '' && Number(collectedAmount) > 0
+              ? roundMoney(Number(collectedAmount))
+              : beforeState.dueAmount;
 
-        let cashSuffixEn = '';
-        let cashSuffixBn = '';
-        if (currentStage === 'delivered' && collectCash === true) {
-          const totalAmt = Math.max(0, Number(order.grandTotal ?? order.total ?? 0) || 0);
-          const alreadyPaid = Math.max(0, Number(order.advancePaid ?? order.paidAmount ?? 0) || 0);
-          const computedDue =
-            order.balanceDue !== undefined && order.balanceDue !== null
-              ? Math.max(0, Number(order.balanceDue) || 0)
-              : Math.max(0, totalAmt - alreadyPaid);
-          const parsedCollected =
-            collectedAmount !== undefined && collectedAmount !== null && collectedAmount !== ''
-              ? Math.max(0, Number(collectedAmount) || 0)
-              : computedDue;
-          const amountToRecord = parsedCollected > 0 ? parsedCollected : computedDue;
-
-          order.paymentStatus = 'cod_collected';
-          order.advancePaid = totalAmt;
-          order.paidAmount = totalAmt;
-          order.balanceDue = 0;
-          order.codCollectedAmount = amountToRecord;
-          order.codCollectedAt = nowIso;
-          order.codCollectedBy = actorName;
+          capturePaymentSnapshot(order, false, 'cod_collected');
+          applyCanonicalPaymentFields(
+            order,
+            false,
+            {
+              paymentStatus: 'cod_collected',
+              paidAmount: beforeState.totalAmount,
+              dueAmount: 0,
+              codCollectedAmount: amountToRecord,
+              codCollectedAt: nowIso,
+              codCollectedBy: actorName,
+            },
+            data
+          );
           if (collectionNote && String(collectionNote).trim()) {
             order.paymentNote = String(collectionNote).trim().slice(0, 240);
           }
+          if (!Array.isArray(data.payments)) data.payments = [];
+          data.payments.unshift({
+            id: `pay-cod-${Date.now()}`,
+            order_id: order.id,
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+            provider: 'cod',
+            method: 'cod',
+            provider_txn_id: `COD-${Date.now()}`,
+            trxId: `COD-${Date.now()}`,
+            amount: amountToRecord,
+            status: 'cod_collected',
+            raw_response: { collectedBy: actorName, note: collectionNote || '' },
+            created_at: nowIso,
+            date: nowIso,
+          } as any);
+
+          if (!Array.isArray(order.statusHistory)) order.statusHistory = [];
+          order.statusHistory.push({
+            id: 'his-cod-' + Date.now().toString(36),
+            stage: 'cod_collected',
+            eventType: 'cod_collected',
+            timestamp: nowIso,
+            changedBy: actorName,
+            noteEn: `COD collected: ৳${amountToRecord} by ${actorName}${collectionNote ? ` (${collectionNote})` : ''}`,
+            noteBn: `সিওডি আদায়: ৳${amountToRecord} (${actorName})${collectionNote ? ` (${collectionNote})` : ''}`,
+          });
+
           cashSuffixEn = ` · Cash collected: ৳${amountToRecord} by ${actorName}`;
           cashSuffixBn = ` · ক্যাশ সংগ্রহ: ৳${amountToRecord} (${actorName})`;
+        }
+
+        applyCanonicalStageFields(order, false, nextCanonical, data);
+        if (nextCanonical === 'out_for_delivery') {
+          order.logisticsStatus = 'on_the_way';
+        } else if (nextCanonical === 'delivered') {
+          order.logisticsStatus = 'delivered';
+          order.deliveredAt = nowIso;
+          order.deliveredBy = actorName;
         }
 
         if (!order.statusHistory) order.statusHistory = [];
@@ -4295,25 +4797,82 @@ adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (
             ? String(followUpNote).trim()
             : order.deliveryMode === 'nationwide_courier' && order.courierName
             ? `Dispatched via ${order.courierName} Courier${order.courierTrackingNumber ? ` (Tracking: ${order.courierTrackingNumber})` : ''}`
-            : `Delivery updated: ${currentStage.replace(/_/g, ' ')}`;
+            : `Delivery updated: ${nextCanonical.replace(/_/g, ' ')}`;
         order.statusHistory.push({
           id: 'his-' + Date.now().toString(36),
-          stage: currentStage,
+          stage: nextCanonical,
           timestamp: nowIso,
           changedBy: actorName,
           noteEn: `${dispatchNote}${cashSuffixEn}`,
           noteBn: `ডেলিভারি আপডেট: ${dispatchNote}${cashSuffixBn}`
         });
 
-        createdNotif = createAdminOrderNotification(order, currentStage, `${dispatchNote}${cashSuffixEn}`);
+        createdNotif = createAdminOrderNotification(order, nextCanonical, `${dispatchNote}${cashSuffixEn}`);
       }
-      updatedOrder = order;
+
+      const afterState = resolveCanonicalOrderState(order, false);
+      const afterSnap = {
+        stage: afterState.canonicalStage,
+        assignedRider: order.assignedRider || '',
+        paymentStatus: afterState.paymentStatus,
+        paidAmount: afterState.paidAmount,
+        dueAmount: afterState.dueAmount,
+      };
+
+      appendAuditLog(data, {
+        category: collectCash ? 'payment' : 'order',
+        action:
+          afterSnap.stage === 'delivered'
+            ? 'order_delivered'
+            : afterSnap.stage === 'out_for_delivery'
+            ? 'order_dispatched'
+            : beforeSnap.assignedRider !== afterSnap.assignedRider
+            ? 'order_staff_assigned'
+            : 'order_note_updated',
+        targetId: order.id,
+        targetLabel: order.orderNumber || order.id,
+        orderNumber: order.orderNumber || order.id,
+        summary: `Delivery action on ${order.orderNumber || order.id}: ${beforeSnap.stage} -> ${afterSnap.stage}${cashSuffixEn}`,
+        actorId: req.user?.id,
+        actorName,
+        actorRole: req.user?.role,
+        before: beforeSnap,
+        after: afterSnap,
+      });
+
+      updatedOrder = mapBespokeOrderToAdminOrder(order);
       return;
     }
 
     // Also support dispatching Ready-Made & Cart orders
     const rmOrder: any = (data.ready_made_orders || []).find(ro => ro.id === id || ro.order_number === id);
     if (rmOrder) {
+      const beforeState = resolveCanonicalOrderState(rmOrder, true);
+      const beforeSnap = {
+        stage: beforeState.canonicalStage,
+        assignedRider: rmOrder.assignedRider || '',
+        paymentStatus: beforeState.paymentStatus,
+        paidAmount: beforeState.paidAmount,
+        dueAmount: beforeState.dueAmount,
+      };
+
+      if (currentStage) {
+        const check = canTransitionStage(beforeState.canonicalStage, String(currentStage), true);
+        if (!check.allowed) {
+          validationError = { status: 400, error: check.reason || 'Stage transition is not allowed.', code: 'INVALID_STAGE_TRANSITION' };
+          return;
+        }
+      }
+
+      if (collectCash === true && !canCollectCodAtStage(beforeState.canonicalStage)) {
+        validationError = {
+          status: 400,
+          error: 'COD collection is only allowed once the order is Out for Delivery.',
+          code: 'COD_ONLY_AT_OUT_FOR_DELIVERY',
+        };
+        return;
+      }
+
       if (assignedRider !== undefined) rmOrder.assignedRider = assignedRider;
       if (deliveryMode) rmOrder.deliveryMode = deliveryMode;
       if (courierName !== undefined) rmOrder.courierName = courierName;
@@ -4334,52 +4893,71 @@ adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (
         rmOrder.lastFollowUpNote = String(followUpNote).trim();
         rmOrder.lastFollowUpAt = nowIso;
       }
+
+      let cashSuffix = '';
       if (currentStage) {
-        const mappedRmStatus =
-          currentStage === 'delivered'
-            ? 'delivered'
-            : currentStage === 'out_for_delivery'
-            ? 'shipped'
-            : currentStage === 'cancelled'
-            ? 'cancelled'
-            : currentStage === 'ready'
-            ? 'ready'
-            : 'processing';
-        rmOrder.order_status = mappedRmStatus;
-        rmOrder.updated_at = nowIso;
-        if (currentStage === 'out_for_delivery') {
-          rmOrder.logisticsStatus = 'on_the_way';
-        } else if (currentStage === 'delivered') {
-          rmOrder.logisticsStatus = 'delivered';
-          rmOrder.deliveredAt = nowIso;
-          rmOrder.deliveredBy = actorName;
-        }
+        const nextCanonical = normalizeStageKey(String(currentStage));
+        if (nextCanonical === 'delivered' && collectCash === true) {
+          const amountToRecord =
+            collectedAmount !== undefined && collectedAmount !== null && collectedAmount !== '' && Number(collectedAmount) > 0
+              ? roundMoney(Number(collectedAmount))
+              : beforeState.dueAmount;
 
-        let cashSuffix = '';
-        if (currentStage === 'delivered' && collectCash === true) {
-          const totalAmt = Math.max(0, Number(rmOrder.total || 0) || 0);
-          const alreadyPaid = Math.max(0, Number(rmOrder.advance_paid ?? rmOrder.advancePaid ?? 0) || 0);
-          const computedDue =
-            rmOrder.balance_due !== undefined && rmOrder.balance_due !== null
-              ? Math.max(0, Number(rmOrder.balance_due) || 0)
-              : Math.max(0, totalAmt - alreadyPaid);
-          const parsedCollected =
-            collectedAmount !== undefined && collectedAmount !== null && collectedAmount !== ''
-              ? Math.max(0, Number(collectedAmount) || 0)
-              : computedDue;
-          const amountToRecord = parsedCollected > 0 ? parsedCollected : computedDue;
-
-          rmOrder.payment_status = 'paid';
-          rmOrder.advance_paid = totalAmt;
-          rmOrder.balance_due = 0;
+          capturePaymentSnapshot(rmOrder, true, 'cod_collected');
+          applyCanonicalPaymentFields(
+            rmOrder,
+            true,
+            {
+              paymentStatus: 'cod_collected',
+              paidAmount: beforeState.totalAmount,
+              dueAmount: 0,
+              codCollectedAmount: amountToRecord,
+              codCollectedAt: nowIso,
+              codCollectedBy: actorName,
+            },
+            data
+          );
           rmOrder.cod_collected = true;
-          rmOrder.codCollectedAmount = amountToRecord;
-          rmOrder.codCollectedAt = nowIso;
-          rmOrder.codCollectedBy = actorName;
           if (collectionNote && String(collectionNote).trim()) {
             rmOrder.payment_note = String(collectionNote).trim().slice(0, 240);
           }
+          if (!Array.isArray(data.payments)) data.payments = [];
+          data.payments.unshift({
+            id: `pay-cod-${Date.now()}`,
+            order_id: rmOrder.id,
+            orderId: rmOrder.id,
+            orderNumber: rmOrder.order_number,
+            provider: 'cod',
+            method: 'cod',
+            provider_txn_id: `COD-${Date.now()}`,
+            trxId: `COD-${Date.now()}`,
+            amount: amountToRecord,
+            status: 'cod_collected',
+            raw_response: { collectedBy: actorName, note: collectionNote || '' },
+            created_at: nowIso,
+            date: nowIso,
+          } as any);
+
+          if (!Array.isArray(rmOrder.status_history)) rmOrder.status_history = [];
+          rmOrder.status_history.push({
+            status: 'cod_collected',
+            stage: 'cod_collected',
+            eventType: 'cod_collected',
+            timestamp: nowIso,
+            changedBy: actorName,
+            note: `COD collected: ৳${amountToRecord} by ${actorName}${collectionNote ? ` (${collectionNote})` : ''}`
+          });
+
           cashSuffix = ` · Cash collected: ৳${amountToRecord} by ${actorName}`;
+        }
+
+        applyCanonicalStageFields(rmOrder, true, nextCanonical, data);
+        if (nextCanonical === 'out_for_delivery') {
+          rmOrder.logisticsStatus = 'on_the_way';
+        } else if (nextCanonical === 'delivered') {
+          rmOrder.logisticsStatus = 'delivered';
+          rmOrder.deliveredAt = nowIso;
+          rmOrder.deliveredBy = actorName;
         }
 
         const dispatchNote =
@@ -4387,18 +4965,54 @@ adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (
             ? String(followUpNote).trim()
             : rmOrder.deliveryMode === 'nationwide_courier' && rmOrder.courierName
             ? `Dispatched via ${rmOrder.courierName} Courier${rmOrder.courierTrackingNumber ? ` (Tracking: ${rmOrder.courierTrackingNumber})` : ''}`
-            : `Delivery updated to ${mappedRmStatus}`;
+            : `Delivery updated to ${rmOrder.order_status}`;
         if (!rmOrder.status_history) rmOrder.status_history = [];
         rmOrder.status_history.push({
-          status: mappedRmStatus,
+          status: rmOrder.order_status,
+          stage: nextCanonical,
           timestamp: nowIso,
+          changedBy: actorName,
           note: `${dispatchNote}${cashSuffix}`
         });
-        createdNotif = createAdminOrderNotification(mapReadyMadeOrderToAdminOrder(rmOrder), currentStage, `${dispatchNote}${cashSuffix}`);
+        createdNotif = createAdminOrderNotification(mapReadyMadeOrderToAdminOrder(rmOrder), nextCanonical, `${dispatchNote}${cashSuffix}`);
       }
-      updatedOrder = rmOrder;
+
+      const afterState = resolveCanonicalOrderState(rmOrder, true);
+      const afterSnap = {
+        stage: afterState.canonicalStage,
+        assignedRider: rmOrder.assignedRider || '',
+        paymentStatus: afterState.paymentStatus,
+        paidAmount: afterState.paidAmount,
+        dueAmount: afterState.dueAmount,
+      };
+      appendAuditLog(data, {
+        category: collectCash ? 'payment' : 'order',
+        action:
+          afterSnap.stage === 'delivered'
+            ? 'order_delivered'
+            : afterSnap.stage === 'out_for_delivery'
+            ? 'order_dispatched'
+            : beforeSnap.assignedRider !== afterSnap.assignedRider
+            ? 'order_staff_assigned'
+            : 'order_note_updated',
+        targetId: rmOrder.id,
+        targetLabel: rmOrder.order_number,
+        orderNumber: rmOrder.order_number,
+        summary: `Delivery action on ${rmOrder.order_number}: ${beforeSnap.stage} -> ${afterSnap.stage}${cashSuffix}`,
+        actorId: req.user?.id,
+        actorName,
+        actorRole: req.user?.role,
+        before: beforeSnap,
+        after: afterSnap,
+      });
+
+      updatedOrder = mapReadyMadeOrderToAdminOrder(rmOrder);
     }
   });
+
+  if (validationError) {
+    return res.status(validationError.status).json({ error: validationError.error, code: validationError.code });
+  }
 
   if (!updatedOrder) {
     return res.status(404).json({ error: 'Order not found' });
@@ -4441,10 +5055,52 @@ adminRouter.put('/orders/:id/logistics-status', requirePermission('orders', 'edi
 
   let updatedOrder: any = null;
   let createdNotif: any = null;
+  let transitionError: string | null = null;
 
   db.mutate(data => {
     const order: any = (data.orders || []).find(o => o.id === id || o.orderNumber === id);
     if (order) {
+      const beforeState = resolveCanonicalOrderState(order, false);
+      if (beforeState.isTerminal) {
+        transitionError = `Order ${order.orderNumber || order.id} is already "${beforeState.canonicalStage}" and cannot be modified.`;
+        return;
+      }
+
+      const linkedPickup: any = (data.pickups || []).find(
+        p => p.orderId === order.id || p.order_id === order.id || p.orderNumber === order.orderNumber || p.order_number === order.orderNumber
+      );
+
+      let nextStage: string | undefined;
+      if (resolvedStatus === 'picked_up') {
+        if (beforeState.canonicalStage === 'pickup_scheduled' || beforeState.canonicalStage === 'deliveryman_enroute_pickup') {
+          nextStage = 'fabric_received_at_shop';
+        }
+      } else if (resolvedStatus === 'on_the_way') {
+        if (resolvedLeg === 'pickup') {
+          if (['order_placed', 'pickup_scheduled', 'deliveryman_enroute_pickup'].includes(beforeState.canonicalStage)) {
+            nextStage = 'deliveryman_enroute_pickup';
+          }
+        } else {
+          nextStage = 'out_for_delivery';
+        }
+      } else if (resolvedStatus === 'delivered') {
+        nextStage = 'delivered';
+      }
+
+      if (nextStage) {
+        const check = canTransitionStage(beforeState.canonicalStage, nextStage, false);
+        if (!check.allowed) {
+          transitionError = check.reason || 'Stage transition is not allowed.';
+          return;
+        }
+      }
+
+      const beforeSnap = {
+        stage: beforeState.canonicalStage,
+        logisticsStatus: order.logisticsStatus || '',
+        assignedRider: order.assignedRider || '',
+      };
+
       order.logisticsStatus = resolvedStatus;
       if (!Array.isArray(order.logisticsStatusHistory)) order.logisticsStatusHistory = [];
       order.logisticsStatusHistory.unshift({
@@ -4468,52 +5124,18 @@ adminRouter.put('/orders/:id/logistics-status', requirePermission('orders', 'edi
         };
       }
 
-      // Synchronize linked pickup record if one exists
-      const linkedPickup: any = (data.pickups || []).find(
-        p => p.orderId === order.id || p.order_id === order.id || p.orderNumber === order.orderNumber || p.order_number === order.orderNumber
-      );
-
-      let nextStage: string | undefined;
-      if (resolvedStatus === 'assigned') {
-        if (linkedPickup && (linkedPickup.status === 'scheduled' || !linkedPickup.status)) {
-          linkedPickup.status = 'assigned';
-          linkedPickup.logisticsStatus = 'assigned';
-        }
-      } else if (resolvedStatus === 'picked_up') {
-        if (linkedPickup) {
-          linkedPickup.status = 'collected';
-          linkedPickup.logisticsStatus = 'picked_up';
-        }
-        if (
-          order.currentStage === 'pickup_scheduled' ||
-          order.currentStage === 'deliveryman_enroute_pickup'
-        ) {
-          nextStage = 'fabric_received_at_shop';
-        }
-      } else if (resolvedStatus === 'on_the_way') {
-        if (resolvedLeg === 'pickup') {
-          if (
-            order.currentStage === 'new' ||
-            order.currentStage === 'pickup_scheduled' ||
-            order.currentStage === 'deliveryman_enroute_pickup'
-          ) {
-            nextStage = 'deliveryman_enroute_pickup';
-          }
-          if (linkedPickup) {
-            linkedPickup.status = 'in_transit';
-            linkedPickup.logisticsStatus = 'on_the_way';
-          }
-        } else {
-          nextStage = 'out_for_delivery';
-        }
-      } else if (resolvedStatus === 'delivered') {
-        nextStage = 'delivered';
-        if (linkedPickup && linkedPickup.status !== 'collected' && linkedPickup.status !== 'completed') {
-          linkedPickup.status = 'completed';
-        }
-        if (linkedPickup) {
-          linkedPickup.logisticsStatus = 'delivered';
-        }
+      if (resolvedStatus === 'assigned' && linkedPickup && (linkedPickup.status === 'scheduled' || !linkedPickup.status)) {
+        linkedPickup.status = 'assigned';
+        linkedPickup.logisticsStatus = 'assigned';
+      } else if (resolvedStatus === 'picked_up' && linkedPickup) {
+        linkedPickup.status = 'completed';
+        linkedPickup.logisticsStatus = 'picked_up';
+      } else if (resolvedStatus === 'on_the_way' && resolvedLeg === 'pickup' && linkedPickup) {
+        linkedPickup.status = 'in_transit';
+        linkedPickup.logisticsStatus = 'on_the_way';
+      } else if (resolvedStatus === 'delivered' && linkedPickup) {
+        linkedPickup.status = 'completed';
+        linkedPickup.logisticsStatus = 'delivered';
       }
 
       if (linkedPickup && typeof assignedRider === 'string' && assignedRider.trim()) {
@@ -4522,8 +5144,11 @@ adminRouter.put('/orders/:id/logistics-status', requirePermission('orders', 'edi
       }
 
       if (nextStage) {
-        order.currentStage = nextStage;
-        order.status = nextStage;
+        applyCanonicalStageFields(order, false, nextStage, data);
+        if (nextStage === 'delivered') {
+          order.deliveredAt = nowIso;
+          order.deliveredBy = actorName;
+        }
       }
 
       if (!Array.isArray(order.statusHistory)) order.statusHistory = [];
@@ -4537,17 +5162,60 @@ adminRouter.put('/orders/:id/logistics-status', requirePermission('orders', 'edi
         noteBn: cleanNote || `${actorName} লজিস্টিকস স্ট্যাটাস "${statusLabel.bn}" হিসেবে আপডেট করেছেন।`,
       });
 
+      const afterSnap = {
+        stage: resolveCanonicalOrderState(order, false).canonicalStage,
+        logisticsStatus: order.logisticsStatus || '',
+        assignedRider: order.assignedRider || '',
+      };
+      appendAuditLog(data, {
+        category: 'order',
+        action: afterSnap.stage === 'delivered' ? 'order_delivered' : afterSnap.stage === 'out_for_delivery' ? 'order_dispatched' : 'order_stage_changed',
+        targetId: order.id,
+        targetLabel: order.orderNumber || order.id,
+        orderNumber: order.orderNumber || order.id,
+        summary: `Logistics status for ${order.orderNumber || order.id}: ${statusLabel.en}`,
+        actorId: req.user?.id,
+        actorName,
+        actorRole: req.user?.role,
+        before: beforeSnap,
+        after: afterSnap,
+      });
+
       if (nextStage) {
         createdNotif = createAdminOrderNotification(order, nextStage, cleanNote || `Logistics status: ${statusLabel.en}`);
       }
 
-      updatedOrder = order;
+      updatedOrder = mapBespokeOrderToAdminOrder(order);
       return;
     }
 
     // Also support manual logistics status updates on Ready-Made orders
     const rmOrder: any = (data.ready_made_orders || []).find(ro => ro.id === id || ro.order_number === id);
     if (rmOrder) {
+      const beforeState = resolveCanonicalOrderState(rmOrder, true);
+      if (beforeState.isTerminal) {
+        transitionError = `Order ${rmOrder.order_number} is already "${beforeState.canonicalStage}" and cannot be modified.`;
+        return;
+      }
+
+      let nextStage: string | undefined;
+      if (resolvedStatus === 'on_the_way') nextStage = 'out_for_delivery';
+      else if (resolvedStatus === 'delivered') nextStage = 'delivered';
+
+      if (nextStage) {
+        const check = canTransitionStage(beforeState.canonicalStage, nextStage, true);
+        if (!check.allowed) {
+          transitionError = check.reason || 'Stage transition is not allowed.';
+          return;
+        }
+      }
+
+      const beforeSnap = {
+        stage: beforeState.canonicalStage,
+        logisticsStatus: rmOrder.logisticsStatus || '',
+        assignedRider: rmOrder.assignedRider || '',
+      };
+
       rmOrder.logisticsStatus = resolvedStatus;
       if (!Array.isArray(rmOrder.logisticsStatusHistory)) rmOrder.logisticsStatusHistory = [];
       rmOrder.logisticsStatusHistory.unshift({
@@ -4560,33 +5228,57 @@ adminRouter.put('/orders/:id/logistics-status', requirePermission('orders', 'edi
       if (typeof assignedRider === 'string' && assignedRider.trim()) {
         rmOrder.assignedRider = assignedRider.trim();
       }
-      if (resolvedStatus === 'on_the_way') {
-        rmOrder.order_status = 'shipped';
-      } else if (resolvedStatus === 'delivered') {
-        rmOrder.order_status = 'delivered';
+      if (nextStage) {
+        applyCanonicalStageFields(rmOrder, true, nextStage, data);
+        if (nextStage === 'delivered') {
+          rmOrder.deliveredAt = nowIso;
+          rmOrder.deliveredBy = actorName;
+        }
       }
       rmOrder.updated_at = nowIso;
       if (!Array.isArray(rmOrder.status_history)) rmOrder.status_history = [];
       rmOrder.status_history.push({
         status: rmOrder.order_status,
+        stage: nextStage || beforeState.canonicalStage,
         timestamp: nowIso,
+        changedBy: actorName,
         note: cleanNote || `Logistics status updated to ${LOGISTICS_STATUS_LABELS[resolvedStatus].en}`,
       });
+
+      const afterSnap = {
+        stage: resolveCanonicalOrderState(rmOrder, true).canonicalStage,
+        logisticsStatus: rmOrder.logisticsStatus || '',
+        assignedRider: rmOrder.assignedRider || '',
+      };
+      appendAuditLog(data, {
+        category: 'order',
+        action: afterSnap.stage === 'delivered' ? 'order_delivered' : afterSnap.stage === 'out_for_delivery' ? 'order_dispatched' : 'order_stage_changed',
+        targetId: rmOrder.id,
+        targetLabel: rmOrder.order_number,
+        orderNumber: rmOrder.order_number,
+        summary: `Logistics status for ${rmOrder.order_number}: ${LOGISTICS_STATUS_LABELS[resolvedStatus].en}`,
+        actorId: req.user?.id,
+        actorName,
+        actorRole: req.user?.role,
+        before: beforeSnap,
+        after: afterSnap,
+      });
+
       const mappedRmForNotif = mapReadyMadeOrderToAdminOrder(rmOrder);
-      const rmStageForNotif =
-        resolvedStatus === 'delivered'
-          ? 'delivered'
-          : resolvedStatus === 'on_the_way'
-          ? 'out_for_delivery'
-          : mappedRmForNotif.currentStage;
-      createdNotif = createAdminOrderNotification(
-        mappedRmForNotif,
-        rmStageForNotif,
-        cleanNote || `Logistics status: ${LOGISTICS_STATUS_LABELS[resolvedStatus].en}`
-      );
-      updatedOrder = rmOrder;
+      if (nextStage) {
+        createdNotif = createAdminOrderNotification(
+          mappedRmForNotif,
+          nextStage,
+          cleanNote || `Logistics status: ${LOGISTICS_STATUS_LABELS[resolvedStatus].en}`
+        );
+      }
+      updatedOrder = mappedRmForNotif;
     }
   });
+
+  if (transitionError) {
+    return res.status(400).json({ error: transitionError, code: 'INVALID_STAGE_TRANSITION' });
+  }
 
   if (!updatedOrder) {
     return res.status(404).json({ error: 'Order not found' });
@@ -4666,7 +5358,7 @@ adminRouter.put('/orders/:id/route-metrics', requirePermission('orders', 'edit')
   res.json({ message: 'Order route metrics updated', order: updatedOrder });
 });
 
-// GET /api/admin/payments - Payment reconciliation (Bespoke + Ready-Made orders)
+// GET /api/admin/payments - Payment reconciliation (single canonical source of truth, excluding cancelled from active totals)
 adminRouter.get(
   '/payments',
   requireAnyPermission(['reports', 'orders'], 'view'),
@@ -4677,41 +5369,35 @@ adminRouter.get(
 
     const payments = [
       ...bespokeOrders.map((o: any) => {
-        const method = o.paymentMethod || 'cod';
-        const status = o.paymentStatus || 'pending';
+        const canonical = resolveCanonicalOrderState(o, false);
         const trxId = String(o.paymentTrxId || o.transactionId || '').trim();
-        const amount = Math.max(0, Number(o.grandTotal ?? o.total ?? 0) || 0);
-        const stage = normalizeStage(o.currentStage || o.status);
-        const isCancelled = stage === 'cancelled' || stage === 'returned';
-        const verified = isVerifiedPaymentStatus(status);
-        const refunded = String(status).toLowerCase() === 'refunded';
-        const rawAdvance = Number(o.advancePaid);
-        const advancePaid = refunded
-          ? 0
-          : verified
-          ? amount
-          : Number.isFinite(rawAdvance) && rawAdvance > 0
-          ? Math.min(amount, rawAdvance)
-          : 0;
-        const balanceDue = refunded || isCancelled || verified ? 0 : Math.max(0, amount - advancePaid);
-
         return {
           id: 'pay-' + o.id,
           orderId: o.id,
           orderNumber: o.orderNumber,
           orderType: 'bespoke',
-          orderStage: stage,
-          isCancelled,
+          orderStage: canonical.canonicalStage,
+          isCancelled: canonical.isCancelled || canonical.isReturned,
+          isTerminal: canonical.isTerminal,
+          isExcludedFromFinancials: canonical.isExcludedFromFinancials,
+          canReversePayment:
+            !canonical.isCancelled &&
+            !canonical.isReturned &&
+            !canonical.isRefunded &&
+            canonical.paidAmount > 0,
           customerName: o.customerName || 'Customer',
           customerPhone: o.customerPhone || '',
-          amount,
-          advancePaid,
-          balanceDue,
-          paymentMethod: method,
-          paymentStatus: status,
+          amount: canonical.totalAmount,
+          paidAmount: canonical.paidAmount,
+          advancePaid: canonical.paidAmount,
+          balanceDue: canonical.dueAmount,
+          refundAmount: canonical.refundAmount,
+          isRefunded: canonical.isRefunded,
+          paymentMethod: canonical.paymentMethod,
+          paymentStatus: canonical.paymentStatus,
           transactionId: trxId,
-          method,
-          status,
+          method: canonical.paymentMethod,
+          status: canonical.paymentStatus,
           trxId,
           paymentNote: o.paymentNote || '',
           paymentVerifiedBy: o.paymentVerifiedBy || '',
@@ -4719,41 +5405,35 @@ adminRouter.get(
         };
       }),
       ...rmOrders.map((ro: any) => {
-        const method = ro.payment_method || 'cod';
-        const status = ro.payment_status || 'pending';
-        const trxId = String(ro.payment_trx_id || '').trim();
-        const amount = Math.max(0, Number(ro.total ?? 0) || 0);
-        const stage = normalizeReadyMadeStage(ro.order_status);
-        const isCancelled = stage === 'cancelled' || stage === 'returned';
-        const verified = isVerifiedPaymentStatus(status);
-        const refunded = String(status).toLowerCase() === 'refunded';
-        const rawAdvance = Number((ro as any).advance_paid);
-        const advancePaid = refunded
-          ? 0
-          : verified
-          ? amount
-          : Number.isFinite(rawAdvance) && rawAdvance > 0
-          ? Math.min(amount, rawAdvance)
-          : 0;
-        const balanceDue = refunded || isCancelled || verified ? 0 : Math.max(0, amount - advancePaid);
-
+        const canonical = resolveCanonicalOrderState(ro, true);
+        const trxId = String(ro.payment_trx_id || ro.paymentTrxId || '').trim();
         return {
           id: 'pay-rm-' + ro.id,
           orderId: ro.id,
           orderNumber: ro.order_number,
           orderType: 'ready_made',
-          orderStage: stage,
-          isCancelled,
+          orderStage: canonical.canonicalStage,
+          isCancelled: canonical.isCancelled || canonical.isReturned,
+          isTerminal: canonical.isTerminal,
+          isExcludedFromFinancials: canonical.isExcludedFromFinancials,
+          canReversePayment:
+            !canonical.isCancelled &&
+            !canonical.isReturned &&
+            !canonical.isRefunded &&
+            canonical.paidAmount > 0,
           customerName: ro.customer_name || 'Customer',
           customerPhone: ro.customer_phone || '',
-          amount,
-          advancePaid,
-          balanceDue,
-          paymentMethod: method,
-          paymentStatus: status,
+          amount: canonical.totalAmount,
+          paidAmount: canonical.paidAmount,
+          advancePaid: canonical.paidAmount,
+          balanceDue: canonical.dueAmount,
+          refundAmount: canonical.refundAmount,
+          isRefunded: canonical.isRefunded,
+          paymentMethod: canonical.paymentMethod,
+          paymentStatus: canonical.paymentStatus,
           transactionId: trxId,
-          method,
-          status,
+          method: canonical.paymentMethod,
+          status: canonical.paymentStatus,
           trxId,
           paymentNote: (ro as any).payment_note || '',
           paymentVerifiedBy: (ro as any).payment_verified_by || '',
@@ -4766,7 +5446,7 @@ adminRouter.get(
   }
 );
 
-// PUT /api/admin/payments/:id/verify - Verify, partially record, edit TrxID, or refund payment (Admin & Manager only)
+// PUT /api/admin/payments/:id/verify - Verify, partially record, or edit TrxID (Admin & Manager only)
 adminRouter.put(
   '/payments/:id/verify',
   requireAdminOrManager,
@@ -4778,6 +5458,12 @@ adminRouter.put(
     if (!ALLOWED_PAYMENT_STATUSES.has(nextStatus)) {
       return res.status(400).json({ error: 'Invalid payment status' });
     }
+    if (nextStatus === 'refunded') {
+      return res.status(400).json({
+        error: 'Refunds must be submitted with an explicit amount and reason via the Refund action.',
+        code: 'USE_REFUND_ENDPOINT',
+      });
+    }
 
     const hasTrxUpdate = trxId !== undefined;
     const cleanTrxId = hasTrxUpdate ? String(trxId || '').trim().slice(0, 80) : undefined;
@@ -4787,42 +5473,95 @@ adminRouter.put(
       return res.status(400).json({ error: 'Paid amount must be a non-negative number' });
     }
     const cleanNote = note !== undefined ? String(note || '').trim().slice(0, 240) : undefined;
-    const verifiedBy = req.user?.name || 'Admin';
+    const verifiedBy = req.user?.name || req.user?.email || 'Admin';
     const nowIso = new Date().toISOString();
 
     let updatedOrder: any = null;
+    let validationError: { status: number; error: string; code: string } | null = null;
+
     db.mutate((data) => {
       const order = (data.orders || []).find(
         (o: any) => 'pay-' + o.id === id || o.id === id || o.orderNumber === id
       );
       if (order) {
-        const total = Math.max(0, Number(order.grandTotal ?? order.total ?? 0) || 0);
-        order.paymentStatus = nextStatus;
+        const beforeState = resolveCanonicalOrderState(order, false);
+        if (beforeState.isCancelled || beforeState.isReturned) {
+          validationError = { status: 400, error: 'Payment actions are disabled on cancelled or returned orders.', code: 'ORDER_CANCELLED' };
+          return;
+        }
+        if (nextStatus === 'cod_collected' && !canCollectCodAtStage(beforeState.canonicalStage)) {
+          validationError = { status: 400, error: 'COD collection is only allowed once the order is Out for Delivery.', code: 'COD_ONLY_AT_OUT_FOR_DELIVERY' };
+          return;
+        }
+
+        capturePaymentSnapshot(order, false, nextStatus === 'cod_collected' ? 'cod_collected' : 'payment_verified');
+        const total = beforeState.totalAmount;
+        let nextPaid = beforeState.paidAmount;
+        let nextDue = beforeState.dueAmount;
+        let canonicalNextStatus: any = nextStatus;
 
         if (nextStatus === 'paid' || nextStatus === 'cod_collected') {
-          order.advancePaid = total;
-          order.balanceDue = 0;
-        } else if (nextStatus === 'refunded') {
-          order.advancePaid = 0;
-          order.balanceDue = 0;
+          nextPaid = total;
+          nextDue = 0;
         } else {
-          const clampedAdvance = hasPaidAmount
-            ? Math.min(total, Math.max(0, Math.round((numericPaid as number) * 100) / 100))
-            : Math.min(total, Math.max(0, Number(order.advancePaid) || 0));
-          order.advancePaid = clampedAdvance;
-          order.balanceDue = Math.max(0, total - clampedAdvance);
+          nextPaid = hasPaidAmount
+            ? Math.min(total, Math.max(0, roundMoney(numericPaid as number)))
+            : Math.min(total, Math.max(0, beforeState.paidAmount));
+          nextDue = roundMoney(Math.max(0, total - nextPaid));
+          if (nextPaid >= total && total > 0) {
+            canonicalNextStatus = 'paid';
+            nextDue = 0;
+          } else if (nextPaid > 0) {
+            canonicalNextStatus = 'advance_paid';
+          }
         }
 
-        if (hasTrxUpdate) {
-          order.paymentTrxId = cleanTrxId;
-          order.transactionId = cleanTrxId;
-        }
-        if (cleanNote !== undefined) {
-          (order as any).paymentNote = cleanNote;
-        }
+        applyCanonicalPaymentFields(
+          order,
+          false,
+          {
+            paymentStatus: canonicalNextStatus,
+            paidAmount: nextPaid,
+            dueAmount: nextDue,
+            ...(hasTrxUpdate ? { trxId: cleanTrxId } : {}),
+            ...(canonicalNextStatus === 'cod_collected'
+              ? { codCollectedAmount: roundMoney(Math.max(0, nextPaid - beforeState.paidAmount)) || total, codCollectedAt: nowIso, codCollectedBy: verifiedBy }
+              : {}),
+          },
+          data
+        );
+        if (hasTrxUpdate) order.transactionId = cleanTrxId;
+        if (cleanNote !== undefined) (order as any).paymentNote = cleanNote;
         (order as any).paymentVerifiedBy = verifiedBy;
         (order as any).paymentUpdatedAt = nowIso;
-        updatedOrder = order;
+
+        if (!Array.isArray(order.statusHistory)) order.statusHistory = [];
+        const evtStage = canonicalNextStatus === 'cod_collected' ? 'cod_collected' : 'payment_verified';
+        order.statusHistory.push({
+          id: 'his-pay-' + Date.now().toString(36),
+          stage: evtStage,
+          eventType: evtStage,
+          timestamp: nowIso,
+          changedBy: verifiedBy,
+          noteEn: `Payment updated to ${canonicalNextStatus} (Paid ৳${nextPaid}, Due ৳${nextDue}) by ${verifiedBy}${cleanTrxId ? ` · TrxID: ${cleanTrxId}` : ''}${cleanNote ? ` — ${cleanNote}` : ''}`,
+          noteBn: `পেমেন্ট আপডেট: ${canonicalNextStatus} (পরিশোধিত ৳${nextPaid}, বাকি ৳${nextDue}) — ${verifiedBy}`,
+        });
+
+        appendAuditLog(data, {
+          category: 'payment',
+          action: evtStage,
+          targetId: order.id,
+          targetLabel: order.orderNumber || order.id,
+          orderNumber: order.orderNumber || order.id,
+          summary: `Payment for ${order.orderNumber || order.id}: ${beforeState.paymentStatus} (Paid ৳${beforeState.paidAmount}) -> ${canonicalNextStatus} (Paid ৳${nextPaid})`,
+          actorId: req.user?.id,
+          actorName: verifiedBy,
+          actorRole: req.user?.role,
+          before: { paymentStatus: beforeState.paymentStatus, paidAmount: beforeState.paidAmount, dueAmount: beforeState.dueAmount },
+          after: { paymentStatus: canonicalNextStatus, paidAmount: nextPaid, dueAmount: nextDue, ...(cleanTrxId ? { trxId: cleanTrxId } : {}) },
+        });
+
+        updatedOrder = mapBespokeOrderToAdminOrder(order);
         return;
       }
 
@@ -4830,71 +5569,122 @@ adminRouter.put(
         (ro: any) => 'pay-rm-' + ro.id === id || ro.id === id || ro.order_number === id
       );
       if (rmOrder) {
-        const total = Math.max(0, Number(rmOrder.total ?? 0) || 0);
-        const rmPaymentStatus: 'pending' | 'paid' | 'failed' | 'refunded' =
-          nextStatus === 'paid' || nextStatus === 'cod_collected'
-            ? 'paid'
-            : nextStatus === 'refunded'
-            ? 'refunded'
-            : 'pending';
-        rmOrder.payment_status = rmPaymentStatus;
+        const beforeState = resolveCanonicalOrderState(rmOrder, true);
+        if (beforeState.isCancelled || beforeState.isReturned) {
+          validationError = { status: 400, error: 'Payment actions are disabled on cancelled or returned orders.', code: 'ORDER_CANCELLED' };
+          return;
+        }
+        if (nextStatus === 'cod_collected' && !canCollectCodAtStage(beforeState.canonicalStage)) {
+          validationError = { status: 400, error: 'COD collection is only allowed once the order is Out for Delivery.', code: 'COD_ONLY_AT_OUT_FOR_DELIVERY' };
+          return;
+        }
+
+        capturePaymentSnapshot(rmOrder, true, nextStatus === 'cod_collected' ? 'cod_collected' : 'payment_verified');
+        const total = beforeState.totalAmount;
+        let nextPaid = beforeState.paidAmount;
+        let nextDue = beforeState.dueAmount;
+        let canonicalNextStatus: any = nextStatus;
 
         if (nextStatus === 'paid' || nextStatus === 'cod_collected') {
-          (rmOrder as any).advance_paid = total;
-          (rmOrder as any).balance_due = 0;
-        } else if (nextStatus === 'refunded') {
-          (rmOrder as any).advance_paid = 0;
-          (rmOrder as any).balance_due = 0;
+          nextPaid = total;
+          nextDue = 0;
         } else {
-          const clampedAdvance = hasPaidAmount
-            ? Math.min(total, Math.max(0, Math.round((numericPaid as number) * 100) / 100))
-            : Math.min(total, Math.max(0, Number((rmOrder as any).advance_paid) || 0));
-          (rmOrder as any).advance_paid = clampedAdvance;
-          (rmOrder as any).balance_due = Math.max(0, total - clampedAdvance);
+          nextPaid = hasPaidAmount
+            ? Math.min(total, Math.max(0, roundMoney(numericPaid as number)))
+            : Math.min(total, Math.max(0, beforeState.paidAmount));
+          nextDue = roundMoney(Math.max(0, total - nextPaid));
+          if (nextPaid >= total && total > 0) {
+            canonicalNextStatus = 'paid';
+            nextDue = 0;
+          } else if (nextPaid > 0) {
+            canonicalNextStatus = 'advance_paid';
+          }
         }
 
-        if (hasTrxUpdate) {
-          (rmOrder as any).payment_trx_id = cleanTrxId;
-        }
-        if (cleanNote !== undefined) {
-          (rmOrder as any).payment_note = cleanNote;
-        }
+        applyCanonicalPaymentFields(
+          rmOrder,
+          true,
+          {
+            paymentStatus: canonicalNextStatus,
+            paidAmount: nextPaid,
+            dueAmount: nextDue,
+            ...(hasTrxUpdate ? { trxId: cleanTrxId } : {}),
+            ...(canonicalNextStatus === 'cod_collected'
+              ? { codCollectedAmount: roundMoney(Math.max(0, nextPaid - beforeState.paidAmount)) || total, codCollectedAt: nowIso, codCollectedBy: verifiedBy }
+              : {}),
+          },
+          data
+        );
+        if (cleanNote !== undefined) (rmOrder as any).payment_note = cleanNote;
         (rmOrder as any).payment_verified_by = verifiedBy;
-        if (nextStatus === 'paid' && String(rmOrder.order_status || '').toLowerCase() === 'payment pending') {
-          rmOrder.order_status = 'Confirmed';
+
+        if ((canonicalNextStatus === 'paid' || canonicalNextStatus === 'advance_paid') && beforeState.canonicalStage === 'order_placed') {
+          applyCanonicalStageFields(rmOrder, true, 'confirmed', data);
         }
+
+        const evtStage = canonicalNextStatus === 'cod_collected' ? 'cod_collected' : 'payment_verified';
         rmOrder.status_history = rmOrder.status_history || [];
         rmOrder.status_history.push({
-          status: rmOrder.order_status,
+          status: evtStage,
+          stage: evtStage,
+          eventType: evtStage,
           timestamp: nowIso,
-          note: `Payment marked as ${nextStatus} by ${verifiedBy}${cleanTrxId ? ` (TrxID: ${cleanTrxId})` : ''}${cleanNote ? ` — ${cleanNote}` : ''}`
-        });
+          changedBy: verifiedBy,
+          note: `Payment marked as ${canonicalNextStatus} (Paid ৳${nextPaid}, Due ৳${nextDue}) by ${verifiedBy}${cleanTrxId ? ` (TrxID: ${cleanTrxId})` : ''}${cleanNote ? ` — ${cleanNote}` : ''}`
+        } as any);
         rmOrder.updated_at = nowIso;
-        updatedOrder = rmOrder;
+
+        appendAuditLog(data, {
+          category: 'payment',
+          action: evtStage,
+          targetId: rmOrder.id,
+          targetLabel: rmOrder.order_number,
+          orderNumber: rmOrder.order_number,
+          summary: `Payment for ${rmOrder.order_number}: ${beforeState.paymentStatus} (Paid ৳${beforeState.paidAmount}) -> ${canonicalNextStatus} (Paid ৳${nextPaid})`,
+          actorId: req.user?.id,
+          actorName: verifiedBy,
+          actorRole: req.user?.role,
+          before: { paymentStatus: beforeState.paymentStatus, paidAmount: beforeState.paidAmount, dueAmount: beforeState.dueAmount },
+          after: { paymentStatus: canonicalNextStatus, paidAmount: nextPaid, dueAmount: nextDue, ...(cleanTrxId ? { trxId: cleanTrxId } : {}) },
+        });
+
+        updatedOrder = mapReadyMadeOrderToAdminOrder(rmOrder);
       }
     });
+
+    if (validationError) {
+      return res.status(validationError.status).json({ error: validationError.error, code: validationError.code });
+    }
 
     if (!updatedOrder) {
       return res.status(404).json({ error: 'Order payment record not found' });
     }
 
-    db.mutate((data) => {
-      const ordNum = (updatedOrder as any)?.orderNumber || (updatedOrder as any)?.order_number || id;
-      appendAuditLog(data, {
-        category: 'payment',
-        action: 'payment_verified',
-        targetId: String((updatedOrder as any)?.id || id),
-        targetLabel: String(ordNum),
-        summary: `Payment for ${ordNum} updated to ${nextStatus}${cleanTrxId ? ` (TrxID: ${cleanTrxId})` : ''}`,
-        actorId: req.user?.id,
-        actorName: verifiedBy,
-        actorRole: req.user?.role,
-      });
-    });
-
     res.json({ message: 'Payment status updated', order: updatedOrder });
   }
 );
+
+// GET /api/admin/integrity/report - View latest order/payment reconciliation migration report
+adminRouter.get('/integrity/report', requireAdmin, (_req: AuthenticatedRequest, res: Response) => {
+  const data = db.getData() as any;
+  res.json({
+    report: data.lastIntegrityMigration || {
+      ranAt: new Date().toISOString(),
+      repairedOrdersCount: 0,
+      repairedPickupsCount: 0,
+      changes: [],
+    },
+  });
+});
+
+// POST /api/admin/integrity/reconcile - Run idempotent order/payment reconciliation migration on demand
+adminRouter.post('/integrity/reconcile', requireAdmin, (_req: AuthenticatedRequest, res: Response) => {
+  let report: any = null;
+  db.mutate((data) => {
+    report = reconcileOrderIntegrity(data);
+  });
+  res.json({ success: true, report });
+});
 
 // Mount extracted modular sub-routes for Catalog, Measurements & Operations
 registerAdminCatalogRoutes(adminRouter);

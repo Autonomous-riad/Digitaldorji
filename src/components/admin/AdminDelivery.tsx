@@ -28,6 +28,8 @@ import {
   AlertTriangle
 } from 'lucide-react';
 import { ModalShell } from '../common/ModalShell';
+import { AdminActionConfirmModal } from './AdminActionConfirmModal';
+import { canCollectCodAtStage } from '../../utils/orderTransitions';
 import { OrderRouteMap } from '../maps/OrderRouteMap';
 import {
   buildGoogleMapsNavigationUrl,
@@ -82,6 +84,11 @@ export const AdminDelivery: React.FC<{
   const [courierTrackingNumber, setCourierTrackingNumber] = useState('');
   const [routeModalOrder, setRouteModalOrder] = useState<any | null>(null);
   const [codPromptOrder, setCodPromptOrder] = useState<{ order: any; due: number } | null>(null);
+  const [confirmAction, setConfirmAction] = useState<{
+    type: 'collect_cod' | 'reverse_payment' | 'mark_delivered' | 'revert_ready';
+    order: any;
+    amount?: number;
+  } | null>(null);
 
   const fetchDelivery = async () => {
     setLoading(true);
@@ -202,32 +209,7 @@ export const AdminDelivery: React.FC<{
       setCodPromptOrder({ order, due: pay.due });
       return;
     }
-    executeMarkDelivered(order, false, 0);
-  };
-
-  const handleReopenToEnroute = async (order: any) => {
-    if (!canEditOrders) return;
-    setUpdatingOrderId(order.id);
-    try {
-      await adminApi.dispatchDelivery(order.id, 'out_for_delivery', order.assignedRider, order.courierTrackingNumber, {
-        deliveryMode: order.deliveryMode,
-        courierName: order.courierName,
-        courierTrackingNumber: order.courierTrackingNumber,
-        followUpNote: 'Reopened from completed to out for delivery',
-      });
-      toast.success(
-        t(
-          `Order ${order.orderNumber} moved back to Out for Delivery.`,
-          `অর্ডার ${order.orderNumber} পুনরায় ডেলিভারির পথে ফেরানো হয়েছে।`
-        )
-      );
-      await fetchDelivery();
-    } catch (err) {
-      console.error('Failed to reopen delivery:', err);
-      toast.error(t('Could not reopen completed delivery.', 'সম্পন্ন ডেলিভারি ফেরত নেওয়া যায়নি।'));
-    } finally {
-      setUpdatingOrderId(null);
-    }
+    setConfirmAction({ type: 'mark_delivered', order });
   };
 
   const handleCopyTracking = async (tracking: string) => {
@@ -241,7 +223,7 @@ export const AdminDelivery: React.FC<{
     }
   };
 
-  const handleRevertToReady = async (order: any) => {
+  const executeRevertToReady = async (order: any) => {
     if (!canEditOrders) return;
     setUpdatingOrderId(order.id);
     try {
@@ -257,16 +239,17 @@ export const AdminDelivery: React.FC<{
           `অর্ডার ${order.orderNumber} পুনরায় প্রস্তুত তালিকায় ফেরানো হয়েছে।`
         )
       );
+      setConfirmAction(null);
       await fetchDelivery();
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to revert dispatch:', err);
-      toast.error(t('Could not revert dispatch status.', 'ডিসপ্যাচ অবস্থা ফেরানো যায়নি।'));
+      toast.error(err?.message || t('Could not revert dispatch status.', 'ডিসপ্যাচ অবস্থা ফেরানো যায়নি।'));
     } finally {
       setUpdatingOrderId(null);
     }
   };
 
-  const handleMarkCodCollected = async (order: any, dueAmount: number) => {
+  const executeMarkCodCollected = async (order: any, dueAmount: number) => {
     if (!canEditOrders) return;
     setUpdatingOrderId(order.id);
     try {
@@ -280,10 +263,32 @@ export const AdminDelivery: React.FC<{
           `${order.orderNumber}-এর ${formatBDT(dueAmount, { useBanglaNumerals: true })} সিওডি আদায় হয়েছে।`
         )
       );
+      setConfirmAction(null);
       await fetchDelivery();
     } catch (err: any) {
       console.error('Failed to mark COD collected:', err);
       toast.error(err?.message || t('Could not record COD payment.', 'সিওডি পেমেন্ট সংরক্ষণ করা যায়নি।'));
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  };
+
+  const executeReversePayment = async (order: any, reason?: string) => {
+    if (!canEditOrders) return;
+    setUpdatingOrderId(order.id);
+    try {
+      const res = await paymentApi.reversePayment(order.id, reason);
+      toast.success(
+        t(
+          res?.message || `Reversed payment collection for ${order.orderNumber}.`,
+          res?.messageBn || `${order.orderNumber}-এর পেমেন্ট আদায় রিভার্স করা হয়েছে।`
+        )
+      );
+      setConfirmAction(null);
+      await fetchDelivery();
+    } catch (err: any) {
+      console.error('Failed to reverse payment:', err);
+      toast.error(err?.message || t('Could not reverse payment collection.', 'পেমেন্ট আদায় রিভার্স করা যায়নি।'));
     } finally {
       setUpdatingOrderId(null);
     }
@@ -432,9 +437,10 @@ export const AdminDelivery: React.FC<{
   const showEnroute = mobileTab === 'all' || mobileTab === 'enroute';
   const showDelivered = mobileTab === 'all' || mobileTab === 'delivered';
 
-  const renderPaymentBar = (order: any) => {
+  const renderPaymentBar = (order: any, allowCodCollect = false) => {
     const pay = getPaymentAmounts(order);
     const isBusy = updatingOrderId === order.id;
+    const stageAllowsCod = allowCodCollect && canCollectCodAtStage(order.currentStage || order.status);
 
     return (
       <div className="p-2.5 bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -456,15 +462,27 @@ export const AdminDelivery: React.FC<{
           )}
         </div>
 
-        {pay.due > 0 && canEditOrders && (
+        {pay.due > 0 && canEditOrders && stageAllowsCod && (
           <button
             type="button"
             disabled={isBusy}
-            onClick={() => handleMarkCodCollected(order, pay.due)}
+            onClick={() => setConfirmAction({ type: 'collect_cod', order, amount: pay.due })}
             className="min-h-[44px] px-3 py-2 bg-[#EFECE6] hover:bg-[#E4E1DA] border border-[#C5CBD4] text-[#0F172A] rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors shrink-0"
           >
             <CreditCard className="w-3.5 h-3.5 text-emerald-700" />
             <span>{t('Collect COD', 'সিওডি আদায়')}</span>
+          </button>
+        )}
+
+        {!pay.refunded && pay.paid > 0 && canEditOrders && (
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => setConfirmAction({ type: 'reverse_payment', order, amount: pay.paid })}
+            className="min-h-[40px] px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-colors shrink-0"
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span>{t('Reverse collection', 'আদায় রিভার্স')}</span>
           </button>
         )}
       </div>
@@ -713,7 +731,7 @@ export const AdminDelivery: React.FC<{
                       </div>
                     )}
 
-                    {renderPaymentBar(order)}
+                    {renderPaymentBar(order, false)}
 
                     <div className="flex flex-wrap items-center gap-2">
                       {phone && (
@@ -838,7 +856,7 @@ export const AdminDelivery: React.FC<{
                       </div>
                     )}
 
-                    {renderPaymentBar(order)}
+                    {renderPaymentBar(order, true)}
 
                     <div className="flex flex-wrap items-center gap-2">
                       {phone && (
@@ -915,7 +933,7 @@ export const AdminDelivery: React.FC<{
                           <button
                             type="button"
                             disabled={isBusy}
-                            onClick={() => handleRevertToReady(order)}
+                            onClick={() => setConfirmAction({ type: 'revert_ready', order })}
                             className="min-h-[44px] px-3 py-2 bg-[#EFECE6] hover:bg-[#E4E1DA] border border-[#C5CBD4] text-[#0F172A] rounded-xl text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 shrink-0 transition-colors"
                             title={t('Return to ready queue', 'প্রস্তুত তালিকায় ফেরান')}
                           >
@@ -1024,28 +1042,16 @@ export const AdminDelivery: React.FC<{
                         </span>
                       </div>
 
-                      {canEditOrders && (
+                      {canEditOrders && !pay.refunded && pay.paid > 0 && (
                         <div className="flex flex-wrap items-center gap-2">
-                          {pay.due > 0 && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => handleMarkCodCollected(order, pay.due)}
-                              className="min-h-[44px] flex-1 px-3 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
-                            >
-                              <CreditCard className="w-3.5 h-3.5" />
-                              <span>{t('Collect COD', 'সিওডি আদায়')}</span>
-                            </button>
-                          )}
                           <button
                             type="button"
                             disabled={isBusy}
-                            onClick={() => handleReopenToEnroute(order)}
-                            className="min-h-[44px] px-3 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#C5CBD4] text-[#0F172A] rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
-                            title={t('Move back to Out for Delivery', 'পুনরায় ডেলিভারির পথে ফেরত নিন')}
+                            onClick={() => setConfirmAction({ type: 'reverse_payment', order, amount: pay.paid })}
+                            className="min-h-[40px] flex-1 px-3 py-2 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
-                            <span>{t('Reopen', 'পথে ফেরত')}</span>
+                            <span>{t('Reverse collection', 'আদায় রিভার্স')}</span>
                           </button>
                         </div>
                       )}
@@ -1306,6 +1312,81 @@ export const AdminDelivery: React.FC<{
           </div>
         </ModalShell>
       )}
+
+      {/* Shared Confirmation Dialog for Collect COD, Reverse Collection, Mark Delivered & Revert */}
+      <AdminActionConfirmModal
+        open={Boolean(confirmAction)}
+        loading={Boolean(confirmAction && updatingOrderId === confirmAction.order.id)}
+        orderNumber={confirmAction?.order?.orderNumber}
+        tone={
+          confirmAction?.type === 'reverse_payment'
+            ? 'warning'
+            : 'primary'
+        }
+        title={
+          confirmAction?.type === 'collect_cod'
+            ? t('Confirm COD Collection', 'সিওডি আদায় নিশ্চিত করুন')
+            : confirmAction?.type === 'reverse_payment'
+            ? t('Reverse Payment Collection', 'পেমেন্ট আদায় রিভার্স করুন')
+            : confirmAction?.type === 'mark_delivered'
+            ? t('Confirm Delivery Completion', 'ডেলিভারি সম্পন্ন নিশ্চিত করুন')
+            : t('Return Order to Ready Queue', 'অর্ডার প্রস্তুত তালিকায় ফেরান')
+        }
+        highlightLabel={
+          confirmAction?.type === 'collect_cod'
+            ? `${t('Collect COD Amount', 'আদায়কৃত সিওডি')}: ${fmtMoney(confirmAction.amount || 0)}`
+            : confirmAction?.type === 'reverse_payment'
+            ? `${t('Reverse Collected Amount', 'রিভার্সের পরিমাণ')}: ${fmtMoney(confirmAction.amount || 0)}`
+            : confirmAction?.type === 'mark_delivered'
+            ? t('Out for Delivery → Delivered', 'ডেলিভারির পথে → ডেলিভারি সম্পন্ন')
+            : t('Out for Delivery → Ready for Delivery', 'ডেলিভারির পথে → ডেলিভারি প্রস্তুত')
+        }
+        description={
+          confirmAction?.type === 'collect_cod'
+            ? t(
+                'Confirming marks this order paid in full across Orders, Logistics, Payments, Dashboard, and Reports.',
+                'নিশ্চিত করলে অর্ডার, লজিস্টিকস, পেমেন্ট, ড্যাশবোর্ড ও রিপোর্টে এই অর্ডারটি পরিশোধিত হিসেবে আপডেট হবে।'
+              )
+            : confirmAction?.type === 'reverse_payment'
+            ? t(
+                'Reversing restores the prior unpaid/COD status and updates paid/due totals across all views.',
+                'রিভার্স করলে পূর্বের বকেয়া অবস্থা ও সকল হিসাব পুনরায় আগের অবস্থায় ফিরে যাবে।'
+              )
+            : confirmAction?.type === 'mark_delivered'
+            ? t(
+                'Delivered is a final stage and cannot be silently moved backwards.',
+                'ডেলিভারি সম্পন্ন হলে অর্ডারটি চূড়ান্ত ধাপে চলে যাবে।'
+              )
+            : t(
+                'This returns the parcel to the Ready for Dispatch bay.',
+                'অর্ডারটি পুনরায় ডেলিভারি প্রস্তুত তালিকায় ফিরে যাবে।'
+              )
+        }
+        showOptionalReason={confirmAction?.type === 'reverse_payment'}
+        confirmLabel={
+          confirmAction?.type === 'collect_cod'
+            ? t('Confirm COD Collected', 'সিওডি আদায় নিশ্চিত করুন')
+            : confirmAction?.type === 'reverse_payment'
+            ? t('Confirm Reversal', 'রিভার্স নিশ্চিত করুন')
+            : confirmAction?.type === 'mark_delivered'
+            ? t('Confirm Delivered', 'ডেলিভারি নিশ্চিত করুন')
+            : t('Confirm Return', 'ফেরত নিশ্চিত করুন')
+        }
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={async (reason) => {
+          if (!confirmAction) return;
+          if (confirmAction.type === 'collect_cod') {
+            await executeMarkCodCollected(confirmAction.order, confirmAction.amount || 0);
+          } else if (confirmAction.type === 'reverse_payment') {
+            await executeReversePayment(confirmAction.order, reason);
+          } else if (confirmAction.type === 'mark_delivered') {
+            await executeMarkDelivered(confirmAction.order, false, 0);
+            setConfirmAction(null);
+          } else if (confirmAction.type === 'revert_ready') {
+            await executeRevertToReady(confirmAction.order);
+          }
+        }}
+      />
     </div>
   );
 };

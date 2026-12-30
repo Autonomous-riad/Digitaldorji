@@ -22,29 +22,48 @@ interface AuditEntry {
   category: string;
   targetId?: string;
   targetLabel?: string;
+  orderNumber?: string;
+  before?: Record<string, any> | string | null;
+  after?: Record<string, any> | string | null;
   summary: string;
 }
 
 const CATEGORIES = [
   { id: 'all', en: 'All Activity', bn: 'সকল কার্যক্রম' },
-  { id: 'orders', en: 'Orders', bn: 'অর্ডার' },
-  { id: 'payments', en: 'Payments', bn: 'পেমেন্ট' },
+  { id: 'order', en: 'Orders', bn: 'অর্ডার' },
+  { id: 'payment', en: 'Payments', bn: 'পেমেন্ট' },
+  { id: 'catalog', en: 'Catalog', bn: 'ক্যাটালগ' },
   { id: 'settings', en: 'Settings', bn: 'সেটিংস' },
-  { id: 'alterations', en: 'Alterations', bn: 'অলটারেশন' },
-  { id: 'inquiries', en: 'Inquiries', bn: 'গ্রাহকের বার্তা' },
+  { id: 'alteration', en: 'Alterations', bn: 'অলটারেশন' },
+  { id: 'inquiry', en: 'Inquiries', bn: 'গ্রাহকের বার্তা' },
   { id: 'staff', en: 'Staff', bn: 'টিম ও স্টাফ' }
 ];
 
 const CATEGORY_BADGE: Record<string, string> = {
+  order: 'bg-sky-50 text-sky-800 border-sky-200',
   orders: 'bg-sky-50 text-sky-800 border-sky-200',
+  payment: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   payments: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   settings: 'bg-amber-50 text-amber-800 border-amber-200',
+  alteration: 'bg-indigo-50 text-indigo-800 border-indigo-200',
   alterations: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+  inquiry: 'bg-purple-50 text-purple-800 border-purple-200',
   inquiries: 'bg-purple-50 text-purple-800 border-purple-200',
   staff: 'bg-rose-50 text-rose-800 border-rose-200',
   catalog: 'bg-slate-100 text-slate-800 border-slate-200',
   system: 'bg-slate-100 text-slate-700 border-slate-200'
 };
+
+function formatAuditValue(val: Record<string, any> | string | null | undefined): string {
+  if (val === null || val === undefined) return '';
+  if (typeof val === 'string') return val;
+  const parts: string[] = [];
+  for (const [k, v] of Object.entries(val)) {
+    if (v === undefined || v === null || v === '') continue;
+    parts.push(`${k}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`);
+  }
+  return parts.join(', ');
+}
 
 export const AdminAuditLogPanel: React.FC = () => {
   const { lang, t } = useTailor();
@@ -100,8 +119,8 @@ export const AdminAuditLogPanel: React.FC = () => {
             </h2>
             <p className="text-xs text-[#475569] mt-0.5">
               {t(
-                `Chronological audit trail of order updates, payment approvals, settings changes, and staff actions (${total} records).`,
-                `অর্ডার আপডেট, পেমেন্ট অনুমোদন, সেটিংস পরিবর্তন ও স্টাফ কার্যক্রমের পূর্ণাঙ্গ তালিকা (মোট ${fmtNum(total)}টি রেকর্ড)।`
+                `Chronological audit trail of order updates, payment collections/reversals, catalog edits, settings changes, and staff actions (${total} records).`,
+                `অর্ডার আপডেট, পেমেন্ট আদায়/রিভার্সাল, ক্যাটালগ পরিবর্তন, সেটিংস ও স্টাফ কার্যক্রমের পূর্ণাঙ্গ তালিকা (মোট ${fmtNum(total)}টি রেকর্ড)।`
               )}
             </p>
           </div>
@@ -169,8 +188,8 @@ export const AdminAuditLogPanel: React.FC = () => {
             </p>
             <p className="text-[11px] text-[#64748B]">
               {t(
-                'Future settings saves, payment approvals, manual orders, and bulk actions will appear here automatically.',
-                'সেটিংস সংরক্ষণ, পেমেন্ট যাচাই, ওয়াক-ইন অর্ডার ও বাল্ক আপডেট স্বয়ংক্রিয়ভাবে এখানে লিপিবদ্ধ হবে।'
+                'Order transitions, COD collections/reversals, staff assignments, catalog edits, and settings saves will appear here automatically.',
+                'অর্ডার ধাপ পরিবর্তন, সিওডি আদায়/রিভার্সাল, স্টাফ নিয়োগ, ক্যাটালগ পরিবর্তন ও সেটিংস সংরক্ষণ স্বয়ংক্রিয়ভাবে এখানে লিপিবদ্ধ হবে।'
               )}
             </p>
           </div>
@@ -182,44 +201,55 @@ export const AdminAuditLogPanel: React.FC = () => {
                   <th className="py-2.5 px-3.5 font-semibold">{t('Time', 'সময়')}</th>
                   <th className="py-2.5 px-3.5 font-semibold">{t('Actor', 'ব্যবহারকারী')}</th>
                   <th className="py-2.5 px-3.5 font-semibold">{t('Category', 'বিভাগ')}</th>
-                  <th className="py-2.5 px-3.5 font-semibold">{t('Summary', 'বিবরণ')}</th>
+                  <th className="py-2.5 px-3.5 font-semibold">{t('Summary & Changes', 'বিবরণ ও পরিবর্তন')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#DCE0E6] bg-white">
-                {logs.map((entry) => (
-                  <tr key={entry.id} className="hover:bg-[#FCFBF8]">
-                    <td className="py-2.5 px-3.5 whitespace-nowrap text-[#475569] font-mono text-[11.5px]">
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="w-3 h-3 text-[#94A3B8]" />
-                        {formatTime(entry.timestamp)}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3.5 whitespace-nowrap">
-                      <div className="font-semibold text-[#0F172A] inline-flex items-center gap-1">
-                        <UserCheck className="w-3.5 h-3.5 text-[#475569]" />
-                        <span>{entry.actorName}</span>
-                      </div>
-                      <div className="text-[11px] text-[#64748B] capitalize">{entry.actorRole}</div>
-                    </td>
-                    <td className="py-2.5 px-3.5 whitespace-nowrap">
-                      <span
-                        className={`inline-flex px-2 py-0.5 rounded-md border text-[11px] font-semibold capitalize ${
-                          CATEGORY_BADGE[entry.category] || CATEGORY_BADGE.system
-                        }`}
-                      >
-                        {entry.category}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3.5 text-[#0F172A]">
-                      <div className="font-medium">{entry.summary}</div>
-                      {entry.targetLabel && (
-                        <div className="text-[11px] font-mono text-[#64748B] mt-0.5">
-                          {entry.targetLabel} · {entry.action}
+                {logs.map((entry) => {
+                  const beforeStr = formatAuditValue(entry.before);
+                  const afterStr = formatAuditValue(entry.after);
+                  return (
+                    <tr key={entry.id} className="hover:bg-[#FCFBF8]">
+                      <td className="py-2.5 px-3.5 whitespace-nowrap text-[#475569] font-mono text-[11.5px] align-top">
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="w-3 h-3 text-[#94A3B8]" />
+                          {formatTime(entry.timestamp)}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3.5 whitespace-nowrap align-top">
+                        <div className="font-semibold text-[#0F172A] inline-flex items-center gap-1">
+                          <UserCheck className="w-3.5 h-3.5 text-[#475569]" />
+                          <span>{entry.actorName}</span>
                         </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                        <div className="text-[11px] text-[#64748B] capitalize">{entry.actorRole}</div>
+                      </td>
+                      <td className="py-2.5 px-3.5 whitespace-nowrap align-top">
+                        <span
+                          className={`inline-flex px-2 py-0.5 rounded-md border text-[11px] font-semibold capitalize ${
+                            CATEGORY_BADGE[entry.category] || CATEGORY_BADGE.system
+                          }`}
+                        >
+                          {entry.category}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3.5 text-[#0F172A] align-top space-y-1">
+                        <div className="font-medium">{entry.summary}</div>
+                        {(entry.orderNumber || entry.targetLabel) && (
+                          <div className="text-[11px] font-mono text-[#475569]">
+                            {entry.orderNumber ? `${entry.orderNumber}` : entry.targetLabel} · {entry.action}
+                          </div>
+                        )}
+                        {(beforeStr || afterStr) && (
+                          <div className="text-[11px] font-mono bg-[#F6F4EF] border border-[#DCE0E6] rounded-lg px-2.5 py-1.5 text-[#334155] break-words">
+                            {beforeStr && <span className="text-[#64748B]">{beforeStr}</span>}
+                            {beforeStr && afterStr && <span className="mx-1.5 font-bold text-[#0F172A]">→</span>}
+                            {afterStr && <span className="font-semibold text-[#0F172A]">{afterStr}</span>}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

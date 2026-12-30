@@ -14,13 +14,21 @@ import {
 import { sslcommerz } from '../sslcommerz';
 import { AuthenticatedRequest, optionalAuth } from '../auth';
 import { phonesMatchStrict, generateId } from '../lib/security';
-import { requirePermission, requireAdminOrManager } from '../lib/permissions';
+import { requirePermission, requireAdminOrManager, getStaffRoleTier } from '../lib/permissions';
 import { broadcastServerNotification } from './realtime';
 import { evaluateCodEligibility } from '../../src/utils/codEligibility';
 import {
   calculateDirectShopFabricAdvance,
   calculateCartShopFabricAdvance,
 } from '../../src/utils/shopFabricAdvance';
+import { appendAuditLog } from '../lib/audit';
+import {
+  resolveCanonicalOrderState,
+  applyCanonicalPaymentFields,
+  applyCanonicalStageFields,
+  capturePaymentSnapshot,
+} from '../lib/orderIntegrity';
+import { canCollectCodAtStage } from '../../src/utils/orderTransitions';
 
 export const paymentRouter = Router();
 
@@ -1502,7 +1510,8 @@ paymentRouter.post('/refund', requireAdminOrManager, async (req: AuthenticatedRe
     return res.status(404).json({ error: 'Order not found.' });
   }
 
-  const currentPayStatus = String(order ? order.paymentStatus : rmOrder.payment_status || '').toLowerCase();
+  const canonicalBefore = resolveCanonicalOrderState(order || rmOrder, Boolean(rmOrder));
+  const currentPayStatus = canonicalBefore.paymentStatus;
   if (currentPayStatus === 'refunded') {
     return res.status(409).json({
       success: false,
@@ -1518,19 +1527,10 @@ paymentRouter.post('/refund', requireAdminOrManager, async (req: AuthenticatedRe
     ? order.customerPhone || order.pickupAddress?.phone || '01700000000'
     : rmOrder.customer_phone || '01700000000';
 
-  const orderGrandTotal = Number(order ? order.grandTotal || order.total || 0 : rmOrder.total || 0);
-  const recordedPaidAmount = order
-    ? currentPayStatus === 'paid' || currentPayStatus === 'cod_collected'
-      ? Math.max(Number(order.advancePaid || order.paidAmount || order.collectedAmount || 0), orderGrandTotal)
-      : Number(order.advancePaid || order.paidAmount || order.collectedAmount || 0)
-    : currentPayStatus === 'paid' || currentPayStatus === 'cod_collected'
-    ? Math.max(Number(rmOrder.advance_paid || rmOrder.paidAmount || 0), orderGrandTotal)
-    : Number(rmOrder.advance_paid || rmOrder.paidAmount || 0);
-
   const payment = data.payments.find(
     p => p.order_id === targetId && p.provider === 'sslcommerz' && (p.status === 'paid' || p.status === 'advance_paid')
   );
-  const maxRefundable = Math.max(recordedPaidAmount, Number(payment?.amount || 0));
+  const maxRefundable = Math.max(canonicalBefore.paidAmount, Number(payment?.amount || 0));
 
   if (maxRefundable <= 0) {
     return res.status(400).json({
@@ -1541,14 +1541,21 @@ paymentRouter.post('/refund', requireAdminOrManager, async (req: AuthenticatedRe
     });
   }
 
-  const rawRequested = amount !== undefined && amount !== '' ? Number(amount) : refundAmountAlias !== undefined && refundAmountAlias !== '' ? Number(refundAmountAlias) : maxRefundable;
-  const refundAmount = Math.round(rawRequested * 100) / 100;
+  // Require an explicit positive numeric refund amount AND a non-empty reason
+  const rawAmountInput =
+    amount !== undefined && amount !== null && String(amount).trim() !== ''
+      ? Number(amount)
+      : refundAmountAlias !== undefined && refundAmountAlias !== null && String(refundAmountAlias).trim() !== ''
+      ? Number(refundAmountAlias)
+      : NaN;
+  const refundAmount = Number.isFinite(rawAmountInput) ? Math.round(rawAmountInput * 100) / 100 : NaN;
 
   if (!Number.isFinite(refundAmount) || refundAmount <= 0) {
     return res.status(400).json({
       success: false,
-      error: 'Refund amount must be greater than zero.',
-      errorBn: 'রিফান্ডের পরিমাণ শূন্যের চেয়ে বেশি হতে হবে।',
+      error: 'A valid positive refund amount is required.',
+      errorBn: 'সঠিক এবং শূন্যের চেয়ে বেশি রিফান্ডের পরিমাণ আবশ্যক।',
+      code: 'REFUND_AMOUNT_REQUIRED',
     });
   }
 
@@ -1562,7 +1569,17 @@ paymentRouter.post('/refund', requireAdminOrManager, async (req: AuthenticatedRe
     });
   }
 
-  const paymentMethodNorm = String(order ? order.paymentMethod : rmOrder.payment_method || '').toLowerCase();
+  const cleanReason = typeof reason === 'string' ? reason.trim() : '';
+  if (cleanReason.length < 3) {
+    return res.status(400).json({
+      success: false,
+      error: 'A clear refund reason (at least 3 characters) is required.',
+      errorBn: 'রিফান্ডের সুস্পষ্ট কারণ (কমপক্ষে ৩ অক্ষর) উল্লেখ করা আবশ্যক।',
+      code: 'REFUND_REASON_REQUIRED',
+    });
+  }
+
+  const paymentMethodNorm = canonicalBefore.paymentMethod;
   const rawBankTranId = String(
     payment?.raw_response?.bank_tran_id ||
       payment?.provider_txn_id ||
@@ -1588,8 +1605,7 @@ paymentRouter.post('/refund', requireAdminOrManager, async (req: AuthenticatedRe
     });
   }
 
-  const cleanReason = String(reason || 'Customer requested refund / order cancelled by admin').trim();
-  const actorName = req.user?.name || 'Admin';
+  const actorName = req.user?.name || req.user?.email || 'Admin';
   const nowIso = new Date().toISOString();
 
   try {
@@ -1626,8 +1642,18 @@ paymentRouter.post('/refund', requireAdminOrManager, async (req: AuthenticatedRe
       if (order) {
         const o: any = d.orders.find(item => item.id === order.id);
         if (o) {
-          o.paymentStatus = 'refunded';
-          o.balanceDue = 0;
+          capturePaymentSnapshot(o, false, 'payment_refunded');
+          applyCanonicalStageFields(o, false, 'cancelled', d);
+          applyCanonicalPaymentFields(
+            o,
+            false,
+            {
+              paymentStatus: 'refunded',
+              paidAmount: 0,
+              dueAmount: 0,
+            },
+            d
+          );
           o.refundAmount = refundAmount;
           o.refundedAmount = refundAmount;
           o.refundReason = cleanReason;
@@ -1635,31 +1661,39 @@ paymentRouter.post('/refund', requireAdminOrManager, async (req: AuthenticatedRe
           o.refundRefId = refundRefId || '';
           o.refundStatus = refundStatus;
           o.refundChannel = refundChannel;
-          o.currentStage = 'cancelled';
-          o.status = 'cancelled';
           restoreBespokeOrderInventory(d, o, cleanReason);
           if (!o.statusHistory) o.statusHistory = [];
           o.statusHistory.push({
-            stage: o.currentStage,
+            stage: 'refund_issued',
+            eventType: 'refund_issued',
             timestamp: nowIso,
             changedBy: actorName,
             noteEn:
               refundChannel === 'sslcommerz'
-                ? `Refund of ৳${refundAmount} initiated via SSLCommerz (Ref ID: ${refundRefId || 'N/A'}). Reason: ${cleanReason}`
+                ? `Refund of ৳${refundAmount} initiated via SSLCommerz (Ref ID: ${refundRefId || 'N/A'}) by ${actorName}. Reason: ${cleanReason}`
                 : `Offline/manual refund of ৳${refundAmount} recorded by ${actorName}. Reason: ${cleanReason}`,
             noteBn:
               refundChannel === 'sslcommerz'
-                ? `SSLCommerz-এর মাধ্যমে ৳${refundAmount} রিফান্ড শুরু হয়েছে (Ref: ${refundRefId || 'N/A'})। কারণ: ${cleanReason}`
-                : `${actorName} দ্বারা ৳${refundAmount} অফলাইন রিফান্ড সম্পন্ন হয়েছে। কারণ: ${cleanReason}`,
+                ? `${actorName} কর্তৃক SSLCommerz-এর মাধ্যমে ৳${refundAmount} রিফান্ড শুরু হয়েছে (Ref: ${refundRefId || 'N/A'})। কারণ: ${cleanReason}`
+                : `${actorName} কর্তৃক ৳${refundAmount} অফলাইন রিফান্ড সম্পন্ন হয়েছে। কারণ: ${cleanReason}`,
           });
           updatedOrder = o;
         }
       } else if (rmOrder) {
         const ro: any = (d.ready_made_orders || []).find(item => item.id === rmOrder.id);
         if (ro) {
-          ro.payment_status = 'refunded';
-          ro.balance_due = 0;
-          ro.order_status = 'Cancelled';
+          capturePaymentSnapshot(ro, true, 'payment_refunded');
+          applyCanonicalStageFields(ro, true, 'cancelled', d);
+          applyCanonicalPaymentFields(
+            ro,
+            true,
+            {
+              paymentStatus: 'refunded',
+              paidAmount: 0,
+              dueAmount: 0,
+            },
+            d
+          );
           ro.refundAmount = refundAmount;
           ro.refundedAmount = refundAmount;
           ro.refundReason = cleanReason;
@@ -1670,11 +1704,14 @@ paymentRouter.post('/refund', requireAdminOrManager, async (req: AuthenticatedRe
           restoreReadyMadeOrderInventory(d, ro, cleanReason);
           ro.status_history = ro.status_history || [];
           ro.status_history.push({
-            status: 'Cancelled',
+            status: 'refund_issued',
+            stage: 'refund_issued',
+            eventType: 'refund_issued',
+            changedBy: actorName,
             timestamp: nowIso,
             note:
               refundChannel === 'sslcommerz'
-                ? `Refund of ৳${refundAmount} initiated via SSLCommerz (Ref ID: ${refundRefId || 'N/A'}). Reason: ${cleanReason}`
+                ? `Refund of ৳${refundAmount} initiated via SSLCommerz (Ref ID: ${refundRefId || 'N/A'}) by ${actorName}. Reason: ${cleanReason}`
                 : `Offline/manual refund of ৳${refundAmount} recorded by ${actorName}. Reason: ${cleanReason}`,
           });
           ro.updated_at = nowIso;
@@ -1682,22 +1719,26 @@ paymentRouter.post('/refund', requireAdminOrManager, async (req: AuthenticatedRe
           // Sync linked child tailoring orders created from a mixed cart
           for (const childOrder of d.orders) {
             if (childOrder.parentCartOrderNumber === ro.order_number) {
-              childOrder.paymentStatus = 'refunded';
-              childOrder.balanceDue = 0;
+              applyCanonicalStageFields(childOrder, false, 'cancelled', d);
+              applyCanonicalPaymentFields(
+                childOrder,
+                false,
+                { paymentStatus: 'refunded', paidAmount: 0, dueAmount: 0 },
+                d
+              );
               childOrder.refundAmount = childOrder.advancePaid || childOrder.grandTotal;
               childOrder.refundedAt = nowIso;
               childOrder.refundRefId = refundRefId || '';
               childOrder.refundStatus = refundStatus;
               childOrder.refundChannel = refundChannel;
-              childOrder.currentStage = 'cancelled';
-              childOrder.status = 'cancelled';
               restoreBespokeOrderInventory(d, childOrder, `Parent Cart #${ro.order_number} Refunded`);
               if (!childOrder.statusHistory) childOrder.statusHistory = [];
               childOrder.statusHistory.push({
-                stage: 'cancelled',
+                stage: 'refund_issued',
+                eventType: 'refund_issued',
                 timestamp: nowIso,
                 changedBy: actorName,
-                noteEn: `Parent cart order #${ro.order_number} refunded (${refundChannel === 'sslcommerz' ? 'SSLCommerz' : 'Manual'}). Child tailoring order marked refunded.`,
+                noteEn: `Parent cart order #${ro.order_number} refunded (${refundChannel === 'sslcommerz' ? 'SSLCommerz' : 'Manual'}) by ${actorName}. Reason: ${cleanReason}`,
                 noteBn: `প্যারেন্ট কার্ট অর্ডার #${ro.order_number} রিফান্ড হওয়ায় সংযুক্ত টেইলারিং অর্ডারটি রিফান্ডেড হিসেবে চিহ্নিত হয়েছে।`,
               });
             }
@@ -1707,11 +1748,39 @@ paymentRouter.post('/refund', requireAdminOrManager, async (req: AuthenticatedRe
       }
 
       // Update payment table status
-      const pay = d.payments.find(p => p.order_id === targetId && p.status !== 'refunded');
-      if (pay) {
-        pay.status = 'refunded';
-        pay.raw_response = { ...pay.raw_response, refund: refundRaw };
+      for (const p of d.payments) {
+        const pOrderId = p.order_id || (p as any).orderId;
+        if (pOrderId === targetId && p.status !== 'refunded' && p.status !== 'reversed') {
+          p.status = 'refunded';
+          p.raw_response = { ...p.raw_response, refund: refundRaw };
+        }
       }
+
+      appendAuditLog(d, {
+        category: 'payment',
+        action: 'payment_refunded',
+        targetId,
+        targetLabel: targetOrderNumber,
+        orderNumber: targetOrderNumber,
+        summary: `Refunded ৳${refundAmount} for ${targetOrderNumber} (${refundChannel}). Reason: ${cleanReason}`,
+        actorId: req.user?.id,
+        actorName,
+        actorRole: req.user?.role,
+        before: {
+          stage: canonicalBefore.canonicalStage,
+          paymentStatus: canonicalBefore.paymentStatus,
+          paidAmount: canonicalBefore.paidAmount,
+          dueAmount: canonicalBefore.dueAmount,
+        },
+        after: {
+          stage: 'cancelled',
+          paymentStatus: 'refunded',
+          paidAmount: 0,
+          dueAmount: 0,
+          refundAmount,
+          reason: cleanReason,
+        },
+      });
 
       const smsTemplate = `আপনার অর্ডারের রিফান্ড ৳${refundAmount} প্রসেস করা হয়েছে। অর্ডার নং: ${targetOrderNumber}। ধন্যবাদ, ডিজিটাল দর্জি।`;
       d.notifications.unshift({
@@ -1820,151 +1889,389 @@ paymentRouter.get('/refund-status/:orderId', requireAdminOrManager, async (req: 
 /**
  * PUT /api/payment/cod-collected/:orderId
  * Cash-on-Delivery collection marking by Admin or Delivery Rider upon delivery.
+ * Strictly blocked on cancelled/returned orders and before the order is Out for Delivery.
  */
 paymentRouter.put('/cod-collected/:orderId', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
   const { orderId } = req.params;
-  const { amountCollected, notes } = req.body;
+  const { amountCollected, notes } = req.body || {};
+  const actorName = req.user?.name || req.user?.email || 'Staff';
+  const nowIso = new Date().toISOString();
 
   let updatedOrder: any = null;
   let alreadyCollected = false;
+  let rejection: { status: number; error: string; errorBn: string; code: string } | null = null;
 
   db.mutate(d => {
-    const order: any = d.orders.find(o => o.id === orderId || o.orderNumber === orderId);
-    if (order) {
-      const normalizedStatus = String(order.paymentStatus || '').toLowerCase();
-      const existingDue = Number(order.balanceDue ?? 0);
-      if (
-        ['paid', 'cod_collected', 'verified', 'completed'].includes(normalizedStatus) &&
-        existingDue <= 0
-      ) {
-        alreadyCollected = true;
-        updatedOrder = order;
-        return;
-      }
+    const bespokeOrder: any = d.orders.find(o => o.id === orderId || o.orderNumber === orderId);
+    const rmOrder: any = !bespokeOrder
+      ? (d.ready_made_orders || []).find(ro => ro.id === orderId || ro.order_number === orderId)
+      : null;
 
-      const grandTotal = Number(order.grandTotal || order.totalPrice || 0);
-      const existingPaid = Number(order.paidAmount ?? order.advancePaid ?? order.collectedAmount ?? 0);
-      const computedDue =
-        order.balanceDue !== undefined && order.balanceDue !== null
-          ? Math.max(0, Number(order.balanceDue))
-          : Math.max(0, grandTotal - existingPaid);
-      const amount = Number(amountCollected || computedDue || grandTotal || 0);
+    if (!bespokeOrder && !rmOrder) return;
 
-      order.paymentStatus = 'cod_collected';
-      order.balanceDue = 0;
-      order.collectedAmount = Number(order.collectedAmount || 0) + amount;
-      order.paidAmount = Math.max(grandTotal, existingPaid + amount);
+    const isRm = Boolean(rmOrder);
+    const target: any = bespokeOrder || rmOrder;
+    const orderNumber = isRm ? target.order_number : target.orderNumber;
+    const state = resolveCanonicalOrderState(target, isRm);
 
-      if (!order.statusHistory) order.statusHistory = [];
-      order.statusHistory.push({
-        stage: order.currentStage,
-        timestamp: new Date().toISOString(),
-        noteEn: `Cash on Delivery collected (৳${amount}) by courier/atelier. ${notes || ''}`,
-        noteBn: `ক্যাশ অন ডেলিভারি (৳${amount}) সংগৃহীত হয়েছে।`,
-      });
-
-      // Insert cash payment row
-      d.payments.unshift({
-        id: `pay-${Date.now().toString(36)}`,
-        order_id: order.id,
-        provider: 'cash_on_delivery',
-        provider_txn_id: `COD-${order.orderNumber}-${Date.now().toString(36)}`,
-        amount,
-        status: 'collected',
-        raw_response: { collectedBy: req.user?.name || 'Staff', notes },
-        created_at: new Date().toISOString(),
-      });
-
-      // Trigger SMS notification
-      const smsTemplate = `আপনার অর্ডারের ক্যাশ অন ডেলিভারি পেমেন্ট ৳${amount} সংগৃহীত হয়েছে। অর্ডার নং: ${order.orderNumber}। ডিজিটাল দর্জি ব্যবহার করার জন্য ধন্যবাদ!`;
-      d.notifications.unshift({
-        id: `notif-${Date.now().toString(36)}`,
-        order_id: order.id,
-        channel: 'sms',
-        recipient: order.customerPhone || order.pickupAddress?.phone || '01700000000',
-        template: smsTemplate,
-        status: 'sent',
-        sent_at: new Date().toISOString(),
-      });
-
-      updatedOrder = order;
+    if (state.isCancelled || state.isReturned || state.isRefunded) {
+      rejection = {
+        status: 400,
+        code: 'ORDER_CANCELLED',
+        error: 'Cannot collect COD on a cancelled, returned, or refunded order.',
+        errorBn: 'বাতিল, রিটার্ন বা রিফান্ড হওয়া অর্ডারে COD সংগ্রহ করা যাবে না।',
+      };
       return;
     }
 
-    const rmOrder: any = (d.ready_made_orders || []).find(ro => ro.id === orderId || ro.order_number === orderId);
-    if (rmOrder) {
-      const normalizedRmPay = String(rmOrder.payment_status || '').toLowerCase();
-      const existingRmDue = Number(rmOrder.balance_due ?? rmOrder.balanceDue ?? 0);
-      if (['paid', 'cod_collected', 'verified', 'completed'].includes(normalizedRmPay) && existingRmDue <= 0) {
-        alreadyCollected = true;
-        updatedOrder = rmOrder;
-        return;
-      }
+    if (state.isSettled && state.dueAmount <= 0) {
+      alreadyCollected = true;
+      updatedOrder = target;
+      return;
+    }
 
-      const rmTotal = Number(rmOrder.total || 0);
-      const existingRmPaid = Number(rmOrder.advance_paid ?? rmOrder.paidAmount ?? rmOrder.advancePaid ?? 0);
-      const computedRmDue =
-        rmOrder.balance_due !== undefined && rmOrder.balance_due !== null
-          ? Math.max(0, Number(rmOrder.balance_due))
-          : Math.max(0, rmTotal - existingRmPaid);
-      const amount = Number(amountCollected || computedRmDue || rmTotal || 0);
-      const finalRmPaid = Math.max(rmTotal, existingRmPaid + amount);
+    if (!canCollectCodAtStage(state.canonicalStage)) {
+      rejection = {
+        status: 400,
+        code: 'COD_ONLY_AT_OUT_FOR_DELIVERY',
+        error: `COD can only be collected once the order is Out for Delivery (current stage: ${state.canonicalStage}).`,
+        errorBn: 'অর্ডার "ডেলিভারির জন্য বের হয়েছে" (Out for Delivery) ধাপে না পৌঁছানো পর্যন্ত COD সংগ্রহ করা যাবে না।',
+      };
+      return;
+    }
 
-      rmOrder.payment_status = 'paid';
-      rmOrder.advance_paid = finalRmPaid;
-      rmOrder.balance_due = 0;
-      rmOrder.paidAmount = finalRmPaid;
-      rmOrder.balanceDue = 0;
-      rmOrder.status_history = rmOrder.status_history || [];
-      rmOrder.status_history.push({
-        status: rmOrder.order_status,
-        timestamp: new Date().toISOString(),
-        note: `Cash on Delivery collected (৳${amount}) by ${req.user?.name || 'Staff'}. ${notes || ''}`
+    const amount = Number(amountCollected || state.dueAmount || state.totalAmount || 0);
+    const finalPaid = state.totalAmount;
+
+    capturePaymentSnapshot(target, isRm, 'cod_collected');
+    applyCanonicalPaymentFields(
+      target,
+      isRm,
+      {
+        paymentStatus: 'cod_collected',
+        paidAmount: finalPaid,
+        dueAmount: 0,
+        codCollectedAmount: amount,
+        codCollectedAt: nowIso,
+        codCollectedBy: actorName,
+      },
+      d
+    );
+
+    if (!isRm) {
+      target.collectedAmount = Number(target.collectedAmount || 0) + amount;
+      if (!target.statusHistory) target.statusHistory = [];
+      target.statusHistory.push({
+        stage: 'cod_collected',
+        eventType: 'cod_collected',
+        timestamp: nowIso,
+        changedBy: actorName,
+        noteEn: `COD collected (৳${amount}) by ${actorName}.${notes ? ` ${notes}` : ''}`,
+        noteBn: `${actorName} কর্তৃক ক্যাশ অন ডেলিভারি (৳${amount}) সংগৃহীত হয়েছে।`,
       });
-      rmOrder.updated_at = new Date().toISOString();
+    } else {
+      target.status_history = target.status_history || [];
+      target.status_history.push({
+        status: 'cod_collected',
+        stage: 'cod_collected',
+        eventType: 'cod_collected',
+        changedBy: actorName,
+        timestamp: nowIso,
+        note: `COD collected (৳${amount}) by ${actorName}.${notes ? ` ${notes}` : ''}`,
+      });
+      target.updated_at = nowIso;
 
-      // Synchronize linked child workshop tailoring orders created from a mixed cart
       for (const childOrder of d.orders) {
-        if (childOrder.parentCartOrderNumber === rmOrder.order_number) {
-          const childTotal = Number(childOrder.grandTotal || 0);
-          childOrder.paymentStatus = 'cod_collected';
-          childOrder.balanceDue = 0;
-          childOrder.paidAmount = childTotal;
-          childOrder.collectedAmount = childTotal;
+        if (childOrder.parentCartOrderNumber === target.order_number) {
           if (!childOrder.statusHistory) childOrder.statusHistory = [];
           childOrder.statusHistory.push({
-            stage: childOrder.currentStage,
-            timestamp: new Date().toISOString(),
-            noteEn: `Remaining Cash on Delivery collected via parent order #${rmOrder.order_number}.`,
-            noteBn: `প্যারেন্ট অর্ডার #${rmOrder.order_number}-এর মাধ্যমে বাকি ক্যাশ অন ডেলিভারি সংগৃহীত হয়েছে।`,
+            stage: 'cod_collected',
+            eventType: 'cod_collected',
+            timestamp: nowIso,
+            changedBy: actorName,
+            noteEn: `Remaining COD collected via parent order #${target.order_number} by ${actorName}.`,
+            noteBn: `${actorName} কর্তৃক প্যারেন্ট অর্ডার #${target.order_number}-এর মাধ্যমে বাকি COD সংগৃহীত হয়েছে।`,
           });
         }
       }
-
-      d.payments.unshift({
-        id: `pay-${Date.now().toString(36)}`,
-        order_id: rmOrder.id,
-        provider: 'cash_on_delivery',
-        provider_txn_id: `COD-${rmOrder.order_number}-${Date.now().toString(36)}`,
-        amount,
-        status: 'collected',
-        raw_response: { collectedBy: req.user?.name || 'Staff', notes },
-        created_at: new Date().toISOString(),
-      });
-
-      updatedOrder = rmOrder;
     }
+
+    const txnId = `COD-${orderNumber}-${Date.now().toString(36)}`;
+    d.payments.unshift({
+      id: `pay-${Date.now().toString(36)}`,
+      order_id: target.id,
+      orderId: target.id,
+      orderNumber,
+      provider: 'cash_on_delivery',
+      method: 'cod',
+      provider_txn_id: txnId,
+      trxId: txnId,
+      amount,
+      status: 'cod_collected',
+      raw_response: { collectedBy: actorName, notes },
+      created_at: nowIso,
+    } as any);
+
+    appendAuditLog(d, {
+      category: 'payment',
+      action: 'cod_collected',
+      targetId: target.id,
+      targetLabel: orderNumber,
+      orderNumber,
+      summary: `Collected COD ৳${amount} for ${orderNumber}`,
+      actorId: req.user?.id,
+      actorName,
+      actorRole: req.user?.role,
+      before: {
+        paymentStatus: state.paymentStatus,
+        paidAmount: state.paidAmount,
+        dueAmount: state.dueAmount,
+      },
+      after: {
+        paymentStatus: 'cod_collected',
+        paidAmount: finalPaid,
+        dueAmount: 0,
+      },
+    });
+
+    const recipientPhone = isRm
+      ? target.customer_phone || '01700000000'
+      : target.customerPhone || target.pickupAddress?.phone || '01700000000';
+    const smsTemplate = `আপনার অর্ডারের ক্যাশ অন ডেলিভারি পেমেন্ট ৳${amount} সংগৃহীত হয়েছে। অর্ডার নং: ${orderNumber}। ডিজিটাল দর্জি ব্যবহার করার জন্য ধন্যবাদ!`;
+    d.notifications.unshift({
+      id: `notif-${Date.now().toString(36)}`,
+      order_id: target.id,
+      channel: 'sms',
+      recipient: recipientPhone,
+      template: smsTemplate,
+      status: 'sent',
+      sent_at: nowIso,
+    });
+
+    updatedOrder = target;
   });
+
+  if (rejection) {
+    return res.status(rejection.status).json({
+      success: false,
+      error: rejection.error,
+      errorBn: rejection.errorBn,
+      code: rejection.code,
+    });
+  }
 
   if (!updatedOrder) {
     return res.status(404).json({ error: 'Order not found.' });
   }
 
+  const finalState = resolveCanonicalOrderState(updatedOrder, Boolean(updatedOrder.order_number));
   res.json({
+    success: true,
     message: alreadyCollected
       ? 'COD payment was already recorded as collected.'
       : 'COD payment recorded as collected.',
     alreadyCollected,
+    paymentStatus: finalState.paymentStatus,
+    paidAmount: finalState.paidAmount,
+    dueAmount: finalState.dueAmount,
+    order: updatedOrder,
+  });
+});
+
+/**
+ * POST /api/payment/reverse/:orderId
+ * Reverses a recorded payment or COD collection, restoring paymentStatus, paidAmount,
+ * dueAmount, payment ledger rows, and totals across every admin view.
+ */
+paymentRouter.post('/reverse/:orderId', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
+  const { orderId } = req.params;
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 300) : '';
+  const actorName = req.user?.name || req.user?.email || 'Admin';
+  const nowIso = new Date().toISOString();
+
+  let updatedOrder: any = null;
+  let restoredState: ReturnType<typeof resolveCanonicalOrderState> | null = null;
+  let rejection: { status: number; error: string; errorBn: string; code: string } | null = null;
+
+  db.mutate(d => {
+    const bespokeOrder: any = d.orders.find(o => o.id === orderId || o.orderNumber === orderId);
+    const rmOrder: any = !bespokeOrder
+      ? (d.ready_made_orders || []).find(ro => ro.id === orderId || ro.order_number === orderId)
+      : null;
+
+    if (!bespokeOrder && !rmOrder) return;
+
+    const isRm = Boolean(rmOrder);
+    const target: any = bespokeOrder || rmOrder;
+    const orderNumber = isRm ? target.order_number : target.orderNumber;
+    const state = resolveCanonicalOrderState(target, isRm);
+
+    if (state.isCancelled || state.isReturned || state.isRefunded) {
+      rejection = {
+        status: 400,
+        code: 'ORDER_CANCELLED_OR_REFUNDED',
+        error: 'Cannot reverse payment on a cancelled, returned, or refunded order.',
+        errorBn: 'বাতিল, রিটার্ন বা রিফান্ড হওয়া অর্ডারের পেমেন্ট রিভার্স করা যাবে না।',
+      };
+      return;
+    }
+
+    // Reversing a non-COD verified online/bank payment requires Admin or Manager
+    const isCodPayment = state.paymentStatus === 'cod_collected' || state.paymentMethod === 'cod';
+    const isFinanceAuthorized =
+      req.user?.role === 'admin' ||
+      (req.user?.role === 'staff' && getStaffRoleTier(req.user as any) === 'manager');
+    if (!isCodPayment && !isFinanceAuthorized) {
+      rejection = {
+        status: 403,
+        code: 'FINANCE_MANAGER_REQUIRED',
+        error: 'Only Shop Admin or Managers can reverse verified non-COD payments.',
+        errorBn: 'ভেরিফায়েড পেমেন্ট রিভার্স করার অনুমতি শুধুমাত্র অ্যাডমিন বা ম্যানেজারের।',
+      };
+      return;
+    }
+
+    if (state.paidAmount <= 0 && !state.isSettled) {
+      rejection = {
+        status: 400,
+        code: 'NOTHING_TO_REVERSE',
+        error: 'This order has no collected payment to reverse.',
+        errorBn: 'এই অর্ডারে রিভার্স করার মতো কোনো সংগৃহীত পেমেন্ট নেই।',
+      };
+      return;
+    }
+
+    const snap = target.lastPaymentSnapshot;
+    const hasValidSnap =
+      snap &&
+      typeof snap.paidAmount === 'number' &&
+      snap.paidAmount < state.paidAmount;
+
+    const nextPaymentStatus = hasValidSnap
+      ? snap.paymentStatus
+      : state.paymentMethod === 'cod'
+      ? 'cod_pending'
+      : 'pending';
+    const nextPaid = hasValidSnap ? Math.max(0, Math.min(state.totalAmount, snap.paidAmount)) : 0;
+    const nextDue = Math.max(0, state.totalAmount - nextPaid);
+
+    applyCanonicalPaymentFields(
+      target,
+      isRm,
+      {
+        paymentStatus: nextPaymentStatus,
+        paidAmount: nextPaid,
+        dueAmount: nextDue,
+        clearCodMeta: true,
+      },
+      d
+    );
+    delete target.lastPaymentSnapshot;
+    if (!isRm) {
+      target.collectedAmount = nextPaid;
+    }
+
+    // Mark matching collected/verified payment rows in ledger as reversed
+    for (const p of d.payments as any[]) {
+      const pOrderId = p.order_id || p.orderId;
+      const pOrderNum = p.order_number || p.orderNumber;
+      const matches = pOrderId === target.id || (orderNumber && pOrderNum === orderNumber);
+      if (!matches) continue;
+      const pStatus = String(p.status || '').toLowerCase();
+      if (['cod_collected', 'collected', 'paid', 'verified', 'completed'].includes(pStatus)) {
+        p.status = 'reversed';
+        p.reversedAt = nowIso;
+        p.reversedBy = actorName;
+        p.reverseReason = reason || 'Payment collection reversed by admin';
+      }
+    }
+
+    const reversedAmount = Math.max(0, state.paidAmount - nextPaid);
+    if (!isRm) {
+      if (!target.statusHistory) target.statusHistory = [];
+      target.statusHistory.push({
+        stage: 'payment_reversed',
+        eventType: 'payment_reversed',
+        timestamp: nowIso,
+        changedBy: actorName,
+        noteEn: `Payment collection of ৳${reversedAmount} reversed by ${actorName}.${reason ? ` Reason: ${reason}` : ''}`,
+        noteBn: `${actorName} কর্তৃক ৳${reversedAmount} পেমেন্ট সংগ্রহ বাতিল (রিভার্স) করা হয়েছে।${reason ? ` কারণ: ${reason}` : ''}`,
+      });
+    } else {
+      target.status_history = target.status_history || [];
+      target.status_history.push({
+        status: 'payment_reversed',
+        stage: 'payment_reversed',
+        eventType: 'payment_reversed',
+        changedBy: actorName,
+        timestamp: nowIso,
+        note: `Payment collection of ৳${reversedAmount} reversed by ${actorName}.${reason ? ` Reason: ${reason}` : ''}`,
+      });
+      target.updated_at = nowIso;
+
+      for (const childOrder of d.orders) {
+        if (childOrder.parentCartOrderNumber === target.order_number) {
+          if (!childOrder.statusHistory) childOrder.statusHistory = [];
+          childOrder.statusHistory.push({
+            stage: 'payment_reversed',
+            eventType: 'payment_reversed',
+            timestamp: nowIso,
+            changedBy: actorName,
+            noteEn: `Payment reversed via parent order #${target.order_number} by ${actorName}.`,
+            noteBn: `${actorName} কর্তৃক প্যারেন্ট অর্ডার #${target.order_number}-এর পেমেন্ট রিভার্স করা হয়েছে।`,
+          });
+        }
+      }
+    }
+
+    const afterState = resolveCanonicalOrderState(target, isRm);
+    appendAuditLog(d, {
+      category: 'payment',
+      action: 'payment_reversed',
+      targetId: target.id,
+      targetLabel: orderNumber,
+      orderNumber,
+      summary: `Reversed ৳${reversedAmount} collection on ${orderNumber}${reason ? ` (${reason})` : ''}`,
+      actorId: req.user?.id,
+      actorName,
+      actorRole: req.user?.role,
+      before: {
+        paymentStatus: state.paymentStatus,
+        paidAmount: state.paidAmount,
+        dueAmount: state.dueAmount,
+      },
+      after: {
+        paymentStatus: afterState.paymentStatus,
+        paidAmount: afterState.paidAmount,
+        dueAmount: afterState.dueAmount,
+        ...(reason ? { reason } : {}),
+      },
+    });
+
+    updatedOrder = target;
+    restoredState = afterState;
+  });
+
+  if (rejection) {
+    return res.status(rejection.status).json({
+      success: false,
+      error: rejection.error,
+      errorBn: rejection.errorBn,
+      code: rejection.code,
+    });
+  }
+
+  if (!updatedOrder || !restoredState) {
+    return res.status(404).json({ error: 'Order not found.' });
+  }
+
+  return res.json({
+    success: true,
+    message: 'Payment collection reversed successfully.',
+    messageBn: 'পেমেন্ট সংগ্রহ সফলভাবে রিভার্স করা হয়েছে।',
+    paymentStatus: restoredState.paymentStatus,
+    paidAmount: restoredState.paidAmount,
+    dueAmount: restoredState.dueAmount,
     order: updatedOrder,
   });
 });

@@ -81,13 +81,20 @@ async function startServer() {
     });
   });
 
-  // Public Catalog Endpoints (Dynamic databases unified with Admin dashboard saves)
+  // Public Catalog Endpoints (Dynamic databases unified with Admin dashboard saves; excludes drafts/inactive)
   app.get('/api/catalog/garments', (req, res) => {
-    res.json({ garments: db.getGarmentsCatalog() });
+    const publicGarments = db
+      .getGarmentsCatalog()
+      .filter((g: any) => g && g.active !== false && g.status !== 'draft' && g.status !== 'archived');
+    res.json({ garments: publicGarments });
   });
 
   app.get('/api/catalog/fabrics', (req, res) => {
-    res.json({ fabrics: db.getFabricsCatalog().map((f: any) => stripPublicFabricCosts(f)) });
+    const publicFabrics = db
+      .getFabricsCatalog()
+      .filter((f: any) => f && f.active !== false && f.status !== 'draft' && f.status !== 'archived')
+      .map((f: any) => stripPublicFabricCosts(f));
+    res.json({ fabrics: publicFabrics });
   });
 
   app.get('/api/catalog/settings', (req, res) => {

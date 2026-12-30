@@ -12,6 +12,8 @@ export type NotificationIconType =
 
 export interface OrderNotification {
   id: string;
+  type?: string;
+  adminOnly?: boolean;
   orderId: string;
   orderNumber: string;
   customerPhone?: string;
@@ -22,6 +24,8 @@ export interface OrderNotification {
   stage: string;
   stageTitleEn: string;
   stageTitleBn: string;
+  titleEn?: string;
+  titleBn?: string;
   messageEn: string;
   messageBn: string;
   timestamp: string;

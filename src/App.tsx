@@ -73,6 +73,7 @@ const AdminInquiries = lazyNamed(() => import('./components/admin/AdminInquiries
 const ProductStudio = lazyNamed(() => import('./components/admin/ProductStudio'), 'ProductStudio');
 const AdminSettings = lazyNamed(() => import('./components/admin/AdminSettings'), 'AdminSettings');
 const AdminReports = lazyNamed(() => import('./components/admin/AdminReports'), 'AdminReports');
+const AdminNotFound = lazyNamed(() => import('./components/admin/AdminNotFound'), 'AdminNotFound');
 
 // Lazy Loaded Dedicated Staff Portal Components (/staff)
 const StaffLogin = lazyNamed(() => import('./components/staff/StaffLogin'), 'StaffLogin');
@@ -464,7 +465,7 @@ const AppRouterContent: React.FC = () => {
       if (adminPath === '/admin/products' || adminPath === '/admin/catalog' || adminPath === '/admin/ready-made') return <ProductStudio />;
       if (adminPath === '/admin/reports' || adminPath === '/admin/payments') return <AdminReports />;
       if (adminPath === '/admin/settings' || adminPath === '/admin/database' || adminPath === '/admin/staff' || adminPath === '/admin/users') return <AdminSettings />;
-      return <Navigate to="/admin/dashboard" replace />;
+      return <AdminNotFound />;
     };
 
     return (

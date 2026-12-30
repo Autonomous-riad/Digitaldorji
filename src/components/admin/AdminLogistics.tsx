@@ -3,8 +3,8 @@ import { useRouter } from '../../context/RouterContext';
 import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
 import { hasPermission } from '../../utils/permissions';
-import { adminApi } from '../../services/api';
-import { toBengaliNumerals } from '../../utils/currency';
+import { adminApi, ADMIN_COUNTS_CHANGED_EVENT } from '../../services/api';
+import { safeFormatCount } from '../../utils/currency';
 import { AdminPickups } from './AdminPickups';
 import { AdminDelivery } from './AdminDelivery';
 import { AdminOrdersHubBar } from './AdminOrdersHubBar';
@@ -18,7 +18,7 @@ export const AdminLogistics: React.FC = () => {
   const { currentPath, search, navigate } = useRouter();
   const canViewLocationSettings = hasPermission(user, 'settings', 'view');
   const isBn = lang === 'bn';
-  const fmtNum = (val: number) => (isBn ? toBengaliNumerals(val) : String(val));
+  const fmtNum = (val: number | string | null | undefined) => safeFormatCount(val, isBn);
 
   const [pendingPickupCount, setPendingPickupCount] = useState<number | null>(null);
   const [pendingDeliveryCount, setPendingDeliveryCount] = useState<number | null>(null);
@@ -59,32 +59,52 @@ export const AdminLogistics: React.FC = () => {
     setActiveTab(resolveTabFromLocation(currentPath, search));
   }, [currentPath, search, canViewLocationSettings, navigate]);
 
-  // Preload live queue counts for both Pickups and Delivery tabs
+  // Preload canonical queue counts for Pickups & Delivery tabs + rider workload, and refresh live on mutations
   useEffect(() => {
     let active = true;
-    Promise.all([
-      adminApi.getPickups().catch(() => null),
-      adminApi.getDelivery().catch(() => null),
-    ]).then(([pickupRes, deliveryRes]) => {
-      if (!active) return;
-      if (pickupRes && Array.isArray(pickupRes.pickups)) {
-        const pendingPickups = pickupRes.pickups.filter((p: any) => {
-          const st = String(p.status || '').toLowerCase();
-          return st !== 'collected' && st !== 'completed';
-        }).length;
-        setPendingPickupCount(pendingPickups);
-      }
-      if (deliveryRes) {
-        const readyLen = (deliveryRes.readyForDelivery || deliveryRes.pendingDelivery || []).length;
-        const enrouteLen = (deliveryRes.enrouteDelivery || deliveryRes.outForDelivery || []).length;
-        setPendingDeliveryCount(readyLen + enrouteLen);
-        if (Array.isArray(deliveryRes.riderWorkload)) {
-          setRiderWorkload(deliveryRes.riderWorkload);
+    const loadSummary = () => {
+      Promise.all([
+        adminApi.getCounts().catch(() => null),
+        adminApi.getDelivery().catch(() => null),
+      ]).then(([countsRes, deliveryRes]) => {
+        if (!active) return;
+        if (countsRes?.counts) {
+          setPendingPickupCount(Number(countsRes.counts.pendingPickupsCount) || 0);
+          setPendingDeliveryCount(Number(countsRes.counts.activeDeliveryCount) || 0);
         }
-      }
-    });
+        if (deliveryRes && Array.isArray(deliveryRes.riderWorkload)) {
+          setRiderWorkload(
+            deliveryRes.riderWorkload.map((r: any, idx: number) => {
+              const total = Number(r.totalActive ?? r.total ?? 0) || 0;
+              return {
+                id: r.id || `rider-${idx}-${r.name || 'unknown'}`,
+                name: r.name || 'Rider',
+                role: r.role || 'Delivery Rider',
+                pickups: Number(r.pickups) || 0,
+                deliveries: Number(r.deliveries) || 0,
+                alterations: Number(r.alterations) || 0,
+                totalActive: total,
+                overloaded: Boolean(r.overloaded ?? total >= 5),
+              };
+            })
+          );
+        }
+      });
+    };
+
+    loadSummary();
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefresh = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(loadSummary, 150);
+    };
+    window.addEventListener(ADMIN_COUNTS_CHANGED_EVENT, scheduleRefresh);
+    window.addEventListener('digitaldorji:order_updated', scheduleRefresh);
     return () => {
       active = false;
+      if (timer) clearTimeout(timer);
+      window.removeEventListener(ADMIN_COUNTS_CHANGED_EVENT, scheduleRefresh);
+      window.removeEventListener('digitaldorji:order_updated', scheduleRefresh);
     };
   }, []);
 

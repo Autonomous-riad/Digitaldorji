@@ -20,8 +20,28 @@ const BENGALI_DIGITS: Record<string, string> = {
 /**
  * Converts English digits to Bengali numerals
  */
-export function toBengaliNumerals(input: string | number): string {
-  return String(input).replace(/[0-9]/g, match => BENGALI_DIGITS[match] || match);
+export function toBengaliNumerals(input: string | number | null | undefined): string {
+  if (input === null || input === undefined) return '০';
+  if (typeof input === 'number' && !Number.isFinite(input)) return '০';
+  const str = String(input);
+  if (str === 'NaN' || str === 'undefined' || str === 'null') return '০';
+  return str.replace(/[0-9]/g, match => BENGALI_DIGITS[match] || match);
+}
+
+/**
+ * Safely formats a numeric count or string in EN or BN without ever producing "undefined" or "NaN".
+ */
+export function safeFormatCount(input: number | string | null | undefined, useBanglaNumerals: boolean = false): string {
+  if (input === null || input === undefined) return useBanglaNumerals ? '০' : '0';
+  if (typeof input === 'number') {
+    const safe = Number.isFinite(input) ? input : 0;
+    return useBanglaNumerals ? toBengaliNumerals(safe) : String(safe);
+  }
+  const trimmed = String(input).trim();
+  if (!trimmed || trimmed === 'NaN' || trimmed === 'undefined' || trimmed === 'null') {
+    return useBanglaNumerals ? '০' : '0';
+  }
+  return useBanglaNumerals ? toBengaliNumerals(trimmed) : trimmed;
 }
 
 /**
