@@ -525,20 +525,62 @@ export function reconcileOrderIntegrity(data: DatabaseSchema): OrderIntegrityMig
     let targetDue = resolved.dueAmount;
     let reasonParts: string[] = [];
 
-    // Reconcile against verified non-reversed payment ledger entries if order says unpaid
+    // Detect if the latest payment event on this order is a reversal (e.g. cod_paid -> cod_pending)
+    const rmHistory: any[] = Array.isArray(roAny.status_history)
+      ? roAny.status_history
+      : Array.isArray(roAny.statusHistory)
+      ? roAny.statusHistory
+      : [];
+    const paymentEvents = rmHistory.filter((h: any) => {
+      const txt = `${h?.eventType || ''} ${h?.stage || ''} ${h?.status || ''} ${h?.note || ''} ${h?.noteEn || ''}`.toLowerCase();
+      return /cod_paid|cod_collected|cod_pending|payment_reversed|reversed|reversal|mark.*paid|payment_verified/.test(txt);
+    });
+    const latestPayEvt = paymentEvents.length > 0 ? paymentEvents[paymentEvents.length - 1] : null;
+    const latestPayTxt = latestPayEvt
+      ? `${latestPayEvt.eventType || ''} ${latestPayEvt.stage || ''} ${latestPayEvt.status || ''} ${latestPayEvt.note || ''} ${latestPayEvt.noteEn || ''}`.toLowerCase()
+      : '';
+    const latestEventIsReversal =
+      Boolean(latestPayEvt) &&
+      (/payment_reversed|revers|cod_paid\s*->\s*cod_pending|cod_collected\s*->\s*cod_pending|undid|undo/.test(latestPayTxt) ||
+        latestPayEvt.eventType === 'payment_reversed');
+
     if (!resolved.isCancelled && !resolved.isReturned && !resolved.isRefunded) {
-      const ledger = findVerifiedPaymentSum(ro.id, ro.order_number);
-      if (ledger.verifiedSum > targetPaid) {
-        const cappedPaid = roundMoney(Math.min(total, ledger.verifiedSum));
-        targetPaid = cappedPaid;
-        targetDue = roundMoney(Math.max(0, total - cappedPaid));
-        targetPayStatus =
-          cappedPaid >= total && total > 0
-            ? ledger.hasCodCollected
-              ? 'cod_collected'
-              : 'paid'
-            : 'advance_paid';
-        reasonParts.push('synced paid/due from verified payment ledger');
+      if (latestEventIsReversal) {
+        if (targetPaid > 0 || ['paid', 'cod_collected', 'cod_paid'].includes(targetPayStatus)) {
+          targetPayStatus = String(ro.payment_method || 'cod').toLowerCase() === 'cod' ? 'cod_pending' : 'pending';
+          targetPaid = 0;
+          targetDue = total;
+          reasonParts.push('reconciled back to unpaid after latest payment reversal event');
+        }
+        // Mark any stale non-reversed payment ledger entries for this order as reversed
+        for (const p of payments) {
+          const pAny = p as any;
+          const pOrderId = pAny.orderId || p.order_id;
+          const pOrderNum = pAny.orderNumber || pAny.order_number;
+          if ((ro.id && pOrderId === ro.id) || (ro.order_number && pOrderNum === ro.order_number)) {
+            const pStatus = String(p.status || '').toLowerCase();
+            if (['verified', 'paid', 'cod_collected', 'completed'].includes(pStatus)) {
+              p.status = 'reversed';
+              pAny.reversedAt = new Date().toISOString();
+              pAny.reversalNote = 'Voided during integrity reconciliation to match reversed order timeline.';
+            }
+          }
+        }
+      } else {
+        // Reconcile against verified non-reversed payment ledger entries if order says unpaid
+        const ledger = findVerifiedPaymentSum(ro.id, ro.order_number);
+        if (ledger.verifiedSum > targetPaid) {
+          const cappedPaid = roundMoney(Math.min(total, ledger.verifiedSum));
+          targetPaid = cappedPaid;
+          targetDue = roundMoney(Math.max(0, total - cappedPaid));
+          targetPayStatus =
+            cappedPaid >= total && total > 0
+              ? ledger.hasCodCollected
+                ? 'cod_collected'
+                : 'paid'
+              : 'advance_paid';
+          reasonParts.push('synced paid/due from verified payment ledger');
+        }
       }
     }
 

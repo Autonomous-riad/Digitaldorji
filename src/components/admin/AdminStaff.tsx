@@ -24,6 +24,7 @@ import {
   Mail,
   Search,
   Eye,
+  EyeOff,
   CheckCircle2,
   Copy,
   Navigation,
@@ -192,6 +193,7 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
 
   // One-time temporary password reveal modal (never persisted, shown once only)
   const [oneTimeTempPassword, setOneTimeTempPassword] = useState<OneTimeTempPassword | null>(null);
+  const [showTempPassword, setShowTempPassword] = useState(false);
 
   // User Add/Edit Modal State
   const [showUserModal, setShowUserModal] = useState(false);
@@ -876,15 +878,19 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
     if (tier === 'viewer') {
       return t('Read-only access to orders & catalog (contact redacted)', 'অর্ডার ও ক্যাটালগ শুধু দেখার অনুমতি (গ্রাহকের নম্বর গোপন)');
     }
-    if (u.permissions?.staffSpecialty === 'workshop') {
-      return t(
-        'Own workshop jobs & measurements · No customer list, pricing edits, or payment reversal',
-        'নিজের ওয়ার্কশপ কাজ ও মাপ · গ্রাহক তালিকা, দাম এডিট বা পেমেন্ট রিভার্স নয়'
-      );
-    }
     const items: string[] = [];
-    if (u.permissions?.modules?.orders?.edit ?? u.permissions?.canFollowUpOrders) {
-      items.push(t('Orders', 'অর্ডার'));
+    const mods = u.permissions?.modules;
+    if (mods?.orders?.view) {
+      if (u.permissions?.staffSpecialty === 'workshop') {
+        items.push(t('Own workshop jobs & measurements', 'নিজের ওয়ার্কশপ কাজ ও মাপ'));
+      } else if (mods?.orders?.edit ?? u.permissions?.canFollowUpOrders) {
+        items.push(t('Orders (View/Edit)', 'অর্ডার (দেখা/সম্পাদনা)'));
+      } else {
+        items.push(t('Orders (View)', 'অর্ডার (শুধু দেখা)'));
+      }
+    }
+    if (mods?.customers?.view || mods?.customers?.create || mods?.customers?.edit) {
+      items.push(t('Customers', 'গ্রাহক তালিকা'));
     }
     if (hasStaffCapability(u, 'canAssignStaff')) {
       items.push(t('Assign Staff', 'স্টাফ অ্যাসাইন'));
@@ -892,18 +898,24 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
     if (hasStaffCapability(u, 'canManageAlterations')) {
       items.push(t('Alterations', 'অলটারেশন'));
     }
+    if (hasStaffCapability(u, 'canReversePayment')) {
+      items.push(t('Reverse Payments', 'পেমেন্ট রিভার্স'));
+    }
     if (
-      u.permissions?.modules?.catalog?.create ||
-      u.permissions?.modules?.readyMade?.create ||
-      u.permissions?.modules?.readyMade?.edit ||
+      mods?.catalog?.create ||
+      mods?.catalog?.edit ||
+      mods?.readyMade?.create ||
+      mods?.readyMade?.edit ||
       u.permissions?.canManageCatalog
     ) {
-      items.push(t('Products & Stock', 'প্রোডাক্ট ও স্টক'));
+      items.push(t('Products & Stock Edit', 'প্রোডাক্ট ও স্টক এডিট'));
+    } else if (mods?.catalog?.view || mods?.readyMade?.view) {
+      items.push(t('Catalog (View)', 'ক্যাটালগ (দেখা)'));
     }
-    if (u.permissions?.modules?.reports?.view) {
+    if (mods?.reports?.view) {
       items.push(t('Reports', 'রিপোর্ট'));
     }
-    if (u.permissions?.modules?.staff?.manage || u.permissions?.canManageStaff) {
+    if (mods?.staff?.manage || u.permissions?.canManageStaff) {
       items.push(t('Team Admin', 'টিম ম্যানেজ'));
     }
     return items.length > 0
@@ -2442,7 +2454,10 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
               </button>
               <button
                 type="button"
-                onClick={() => setOneTimeTempPassword(null)}
+                onClick={() => {
+                  setShowTempPassword(false);
+                  setOneTimeTempPassword(null);
+                }}
                 className="min-h-[44px] px-5 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] rounded-xl font-semibold cursor-pointer"
               >
                 {t('Done & Hide', 'সম্পন্ন ও বন্ধ করুন')}
@@ -2461,16 +2476,27 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
 
           <div className="p-3.5 rounded-xl bg-[#0F172A] text-[#FCFBF8] flex items-center justify-between gap-2">
             <code className="text-sm font-mono font-bold tracking-wide break-all">
-              {oneTimeTempPassword.temporaryPassword}
+              {showTempPassword ? oneTimeTempPassword.temporaryPassword : '••••••••••••'}
             </code>
-            <button
-              type="button"
-              onClick={handleCopyOneTimePassword}
-              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#FCFBF8]/15 hover:bg-[#FCFBF8]/25 text-[#FCFBF8] text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
-            >
-              <Copy className="w-3.5 h-3.5" />
-              <span>{t('Copy', 'কপি')}</span>
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowTempPassword((v) => !v)}
+                className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-[#FCFBF8]/15 hover:bg-[#FCFBF8]/25 text-[#FCFBF8] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                aria-label={showTempPassword ? t('Hide password', 'পাসওয়ার্ড লুকান') : t('Reveal password', 'পাসওয়ার্ড দেখুন')}
+              >
+                {showTempPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                <span>{showTempPassword ? t('Hide', 'লুকান') : t('Reveal', 'দেখুন')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyOneTimePassword}
+                className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#FCFBF8]/15 hover:bg-[#FCFBF8]/25 text-[#FCFBF8] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>{t('Copy', 'কপি')}</span>
+              </button>
+            </div>
           </div>
 
           <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 leading-relaxed text-[11px]">

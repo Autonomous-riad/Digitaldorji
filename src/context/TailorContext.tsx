@@ -271,7 +271,11 @@ interface TailorContextType {
   activeTrackingId: string | null;
   setActiveTrackingId: (id: string | null) => void;
   buildOrderObject: (overrides?: Partial<TailorOrder>) => TailorOrder;
-  submitOrder: (overrides?: Partial<TailorOrder>, idempotencyKey?: string) => Promise<TailorOrder>;
+  submitOrder: (
+    overrides?: Partial<TailorOrder>,
+    idempotencyKey?: string,
+    options?: { skipStepAdvance?: boolean }
+  ) => Promise<TailorOrder>;
   updateOrderStage: (orderId: string, stage: OrderStage, noteEn?: string, noteBn?: string) => void;
   simulateOrderProgress: (orderId: string) => void;
   
@@ -1983,7 +1987,11 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   };
 
   // Submit Order
-  const submitOrder = async (overrides?: Partial<TailorOrder>, idempotencyKey?: string): Promise<TailorOrder> => {
+  const submitOrder = async (
+    overrides?: Partial<TailorOrder>,
+    idempotencyKey?: string,
+    options?: { skipStepAdvance?: boolean }
+  ): Promise<TailorOrder> => {
     const targetGarment = overrides?.garment || activeGarment;
     const targetMethod = overrides?.measurementMethod || measurementMethod;
     const targetMeasurements = overrides?.measurements || measurements;
@@ -2031,8 +2039,10 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
     setLatestCreatedOrder(finalOrder);
     setActiveTrackingId(finalOrder.id || finalOrder.orderNumber);
-    clearActiveWizardDraft();
-    setActiveStepRaw('order_success');
+    if (!options?.skipStepAdvance) {
+      clearActiveWizardDraft();
+      setActiveStepRaw('order_success');
+    }
 
     return finalOrder;
   };

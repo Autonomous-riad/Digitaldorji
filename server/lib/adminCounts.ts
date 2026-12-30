@@ -141,8 +141,11 @@ export interface CanonicalAdminCounts {
   /** Open alteration requests (status not completed/cancelled/rejected). */
   pendingAlterationsCount: number;
 
-  /** Unread / 'new' contact inquiries. */
+  /** Unread / strictly 'new' contact inquiries (matches Inquiries "New" tab). */
   newInquiriesCount: number;
+
+  /** Open contact inquiries ('new' or 'in_progress'). */
+  openInquiriesCount?: number;
 
   /** Total contact inquiries (all statuses). */
   totalInquiriesCount: number;
@@ -223,8 +226,8 @@ export function computeAdminCounts(data: DatabaseSchema): CanonicalAdminCounts {
     isPickupEligibleForAdminQueue(p, data)
   ).length;
 
-  // Workshop / Production queue — identical predicate to GET /api/admin/production
-  const ordersInTailoringCount = allBespokeRaw.filter((o: any) => {
+  // Workshop / Production queue — standalone bespoke only so totals align cleanly with Open Orders & All Orders
+  const ordersInTailoringCount = standaloneBespoke.filter((o: any) => {
     const c = resolveCanonicalOrderState(o, false);
     if (c.isCancelled || c.isReturned || c.isRefunded) return false;
     return WORKSHOP_STAGES.has(c.canonicalStage);
@@ -249,6 +252,9 @@ export function computeAdminCounts(data: DatabaseSchema): CanonicalAdminCounts {
   const allInquiries = (data as any).contactInquiries || [];
   const totalInquiriesCount = allInquiries.length;
   const newInquiriesCount = allInquiries.filter((i: any) => {
+    return String(i.status || 'new').toLowerCase() === 'new';
+  }).length;
+  const openInquiriesCount = allInquiries.filter((i: any) => {
     const st = String(i.status || 'new').toLowerCase();
     return st === 'new' || st === 'in_progress';
   }).length;
@@ -306,6 +312,7 @@ export function computeAdminCounts(data: DatabaseSchema): CanonicalAdminCounts {
     activeLogisticsCount,
     pendingAlterationsCount,
     newInquiriesCount,
+    openInquiriesCount,
     totalInquiriesCount,
     lowStockFabricsCount,
     lowStockReadyMadeCount,

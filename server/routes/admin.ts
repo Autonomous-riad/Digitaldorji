@@ -2972,7 +2972,7 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
               lineCost = roundMoney(getFabricUnitCostBreakdown(fab).totalUnitCostPerGaz * yards * qty);
             }
           }
-          if (isShopFab && lineCost <= 0) {
+          if (lineCost <= 0 && lineRev > 0) {
             missingCostCount += 1;
             divLineMap[targetDiv].missingCostCount += 1;
           }
@@ -3240,7 +3240,7 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
         divMissingCostCount += slice.missingCostCount || 0;
       }
     });
-    const divMarginAvailable = divMissingCostCount === 0;
+    const divMarginAvailable = divMissingCostCount === 0 && !(revenue > 0 && itemCost <= 0);
     return {
       key: meta.key,
       nameEn: meta.nameEn,
@@ -3248,7 +3248,7 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
       ordersCount,
       revenue,
       itemCost,
-      missingCostItemsCount: divMissingCostCount,
+      missingCostItemsCount: divMissingCostCount > 0 ? divMissingCostCount : revenue > 0 && itemCost <= 0 ? Math.max(1, ordersCount) : 0,
       marginAvailable: divMarginAvailable,
       grossProfit: divMarginAvailable ? roundMoney(revenue - itemCost) : null,
     };
@@ -6017,6 +6017,10 @@ adminRouter.get(
           customerName: o.customerName || 'Customer',
           customerPhone: o.customerPhone || '',
           amount: canonical.totalAmount,
+          payableAmount:
+            typeof o.payableAmount === 'number' && o.payableAmount > 0 && o.payableAmount < canonical.totalAmount && canonical.paidAmount === 0
+              ? o.payableAmount
+              : canonical.dueAmount,
           paidAmount: canonical.paidAmount,
           advancePaid: canonical.paidAmount,
           balanceDue: canonical.dueAmount,
@@ -6053,6 +6057,10 @@ adminRouter.get(
           customerName: ro.customer_name || 'Customer',
           customerPhone: ro.customer_phone || '',
           amount: canonical.totalAmount,
+          payableAmount:
+            typeof ro.payable_amount === 'number' && ro.payable_amount > 0 && ro.payable_amount < canonical.totalAmount && canonical.paidAmount === 0
+              ? ro.payable_amount
+              : canonical.dueAmount,
           paidAmount: canonical.paidAmount,
           advancePaid: canonical.paidAmount,
           balanceDue: canonical.dueAmount,
@@ -6118,8 +6126,15 @@ adminRouter.put(
           validationError = { status: 400, error: 'Payment actions are disabled on cancelled or returned orders.', code: 'ORDER_CANCELLED' };
           return;
         }
-        if (nextStatus === 'cod_collected' && !canCollectCodAtStage(beforeState.canonicalStage)) {
-          validationError = { status: 400, error: 'COD collection is only allowed once the order is Out for Delivery.', code: 'COD_ONLY_AT_OUT_FOR_DELIVERY' };
+        if (
+          (nextStatus === 'cod_collected' || nextStatus === 'paid') &&
+          !canCollectCodAtStage(beforeState.canonicalStage)
+        ) {
+          validationError = {
+            status: 400,
+            error: 'Manual payment collection (Mark Paid / Collect COD) is only allowed once the order is Out for Delivery.',
+            code: 'PAYMENT_ONLY_AT_OUT_FOR_DELIVERY',
+          };
           return;
         }
 
@@ -6203,8 +6218,15 @@ adminRouter.put(
           validationError = { status: 400, error: 'Payment actions are disabled on cancelled or returned orders.', code: 'ORDER_CANCELLED' };
           return;
         }
-        if (nextStatus === 'cod_collected' && !canCollectCodAtStage(beforeState.canonicalStage)) {
-          validationError = { status: 400, error: 'COD collection is only allowed once the order is Out for Delivery.', code: 'COD_ONLY_AT_OUT_FOR_DELIVERY' };
+        if (
+          (nextStatus === 'cod_collected' || nextStatus === 'paid') &&
+          !canCollectCodAtStage(beforeState.canonicalStage)
+        ) {
+          validationError = {
+            status: 400,
+            error: 'Manual payment collection (Mark Paid / Collect COD) is only allowed once the order is Out for Delivery.',
+            code: 'PAYMENT_ONLY_AT_OUT_FOR_DELIVERY',
+          };
           return;
         }
 

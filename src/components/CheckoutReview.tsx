@@ -206,6 +206,42 @@ export const CheckoutReview: React.FC = () => {
   }, [advanceCalc.advanceRequired, advanceCalc.canUseAdvancePlusCod, advanceChoice]);
 
   if (!activeGarment) {
+    if (gatewayFallback) {
+      return (
+        <div className="max-w-xl mx-auto py-8 px-4 space-y-4">
+          <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-4 space-y-1">
+            <p className="text-sm font-bold text-[#1E2530]">
+              {t('Order Saved — Payment Pending', 'অর্ডার সংরক্ষিত হয়েছে — পেমেন্ট বাকি')}
+            </p>
+            <p className="text-xs font-mono text-[#434C5E]">
+              {t('Order Code:', 'অর্ডার কোড:')} <strong>{gatewayFallback.orderNumber}</strong>
+            </p>
+          </div>
+          <ManualAdvanceFallbackPanel
+            fallback={gatewayFallback}
+            mode={preferManualAdvance ? 'direct_manual' : 'gateway_error'}
+            isBusy={isProcessing}
+            onRetryOnline={() => {
+              setPreferManualAdvance(false);
+              handlePlaceOrder();
+            }}
+            onSwitchToCod={
+              gatewayFallback.canUseCodFallback
+                ? () => {
+                    void handleFallbackSwitchToCod();
+                  }
+                : undefined
+            }
+            onManualSubmitted={(res) => {
+              pendingOrderRef.current = null;
+              setGatewayFallback(null);
+              clearActiveWizardDraft();
+              navigate(res.redirectUrl, { replace: true });
+            }}
+          />
+        </div>
+      );
+    }
     return (
       <div className="text-center py-12 bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-6 max-w-md mx-auto">
         <p className="text-sm text-[#434C5E]">{t('Please select a garment first.', 'অনুগ্রহ করে প্রথমে একটি পোশাক বেছে নিন।')}</p>
@@ -553,7 +589,8 @@ export const CheckoutReview: React.FC = () => {
             advancePaid: 0,
             balanceDue: pricing.grandTotal,
           },
-          idempotencyKey
+          idempotencyKey,
+          { skipStepAdvance: true }
         );
         pendingOrderRef.current = createdOrder;
       }

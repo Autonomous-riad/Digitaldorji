@@ -506,10 +506,12 @@ export function handleCouponValidation(req: Request, res: Response) {
       return res.status(400).json({
         success: false,
         code: 'COUPON_MIN_NOT_MET',
+        basis: 'subtotal',
+        current_subtotal: orderAmount,
         min_order_amount: minOrderAmount,
         remaining_amount: remaining,
-        message: `Minimum order of ৳${minOrderAmount} required for "${coupon.code}". Add ৳${remaining} more to apply.`,
-        messageBn: `"${coupon.code}" কুপন ব্যবহার করতে ন্যূনতম ৳${minOrderAmount} অর্ডার প্রয়োজন। আরও ৳${remaining} যোগ করুন।`,
+        message: `Minimum item subtotal of ৳${minOrderAmount} (excluding delivery fee) is required for "${coupon.code}". Current subtotal: ৳${orderAmount}. Add ৳${remaining} more in items to apply.`,
+        messageBn: `"${coupon.code}" কুপন ব্যবহার করতে ডেলিভারি ফি ছাড়া ন্যূনতম ৳${minOrderAmount} পণ্যের সাবটোটাল প্রয়োজন (বর্তমান সাবটোটাল: ৳${orderAmount})। আরও ৳${remaining} মূল্যের পণ্য যোগ করুন।`,
       });
     }
 

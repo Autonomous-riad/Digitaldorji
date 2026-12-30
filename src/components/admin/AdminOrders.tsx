@@ -1064,13 +1064,44 @@ export const AdminOrders: React.FC = () => {
     return t(`Own Fabric (${radiusKm}km)`, `নিজস্ব কাপড় (${fmtNum(radiusKm)} কি.মি.)`);
   };
 
-  const getPaymentStatusLabel = (status?: string) => {
+  const getPaymentStatusLabel = (status?: string, orderObj?: any) => {
     const s = String(status || 'pending').toLowerCase();
-    if (isPaymentSettled(s)) return t('Paid', 'পরিশোধিত');
+    const cancelled = orderObj ? isCancelledStage(orderObj.currentStage || orderObj.status) : false;
     if (s === 'refunded') return t('Refunded', 'রিফান্ড');
+    if (cancelled) return t('Cancelled · No Due', 'বাতিল · বকেয়া নেই');
+    if (isPaymentSettled(s)) return t('Paid', 'পরিশোধিত');
     if (s === 'cod_pending') return t('COD Due', 'সিওডি বকেয়া');
     if (s === 'advance_paid') return t('Partial', 'আংশিক পরিশোধিত');
+    if (s === 'advance_verification_pending') return t('Verifying Advance', 'অগ্রিম যাচাই চলছে');
     return t('Pending', 'বকেয়া');
+  };
+
+  const humanizeTimelineActor = (actor?: string) => {
+    const raw = String(actor || '').trim();
+    if (!raw || raw.toLowerCase() === 'system' || raw.toLowerCase() === 'auto') {
+      return t('System (Auto)', 'সিস্টেম (স্বয়ংক্রিয়)');
+    }
+    if (raw.toLowerCase() === 'admin') return t('Admin', 'অ্যাডমিন');
+    return raw;
+  };
+
+  const humanizeTimelineText = (text?: string) => {
+    const raw = String(text || '').trim();
+    if (!raw) return '';
+    return raw
+      .replace(/\bready_for_delivery\b/gi, t('Ready for Delivery', 'ডেলিভারির জন্য প্রস্তুত'))
+      .replace(/\bout_for_delivery\b/gi, t('Out for Delivery', 'ডেলিভারির পথে'))
+      .replace(/\bcod_collected\b/gi, t('COD Collected', 'সিওডি আদায় হয়েছে'))
+      .replace(/\bcod_paid\b/gi, t('COD Paid', 'সিওডি পরিশোধিত'))
+      .replace(/\bcod_pending\b/gi, t('COD Due', 'সিওডি বকেয়া'))
+      .replace(/\bpayment_verified\b/gi, t('Payment Verified', 'পেমেন্ট যাচাইকৃত'))
+      .replace(/\bpayment_reversed\b/gi, t('Payment Reversed', 'পেমেন্ট রিভার্স হয়েছে'))
+      .replace(/\badvance_paid\b/gi, t('Advance Paid', 'অগ্রিম পরিশোধিত'))
+      .replace(/\badvance_verification_pending\b/gi, t('Advance Verification Pending', 'অগ্রিম যাচাই চলছে'))
+      .replace(/\bfabric_received_at_shop\b/gi, t('Fabric Received', 'কাপড় গ্রহণ হয়েছে'))
+      .replace(/\bcutting_in_progress\b/gi, t('Cutting', 'কাটিং চলছে'))
+      .replace(/\bstitching_in_progress\b/gi, t('Stitching', 'সেলাই চলছে'))
+      .replace(/\bquality_and_ironing\b/gi, t('QC & Ironing', 'কোয়ালিটি চেক ও আয়রন'));
   };
 
   const getMeasurementLabel = (key: string) => {
@@ -1399,16 +1430,28 @@ export const AdminOrders: React.FC = () => {
             </span>
             <span
               className={`text-[11px] font-semibold px-2 py-0.5 rounded-lg border ${
-                settled
+                orderIsCancelled
+                  ? 'text-slate-700 bg-slate-100 border-slate-300'
+                  : settled
                   ? 'text-emerald-800 bg-emerald-50 border-emerald-200'
                   : isRefunded
                   ? 'text-rose-800 bg-rose-50 border-rose-200'
                   : 'text-[#92400E] bg-[#FEF3C7] border-[#FDE68A]'
               }`}
             >
-              {(order.paymentMethod || 'COD').toUpperCase()} · {getPaymentStatusLabel(order.paymentStatus)}
+              {orderIsCancelled
+                ? getPaymentStatusLabel(order.paymentStatus, order)
+                : `${(order.paymentMethod || 'COD').toUpperCase()} · ${getPaymentStatusLabel(order.paymentStatus, order)}`}
             </span>
           </div>
+          {order.parentCartOrderNumber && (
+            <p className="text-[11px] text-indigo-900 bg-indigo-50 border border-indigo-200 rounded-lg px-2.5 py-1 font-medium">
+              {t(
+                `Split part of parent order ${order.parentCartOrderNumber} (combined amounts tracked on parent order).`,
+                `এটি মূল অর্ডার ${order.parentCartOrderNumber}-এর অংশ (সমন্বিত হিসাব মূল অর্ডারে সংরক্ষিত)।`
+              )}
+            </p>
+          )}
 
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="bg-[#FCFBF8] p-2 rounded-xl border border-[#DCE0E6]">
@@ -1436,6 +1479,19 @@ export const AdminOrders: React.FC = () => {
               </span>
             </div>
           </div>
+
+          {!orderIsCancelled &&
+            !isRefunded &&
+            !settled &&
+            paySummary.paid === 0 &&
+            typeof order.payableAmount === 'number' &&
+            order.payableAmount > 0 &&
+            order.payableAmount < paySummary.total && (
+              <div className="flex items-center justify-between gap-2 text-[11px] px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 font-semibold">
+                <span>{t('Advance Due Now', 'এখন অগ্রিম বকেয়া')}</span>
+                <span className="font-mono tabular-nums">{fmtMoney(order.payableAmount)}</span>
+              </div>
+            )}
 
           {(order.paymentTrxId || order.transactionId) && (
             <div className="text-[11px] text-[#475569] font-mono tabular-nums truncate">
@@ -1592,25 +1648,34 @@ export const AdminOrders: React.FC = () => {
                     </button>
                   )}
 
-                  <button
-                    type="button"
-                    disabled={markingPaid}
-                    onClick={() =>
-                      setConfirmAction({
-                        type: 'mark_paid',
-                        order,
-                        amount: paySummary.total,
-                      })
-                    }
-                    className="w-full min-h-[40px] px-3 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
-                    <span>
-                      {markingPaid
-                        ? t('Updating...', 'আপডেট হচ্ছে...')
-                        : t('Mark Payment as Paid', 'পেমেন্ট পরিশোধিত চিহ্নিত করুন')}
-                    </span>
-                  </button>
+                  {codAllowedNow ? (
+                    <button
+                      type="button"
+                      disabled={markingPaid}
+                      onClick={() =>
+                        setConfirmAction({
+                          type: 'mark_paid',
+                          order,
+                          amount: paySummary.total,
+                        })
+                      }
+                      className="w-full min-h-[40px] px-3 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>
+                        {markingPaid
+                          ? t('Updating...', 'আপডেট হচ্ছে...')
+                          : t('Mark Payment as Paid', 'পেমেন্ট পরিশোধিত চিহ্নিত করুন')}
+                      </span>
+                    </button>
+                  ) : (
+                    <p className="text-[11px] text-[#64748B] bg-[#EFECE6]/70 border border-[#DCE0E6] rounded-lg px-2.5 py-1.5">
+                      {t(
+                        'Manual payment collection (Mark Paid / Collect COD) unlocks once the order is Out for Delivery.',
+                        'ম্যানুয়াল পেমেন্ট আদায় (পরিশোধিত / সিওডি আদায়) অর্ডার ডেলিভারির পথে গেলে চালু হবে।'
+                      )}
+                    </p>
+                  )}
                 </>
               )}
 
@@ -1783,22 +1848,29 @@ export const AdminOrders: React.FC = () => {
             );
           })()}
 
-          {/* Collapsible Route Map & Logistics Status (Hidden when customer address is redacted) */}
+          {/* Collapsible Route Map & Logistics Status (Hidden when customer address is redacted; disabled on cancelled orders) */}
           {!contactHidden && (
-          <div className="bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] overflow-hidden">
+          <div className={`bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] overflow-hidden ${orderIsCancelled ? 'opacity-60' : ''}`}>
             <button
               type="button"
-              onClick={() => setMapSectionOpen((prev) => !prev)}
-              className="w-full min-h-[44px] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-bold text-[#0F172A] hover:bg-[#EFECE6] cursor-pointer transition-colors"
+              disabled={orderIsCancelled}
+              onClick={() => {
+                if (!orderIsCancelled) setMapSectionOpen((prev) => !prev);
+              }}
+              className="w-full min-h-[44px] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-bold text-[#0F172A] hover:bg-[#EFECE6] cursor-pointer transition-colors disabled:cursor-not-allowed disabled:hover:bg-[#F6F4EF]"
             >
               <span className="flex items-center gap-1.5">
                 <Navigation className="w-3.5 h-3.5 text-emerald-700" />
-                <span>{t('Route Map & Rider Tracking', 'রুট ম্যাপ ও লজিস্টিকস স্ট্যাটাস')}</span>
+                <span>
+                  {orderIsCancelled
+                    ? t('Route Map (Disabled — Order Cancelled)', 'রুট ম্যাপ (বন্ধ — অর্ডার বাতিল)')
+                    : t('Route Map & Rider Tracking', 'রুট ম্যাপ ও লজিস্টিকস স্ট্যাটাস')}
+                </span>
               </span>
-              {mapSectionOpen ? <ChevronUp className="w-4 h-4 text-[#475569]" /> : <ChevronDown className="w-4 h-4 text-[#475569]" />}
+              {!orderIsCancelled && (mapSectionOpen ? <ChevronUp className="w-4 h-4 text-[#475569]" /> : <ChevronDown className="w-4 h-4 text-[#475569]" />)}
             </button>
 
-            {mapSectionOpen && (
+            {mapSectionOpen && !orderIsCancelled && (
               <div className="p-3.5 pt-1 space-y-3 border-t border-[#DCE0E6]">
                 {(() => {
                   const sampleAddr = order.referenceClothDetails?.samplePickupAddress;
@@ -2094,7 +2166,7 @@ export const AdminOrders: React.FC = () => {
               </label>
               <select
                 value={order.assignedTailor || ''}
-                disabled={assigningStaff || !canAssignStaff}
+                disabled={assigningStaff || !canAssignStaff || orderIsCancelled}
                 onChange={(e) => handleAssignStaff(order.id, e.target.value, order.assignedRider)}
                 className="w-full min-h-[42px] px-2.5 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-xs text-[#0F172A] font-medium disabled:opacity-50"
               >
@@ -2114,7 +2186,7 @@ export const AdminOrders: React.FC = () => {
             </label>
             <select
               value={order.assignedRider || ''}
-              disabled={assigningStaff || !canAssignStaff}
+              disabled={assigningStaff || !canAssignStaff || orderIsCancelled}
               onChange={(e) => handleAssignStaff(order.id, order.assignedTailor, e.target.value)}
               className="w-full min-h-[42px] px-2.5 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-xs text-[#0F172A] font-medium disabled:opacity-50"
             >
@@ -2278,14 +2350,12 @@ export const AdminOrders: React.FC = () => {
                     </div>
                     {(h.noteBn || h.noteEn || h.note) && (
                       <p className="text-[11px] text-[#475569]">
-                        {isBn ? h.noteBn || h.noteEn || h.note : h.noteEn || h.note || h.noteBn}
+                        {humanizeTimelineText(isBn ? h.noteBn || h.noteEn || h.note : h.noteEn || h.note || h.noteBn)}
                       </p>
                     )}
-                    {h.changedBy && (
-                      <p className="text-[10px] text-[#64748B] font-medium">
-                        {t('By', 'আপডেটকারী')}: {h.changedBy}
-                      </p>
-                    )}
+                    <p className="text-[10px] text-[#64748B] font-medium">
+                      {t('By', 'আপডেটকারী')}: {humanizeTimelineActor(h.changedBy)}
+                    </p>
                   </div>
                 );
               })}
@@ -2702,14 +2772,18 @@ export const AdminOrders: React.FC = () => {
                       <div className="flex items-center gap-2">
                         <span
                           className={`text-[11px] font-semibold px-2 py-0.5 rounded-lg border ${
-                            settled
+                            isCancelledStage(order.currentStage || order.status)
+                              ? 'text-slate-700 bg-slate-100 border-slate-300'
+                              : settled
                               ? 'text-emerald-800 bg-emerald-50 border-emerald-200'
                               : order.paymentStatus === 'refunded'
                               ? 'text-rose-800 bg-rose-50 border-rose-200'
                               : 'text-[#92400E] bg-[#FEF3C7] border-[#FDE68A]'
                           }`}
                         >
-                          {(order.paymentMethod || 'COD').toUpperCase()} · {getPaymentStatusLabel(order.paymentStatus)}
+                          {isCancelledStage(order.currentStage || order.status)
+                            ? getPaymentStatusLabel(order.paymentStatus, order)
+                            : `${(order.paymentMethod || 'COD').toUpperCase()} · ${getPaymentStatusLabel(order.paymentStatus, order)}`}
                         </span>
                         <ChevronRight className="w-4 h-4 text-[#64748B] lg:hidden shrink-0" />
                       </div>
