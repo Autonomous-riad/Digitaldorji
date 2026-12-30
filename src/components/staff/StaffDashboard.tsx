@@ -2,12 +2,14 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
-import { adminApi, alterationsApi } from '../../services/api';
+import { adminApi, alterationsApi, ADMIN_COUNTS_CHANGED_EVENT } from '../../services/api';
 import {
   canAccessStaffRoute,
   getStaffRoleTier,
   hasPermission,
+  hasStaffCapability,
   isDeliveryStaffUser,
+  isWorkshopStaffUser,
 } from '../../utils/permissions';
 import { formatBDT, toBengaliNumerals } from '../../utils/currency';
 import { buildGoogleMapsNavigationUrl } from '../../utils/googleMapsLinks';
@@ -76,6 +78,7 @@ interface RiderStop {
   nextActionType: 'start_pickup' | 'complete_pickup' | 'start_delivery' | 'complete_delivery';
   isUrgent: boolean;
   isAssignedToMe: boolean;
+  contactRedacted?: boolean;
   assignedRider?: string;
   cashInfo?: OrderCashDueInfo;
   subLabel?: string;
@@ -108,9 +111,11 @@ export const StaffDashboard: React.FC = () => {
   const fmtNum = (val: number) => (isBn ? toBengaliNumerals(val) : String(val));
 
   const isDeliveryStaff = isDeliveryStaffUser(user);
+  const isWorkshopStaff = isWorkshopStaffUser(user);
   const roleTier = getStaffRoleTier(user);
   const canViewOrders = hasPermission(user, 'orders', 'view');
   const canEditOrders = hasPermission(user, 'orders', 'edit');
+  const canViewAllLocalStops = hasStaffCapability(user, 'canViewAllLocalStops');
   const canProduction = !isDeliveryStaff && canAccessStaffRoute(user, '/staff/production');
   const canLogistics = canAccessStaffRoute(user, '/staff/local-logistics');
   const canProducts = !isDeliveryStaff && canAccessStaffRoute(user, '/staff/products');
@@ -119,8 +124,10 @@ export const StaffDashboard: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [photoLightbox, setPhotoLightbox] = useState<PickupPhotoLightboxState | null>(null);
-  const [stopScope, setStopScope] = useState<'all' | 'mine'>('all');
-  const [orderScope, setOrderScope] = useState<'mine' | 'all'>('all');
+  const [stopScope, setStopScope] = useState<'all' | 'mine'>('mine');
+  const [orderScope, setOrderScope] = useState<'mine' | 'all'>(() =>
+    isWorkshopStaffUser(user) ? 'mine' : 'all'
+  );
   const [orderScopeInitialized, setOrderScopeInitialized] = useState(false);
   const [jobSlipOrder, setJobSlipOrder] = useState<any | null>(null);
   const [cashConfirmTarget, setCashConfirmTarget] = useState<RiderCashConfirmTarget | null>(null);
@@ -180,11 +187,15 @@ export const StaffDashboard: React.FC = () => {
       const localDelivered = isDeliveryStaff ? deliveredList.filter(isLocalDeliveryOrder) : deliveredList;
 
       // Compute Today's Shift & Cash Handover summary for the logged-in rider
-      const userNameLower = (user?.name || '').trim().toLowerCase();
+      const actorCandidates = [user?.name, user?.linkedArtisanName]
+        .map((n) => String(n || '').trim().toLowerCase())
+        .filter(Boolean);
       const matchesActor = (actor?: string, fallbackItem?: any) => {
         const cleanActor = String(actor || '').trim().toLowerCase();
-        if (cleanActor && userNameLower) {
-          return cleanActor === userNameLower || cleanActor.includes(userNameLower) || userNameLower.includes(cleanActor);
+        if (cleanActor && actorCandidates.length > 0) {
+          return actorCandidates.some(
+            (cand) => cleanActor === cand || cleanActor.includes(cand) || cand.includes(cleanActor)
+          );
         }
         return fallbackItem ? isStopAssignedToUser(fallbackItem, user) : false;
       };
@@ -252,20 +263,26 @@ export const StaffDashboard: React.FC = () => {
 
         for (const p of [...enroutePickupsList, ...pendingPickupsList]) {
           const isEnRoute = p.status === 'in_transit';
-          const address = p.formattedAddress || p.address || p.area || 'Chattogram';
+          const assignedToMe = isStopAssignedToUser(p, user);
+          const contactRedacted = Boolean(p.contactRedacted || !assignedToMe);
+          const address = contactRedacted
+            ? p.area || p.district || 'Chattogram'
+            : p.formattedAddress || p.address || p.area || 'Chattogram';
           stops.push({
             key: `pickup-${p.id}`,
             leg: 'pickup',
             id: p.id,
             orderNumber: p.orderNumber || p.order_number || p.id,
             customerName: p.customerName || t('Customer', 'গ্রাহক'),
-            phone: p.customerPhone || p.phone,
+            phone: contactRedacted ? undefined : (p.customerPhone || p.phone),
             address,
-            navUrl: buildGoogleMapsNavigationUrl({
-              lat: p.customerLat,
-              lng: p.customerLng,
-              address,
-            }),
+            navUrl: contactRedacted
+              ? ''
+              : buildGoogleMapsNavigationUrl({
+                  lat: p.customerLat,
+                  lng: p.customerLng,
+                  address,
+                }),
             statusLabel: isEnRoute ? t('En Route', 'পথে আছে') : t('Pending Pickup', 'পিকআপ বাকি'),
             statusTone: isEnRoute ? 'sky' : 'amber',
             nextActionLabel: isEnRoute
@@ -273,7 +290,8 @@ export const StaffDashboard: React.FC = () => {
               : t('Start Pickup', 'পিকআপ শুরু'),
             nextActionType: isEnRoute ? 'complete_pickup' : 'start_pickup',
             isUrgent: isEnRoute,
-            isAssignedToMe: isStopAssignedToUser(p, user),
+            isAssignedToMe: assignedToMe,
+            contactRedacted,
             assignedRider: p.assignedRider || p.assigned_rider || '',
             subLabel: [p.scheduledDate, p.slot].filter(Boolean).join(' · ') || undefined,
             raw: p,
@@ -282,11 +300,14 @@ export const StaffDashboard: React.FC = () => {
 
         for (const o of [...activeOut, ...activeReady]) {
           const isOut = (o.currentStage || o.status) === 'out_for_delivery';
+          const assignedToMe = isStopAssignedToUser(o, user);
+          const contactRedacted = Boolean(o.contactRedacted || !assignedToMe);
           const dest = o.deliveryAddress || o.pickupAddress;
-          const address =
-            dest?.formattedAddress ||
-            [dest?.streetAddress, dest?.area, dest?.district].filter(Boolean).join(', ') ||
-            'Chattogram';
+          const address = contactRedacted
+            ? [dest?.area, dest?.district].filter(Boolean).join(', ') || 'Chattogram'
+            : dest?.formattedAddress ||
+              [dest?.streetAddress, dest?.area, dest?.district].filter(Boolean).join(', ') ||
+              'Chattogram';
           const cashInfo = getOrderCashDueInfo(o);
 
           stops.push({
@@ -295,13 +316,15 @@ export const StaffDashboard: React.FC = () => {
             id: o.id,
             orderNumber: o.orderNumber || o.id,
             customerName: dest?.fullName || o.customerName || t('Customer', 'গ্রাহক'),
-            phone: dest?.phone || o.customerPhone || o.pickupAddress?.phone,
+            phone: contactRedacted ? undefined : (dest?.phone || o.customerPhone || o.pickupAddress?.phone),
             address,
-            navUrl: buildGoogleMapsNavigationUrl({
-              lat: dest?.customerLat,
-              lng: dest?.customerLng,
-              address,
-            }),
+            navUrl: contactRedacted
+              ? ''
+              : buildGoogleMapsNavigationUrl({
+                  lat: dest?.customerLat,
+                  lng: dest?.customerLng,
+                  address,
+                }),
             statusLabel: isOut ? t('Out for Delivery', 'ডেলিভারির পথে') : t('Ready to Deliver', 'প্রস্তুত'),
             statusTone: isOut ? 'sky' : 'amber',
             nextActionLabel: isOut
@@ -311,7 +334,8 @@ export const StaffDashboard: React.FC = () => {
               : t('Start Delivery', 'ডেলিভারি শুরু'),
             nextActionType: isOut ? 'complete_delivery' : 'start_delivery',
             isUrgent: isOut,
-            isAssignedToMe: isStopAssignedToUser(o, user),
+            isAssignedToMe: assignedToMe,
+            contactRedacted,
             assignedRider: o.assignedRider || '',
             cashInfo,
             subLabel: o.garment?.nameEn || undefined,
@@ -347,36 +371,49 @@ export const StaffDashboard: React.FC = () => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         loadWorkbench(true);
-      }, 600);
+      }, 250);
     };
     window.addEventListener('digitaldorji:order_updated', handleOrderUpdated);
+    window.addEventListener(ADMIN_COUNTS_CHANGED_EVENT, handleOrderUpdated);
     return () => {
       if (timer) clearTimeout(timer);
       window.removeEventListener('digitaldorji:order_updated', handleOrderUpdated);
+      window.removeEventListener(ADMIN_COUNTS_CHANGED_EVENT, handleOrderUpdated);
     };
   }, [loadWorkbench]);
 
   // Default workshop tailors to "My Assigned Jobs" once their initial orders load
   useEffect(() => {
     if (orderScopeInitialized || loading || isDeliveryStaff || roleTier === 'manager') return;
-    const myName = String(user?.name || '').trim().toLowerCase();
-    if (!myName) {
+    if (isWorkshopStaff) {
+      setOrderScope('mine');
       setOrderScopeInitialized(true);
       return;
     }
+    const candidateNames = [user?.name, user?.linkedArtisanName]
+      .map((n) => String(n || '').trim().toLowerCase())
+      .filter(Boolean);
     const hasAssigned = activeOrdersAll.some((o: any) => {
+      if (o.isAssignedToMe === true) return true;
       const assigned = String(o.assignedTailor || o.masterTailorName || '').trim().toLowerCase();
-      return assigned.length > 0 && (assigned === myName || assigned.includes(myName) || myName.includes(assigned));
+      return (
+        assigned.length > 0 &&
+        candidateNames.some((cand) => assigned === cand || assigned.includes(cand) || cand.includes(assigned))
+      );
     });
     if (hasAssigned) {
       setOrderScope('mine');
     }
     setOrderScopeInitialized(true);
-  }, [activeOrdersAll, isDeliveryStaff, loading, orderScopeInitialized, roleTier, user?.name]);
+  }, [activeOrdersAll, isDeliveryStaff, isWorkshopStaff, loading, orderScopeInitialized, roleTier, user?.name, user?.linkedArtisanName]);
 
   const handleStopNextStep = async (stop: RiderStop) => {
     if (!canEditOrders) {
       toast.error(t('You have view-only access.', 'আপনার শুধু দেখার অনুমতি রয়েছে।'));
+      return;
+    }
+    if (isDeliveryStaff && !stop.isAssignedToMe) {
+      toast.error(t('You can only update stops assigned to you.', 'আপনি শুধু আপনার নামে নির্ধারিত স্টপ আপডেট করতে পারবেন।'));
       return;
     }
 
@@ -491,7 +528,8 @@ export const StaffDashboard: React.FC = () => {
     const totalPendingPickups = metrics.pendingPickups + metrics.enroutePickups;
     const totalActiveDeliveries = metrics.readyDeliveries + metrics.outDeliveries;
     const myStops = riderStops.filter((s) => s.isAssignedToMe);
-    const visibleStops = (stopScope === 'mine' ? myStops : riderStops).slice(0, 8);
+    const effectiveStopScope: 'mine' | 'all' = canViewAllLocalStops ? stopScope : 'mine';
+    const visibleStops = (effectiveStopScope === 'mine' ? myStops : riderStops).slice(0, 8);
 
     return (
       <div className="space-y-5 sm:space-y-6">
@@ -639,24 +677,26 @@ export const StaffDashboard: React.FC = () => {
                   type="button"
                   onClick={() => setStopScope('mine')}
                   className={`min-h-[34px] px-3 py-1 rounded-lg font-semibold cursor-pointer transition-colors whitespace-nowrap ${
-                    stopScope === 'mine'
+                    effectiveStopScope === 'mine'
                       ? 'bg-[#1E293B] text-[#FCFBF8]'
                       : 'text-[#334155] hover:text-[#0F172A]'
                   }`}
                 >
                   {t('My Stops', 'আমার কাজ')} ({fmtNum(myStops.length)})
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setStopScope('all')}
-                  className={`min-h-[34px] px-3 py-1 rounded-lg font-semibold cursor-pointer transition-colors whitespace-nowrap ${
-                    stopScope === 'all'
-                      ? 'bg-[#1E293B] text-[#FCFBF8]'
-                      : 'text-[#334155] hover:text-[#0F172A]'
-                  }`}
-                >
-                  {t('All Local', 'সব লোকাল')} ({fmtNum(riderStops.length)})
-                </button>
+                {canViewAllLocalStops && (
+                  <button
+                    type="button"
+                    onClick={() => setStopScope('all')}
+                    className={`min-h-[34px] px-3 py-1 rounded-lg font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                      effectiveStopScope === 'all'
+                        ? 'bg-[#1E293B] text-[#FCFBF8]'
+                        : 'text-[#334155] hover:text-[#0F172A]'
+                    }`}
+                  >
+                    {t('All Local', 'সব লোকাল')} ({fmtNum(riderStops.length)})
+                  </button>
+                )}
               </div>
 
               <button
@@ -678,22 +718,22 @@ export const StaffDashboard: React.FC = () => {
             <div className="p-8 text-center space-y-2">
               <CheckCircle2 className="w-8 h-8 text-emerald-700 mx-auto" />
               <p className="text-sm font-bold text-[#0F172A]">
-                {stopScope === 'mine' && riderStops.length > 0
+                {effectiveStopScope === 'mine' && canViewAllLocalStops && riderStops.length > 0
                   ? t('No stops assigned specifically to you right now', 'এই মুহূর্তে আপনার নামে কোনো স্টপ নির্ধারিত নেই')
-                  : t('All caught up!', 'সব কাজ সম্পন্ন!')}
+                  : t('No stops assigned to you right now', 'এই মুহূর্তে আপনার নামে কোনো স্টপ নির্ধারিত নেই')}
               </p>
               <p className="text-xs text-[#475569]">
-                {stopScope === 'mine' && riderStops.length > 0
+                {effectiveStopScope === 'mine' && canViewAllLocalStops && riderStops.length > 0
                   ? t(
-                      'Switch to "All Local" to pick up unassigned stops or help a teammate.',
-                      'অন্য লোকাল কাজ দেখতে "সব লোকাল" ট্যাবে ট্যাপ করুন।'
+                      'Switch to "All Local" to view local stops (customer contact stays hidden until assigned).',
+                      'অন্য লোকাল কাজ দেখতে "সব লোকাল" ট্যাবে ট্যাপ করুন (অ্যাসাইন না হওয়া পর্যন্ত গ্রাহকের তথ্য গোপন থাকবে)।'
                     )
                   : t(
-                      'No pending fabric pickups or doorstep deliveries right now.',
-                      'এই মুহূর্তে কোনো কাপড় পিকআপ বা হোম ডেলিভারি বাকি নেই।'
+                      'Assigned fabric pickups and doorstep deliveries will appear here automatically.',
+                      'আপনার নামে পিকআপ বা হোম ডেলিভারি অ্যাসাইন হলে এখানে দেখা যাবে।'
                     )}
               </p>
-              {stopScope === 'mine' && riderStops.length > 0 && (
+              {effectiveStopScope === 'mine' && canViewAllLocalStops && riderStops.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setStopScope('all')}
@@ -780,53 +820,69 @@ export const StaffDashboard: React.FC = () => {
                       />
                     )}
 
-                    {/* Clean Thumb-Friendly Actions: Call, WhatsApp, Navigate, Next Step */}
-                    <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2">
-                      {stop.phone && (
-                        <a
-                          href={`tel:${stop.phone}`}
-                          className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-                        >
-                          <PhoneCall className="w-3.5 h-3.5 shrink-0" />
-                          <span>{t('Call', 'কল')}</span>
-                        </a>
-                      )}
+                    {/* Clean Thumb-Friendly Actions: Call, WhatsApp, Navigate, Next Step (Own Assigned Stops Only) */}
+                    {stop.isAssignedToMe && !stop.contactRedacted ? (
+                      <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2">
+                        {stop.phone && (
+                          <a
+                            href={`tel:${stop.phone}`}
+                            className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                          >
+                            <PhoneCall className="w-3.5 h-3.5 shrink-0" />
+                            <span>{t('Call', 'কল')}</span>
+                          </a>
+                        )}
 
-                      {waUrl && (
-                        <a
-                          href={waUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="min-h-[44px] px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-                          title={t('Send "On My Way" WhatsApp message', 'হোয়াটসঅ্যাপে "পথে আছি" মেসেজ পাঠান')}
-                        >
-                          <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>{t('WhatsApp', 'হোয়াটসঅ্যাপ')}</span>
-                        </a>
-                      )}
+                        {waUrl && (
+                          <a
+                            href={waUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="min-h-[44px] px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                            title={t('Send "On My Way" WhatsApp message', 'হোয়াটসঅ্যাপে "পথে আছি" মেসেজ পাঠান')}
+                          >
+                            <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>{t('WhatsApp', 'হোয়াটসঅ্যাপ')}</span>
+                          </a>
+                        )}
 
-                      <a
-                        href={stop.navUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-                      >
-                        <Navigation className="w-3.5 h-3.5 shrink-0" />
-                        <span>{t('Maps', 'ম্যাপস')}</span>
-                      </a>
+                        {stop.navUrl && (
+                          <a
+                            href={stop.navUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                          >
+                            <Navigation className="w-3.5 h-3.5 shrink-0" />
+                            <span>{t('Maps', 'ম্যাপস')}</span>
+                          </a>
+                        )}
 
-                      {canEditOrders && (
-                        <button
-                          type="button"
-                          disabled={busyKey === stop.key}
-                          onClick={() => handleStopNextStep(stop)}
-                          className="col-span-3 sm:col-span-1 sm:ml-auto min-h-[44px] px-4 py-2 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors whitespace-nowrap"
-                        >
-                          <CheckCircle2 className="w-4 h-4 shrink-0" />
-                          <span>{stop.nextActionLabel}</span>
-                        </button>
-                      )}
-                    </div>
+                        {canEditOrders && (
+                          <button
+                            type="button"
+                            disabled={busyKey === stop.key}
+                            onClick={() => handleStopNextStep(stop)}
+                            className="col-span-3 sm:col-span-1 sm:ml-auto min-h-[44px] px-4 py-2 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors whitespace-nowrap"
+                          >
+                            <CheckCircle2 className="w-4 h-4 shrink-0" />
+                            <span>{stop.nextActionLabel}</span>
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="px-3 py-2 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-[11px] font-medium text-[#475569]">
+                        {stop.assignedRider
+                          ? t(
+                              `Assigned to ${stop.assignedRider} — contact & actions restricted.`,
+                              `${stop.assignedRider}-কে নির্ধারিত — গ্রাহকের তথ্য ও অ্যাকশন সীমিত।`
+                            )
+                          : t(
+                              'Unassigned stop — contact & actions unlock once assigned to you.',
+                              'এখনও নির্ধারিত নয় — আপনার নামে অ্যাসাইন হলে গ্রাহকের তথ্য দেখা যাবে।'
+                            )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -894,13 +950,19 @@ export const StaffDashboard: React.FC = () => {
     },
   ].filter((item) => item.visible && item.count > 0);
 
-  const myNameLower = String(user?.name || '').trim().toLowerCase();
-  const myAssignedJobs = myNameLower
-    ? activeOrdersAll.filter((o: any) => {
-        const assigned = String(o.assignedTailor || o.masterTailorName || '').trim().toLowerCase();
-        return assigned.length > 0 && (assigned === myNameLower || assigned.includes(myNameLower) || myNameLower.includes(assigned));
-      })
-    : [];
+  const myNameCandidates = [user?.name, user?.linkedArtisanName]
+    .map((n) => String(n || '').trim().toLowerCase())
+    .filter(Boolean);
+  const myAssignedJobs = activeOrdersAll.filter((o: any) => {
+    if (o.isAssignedToMe === true) return true;
+    if (user?.linkedArtisanId && o.assignedTailorId === user.linkedArtisanId) return true;
+    if (myNameCandidates.length === 0) return false;
+    const assigned = String(o.assignedTailor || o.masterTailorName || '').trim().toLowerCase();
+    return (
+      assigned.length > 0 &&
+      myNameCandidates.some((cand) => assigned === cand || assigned.includes(cand) || cand.includes(assigned))
+    );
+  });
   const visibleOrders =
     orderScope === 'mine' ? myAssignedJobs.slice(0, 12) : activeOrdersAll.slice(0, 8);
 

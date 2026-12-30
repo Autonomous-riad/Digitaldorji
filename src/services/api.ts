@@ -198,9 +198,15 @@ export const authApi = {
     }),
 
   changePassword: (currentPassword: string, newPassword: string) =>
-    apiRequest<{ message: string }>('/api/auth/password', {
+    apiRequest<{ message: string; user?: UserProfile }>('/api/auth/password', {
       method: 'PUT',
       body: JSON.stringify({ currentPassword, newPassword })
+    }),
+
+  staffForgotPassword: (email: string) =>
+    apiRequest<{ success: boolean; message: string; messageBn?: string }>('/api/auth/staff-forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email })
     }),
 
   sendPasswordResetOtp: (phone: string) =>
@@ -676,21 +682,32 @@ export const adminApi = {
   addUser: (data: {
     name: string;
     email: string;
-    password: string;
+    password?: string;
+    autoGeneratePassword?: boolean;
     role: 'admin' | 'staff' | 'customer';
     title?: string;
     phone?: string;
+    linkedArtisanId?: string | null;
     permissions?: {
       canFollowUpOrders?: boolean;
       canManageCustomizations?: boolean;
       canManageCatalog?: boolean;
       canManageStaff?: boolean;
+      canViewAllLocalStops?: boolean;
+      canViewCustomerContact?: boolean;
+      canAssignStaff?: boolean;
+      canManageAlterations?: boolean;
+      canReversePayment?: boolean;
       staffRole?: 'admin' | 'manager' | 'editor' | 'viewer';
       staffSpecialty?: 'manager' | 'workshop' | 'orders' | 'delivery' | 'auditor';
       modules?: any;
     };
     active?: boolean;
-  }) => apiRequest<{ message: string; user: any }>('/api/admin/users', { method: 'POST', body: JSON.stringify(data) }),
+  }) =>
+    apiRequest<{ message: string; user: any; temporaryPassword?: string; mustChangePassword?: boolean }>('/api/admin/users', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
   updateUser: (id: string, data: {
     name?: string;
     email?: string;
@@ -699,16 +716,27 @@ export const adminApi = {
     title?: string;
     phone?: string;
     active?: boolean;
+    linkedArtisanId?: string | null;
     permissions?: {
       canFollowUpOrders?: boolean;
       canManageCustomizations?: boolean;
       canManageCatalog?: boolean;
       canManageStaff?: boolean;
+      canViewAllLocalStops?: boolean;
+      canViewCustomerContact?: boolean;
+      canAssignStaff?: boolean;
+      canManageAlterations?: boolean;
+      canReversePayment?: boolean;
       staffRole?: 'admin' | 'manager' | 'editor' | 'viewer';
       staffSpecialty?: 'manager' | 'workshop' | 'orders' | 'delivery' | 'auditor';
       modules?: any;
     };
   }) => apiRequest<{ message: string; user: any }>(`/api/admin/users/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  resetUserPassword: (id: string, payload?: { password?: string; autoGenerate?: boolean }) =>
+    apiRequest<{ success: boolean; message: string; temporaryPassword?: string; mustChangePassword?: boolean }>(
+      `/api/admin/users/${id}/reset-password`,
+      { method: 'POST', body: JSON.stringify(payload || { autoGenerate: true }) }
+    ),
   deleteUser: (id: string) => apiRequest<{ message: string }>(`/api/admin/users/${id}`, { method: 'DELETE' }),
   getSettings: () => apiRequest<{ settings: any }>('/api/admin/settings'),
   updateSettings: (data: any) =>

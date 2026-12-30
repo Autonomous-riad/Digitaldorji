@@ -1,7 +1,23 @@
-import { StaffRoleTier, PermissionModule, PermissionAction, GranularPermissions } from './permissions';
+import {
+  StaffRoleTier,
+  PermissionModule,
+  PermissionAction,
+  GranularPermissions,
+  StaffCapability,
+  StaffCapabilities,
+  StaffTemplateKey
+} from './permissions';
 
 export type UserRole = 'customer' | 'admin' | 'staff';
-export type { StaffRoleTier, PermissionModule, PermissionAction, GranularPermissions };
+export type {
+  StaffRoleTier,
+  PermissionModule,
+  PermissionAction,
+  GranularPermissions,
+  StaffCapability,
+  StaffCapabilities,
+  StaffTemplateKey
+};
 
 export interface UserPermissions {
   // Legacy boolean flags preserved for 100% backwards compatibility
@@ -15,6 +31,13 @@ export interface UserPermissions {
 
   // Optional operational specialty (e.g., manager or dedicated local delivery & pickup follow-up staff)
   staffSpecialty?: 'manager' | 'workshop' | 'orders' | 'delivery' | 'auditor';
+
+  // Fine-grained operational capability flags (least-privilege defaults per specialty)
+  canViewAllLocalStops?: boolean;
+  canViewCustomerContact?: boolean;
+  canAssignStaff?: boolean;
+  canManageAlterations?: boolean;
+  canReversePayment?: boolean;
 
   // Granular module and action permissions
   modules?: {
@@ -42,6 +65,10 @@ export interface UserProfile {
   active?: boolean;
   title?: string;
   permissions?: UserPermissions;
+  linkedArtisanId?: string | null;
+  linkedArtisanName?: string | null;
+  mustChangePassword?: boolean;
+  passwordChangedAt?: string | null;
 }
 
 export interface AuthState {

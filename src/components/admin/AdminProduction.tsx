@@ -1,9 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { adminApi } from '../../services/api';
+import { ADMIN_COUNTS_CHANGED_EVENT, adminApi } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
-import { hasPermission } from '../../utils/permissions';
+import {
+  hasPermission,
+  hasStaffCapability,
+  isWorkshopStaffUser,
+} from '../../utils/permissions';
 import { safeFormatCount } from '../../utils/currency';
 import { ModalShell } from '../common/ModalShell';
 import { toast } from 'sonner';
@@ -84,6 +88,11 @@ export const AdminProduction: React.FC = () => {
 
   const canManageWorkshop = user?.role === 'admin' || hasPermission(user, 'orders', 'edit');
   const isStaffPortal = currentPath.startsWith('/staff');
+  const isWorkshopStaff = isWorkshopStaffUser(user);
+  const canAssignStaff = hasStaffCapability(user, 'canAssignStaff');
+  const canViewCustomerContact = hasStaffCapability(user, 'canViewCustomerContact');
+  const canEditJob = (item: any) =>
+    Boolean(canManageWorkshop && (!isWorkshopStaff || item?.isAssignedToMe === true));
 
   const isBn = lang === 'bn';
   const fmtNum = (val: number | string | null | undefined) => safeFormatCount(val, isBn);
@@ -159,6 +168,13 @@ export const AdminProduction: React.FC = () => {
 
   useEffect(() => {
     fetchProduction();
+    const handleCountsChanged = () => {
+      fetchProduction();
+    };
+    window.addEventListener(ADMIN_COUNTS_CHANGED_EVENT, handleCountsChanged);
+    return () => {
+      window.removeEventListener(ADMIN_COUNTS_CHANGED_EVENT, handleCountsChanged);
+    };
   }, []);
 
   const openJobSheet = (item: any) => {
@@ -171,7 +187,7 @@ export const AdminProduction: React.FC = () => {
     field: 'assignedTailor' | 'assignedInspector',
     workerName: string
   ) => {
-    if (!canManageWorkshop) {
+    if (!canAssignStaff) {
       toast.error(t('You do not have permission to assign artisans.', 'কারিগর নিয়োগ করার অনুমতি আপনার নেই।'));
       return;
     }
@@ -197,7 +213,7 @@ export const AdminProduction: React.FC = () => {
   };
 
   const handleSaveNotes = async () => {
-    if (!selectedJob || !canManageWorkshop) return;
+    if (!selectedJob || !canEditJob(selectedJob)) return;
     setSavingNotes(true);
     try {
       await adminApi.assignArtisan(selectedJob.id, { tailorNotes: jobNotesDraft });
@@ -217,10 +233,6 @@ export const AdminProduction: React.FC = () => {
     successLabelEn: string,
     successLabelBn: string
   ) => {
-    if (!canManageWorkshop) {
-      toast.error(t('You do not have permission to change workshop stages.', 'ধাপ পরিবর্তন করার অনুমতি আপনার নেই।'));
-      return;
-    }
     const allOrders = [
       ...(data?.cuttingQueue || []),
       ...(data?.stitchingQueue || []),
@@ -229,6 +241,14 @@ export const AdminProduction: React.FC = () => {
     const orderObj =
       allOrders.find((item: any) => item.id === orderId) ||
       (selectedJob?.id === orderId ? selectedJob : null);
+    if (!canEditJob(orderObj)) {
+      toast.error(
+        isWorkshopStaff
+          ? t('You can only advance stages on jobs assigned to you.', 'আপনি শুধুমাত্র নিজের নামে বরাদ্দ কাজের ধাপ পরিবর্তন করতে পারবেন।')
+          : t('You do not have permission to change workshop stages.', 'ধাপ পরিবর্তন করার অনুমতি আপনার নেই।')
+      );
+      return;
+    }
     setPendingStageConfirm({
       orderId,
       orderNumber: orderObj?.orderNumber || orderId,
@@ -649,7 +669,7 @@ export const AdminProduction: React.FC = () => {
 
                       <select
                         value={item.assignedTailor || ''}
-                        disabled={isBusy || !canManageWorkshop}
+                        disabled={isBusy || !canAssignStaff}
                         onChange={(e) => handleAssignWorker(item.id, 'assignedTailor', e.target.value)}
                         aria-label={t('Cutting master', 'কাটিং মাস্টার')}
                         className="min-h-[42px] flex-1 min-w-0 bg-[#FCFBF8] border border-[#C5CBD4] text-xs text-[#0F172A] font-medium rounded-xl px-2.5 py-1.5 focus:outline-none focus:border-[#1E293B] disabled:opacity-50"
@@ -664,41 +684,51 @@ export const AdminProduction: React.FC = () => {
                     </div>
 
                     <div className="pt-2.5 border-t border-[#DCE0E6] flex flex-wrap items-center gap-2">
-                      {!isCuttingActive && (
-                        <button
-                          type="button"
-                          disabled={isBusy || !canManageWorkshop}
-                          onClick={() =>
-                            handleStageTransition(
-                              item.id,
-                              'cutting_in_progress',
-                              'Cutting started',
-                              'কাটিং শুরু করা হয়েছে'
-                            )
-                          }
-                          className="min-h-[44px] flex-1 px-3 py-2 bg-[#EFECE6] hover:bg-[#E4E1DA] border border-[#C5CBD4] text-[#0F172A] text-xs font-semibold rounded-xl cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50 transition-colors"
-                        >
-                          <Scissors className="w-3.5 h-3.5" />
-                          <span>{t('Start Cutting', 'কাটিং শুরু')}</span>
-                        </button>
-                      )}
+                      {canEditJob(item) ? (
+                        <>
+                          {!isCuttingActive && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                handleStageTransition(
+                                  item.id,
+                                  'cutting_in_progress',
+                                  'Cutting started',
+                                  'কাটিং শুরু করা হয়েছে'
+                                )
+                              }
+                              className="min-h-[44px] flex-1 px-3 py-2 bg-[#EFECE6] hover:bg-[#E4E1DA] border border-[#C5CBD4] text-[#0F172A] text-xs font-semibold rounded-xl cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50 transition-colors"
+                            >
+                              <Scissors className="w-3.5 h-3.5" />
+                              <span>{t('Start Cutting', 'কাটিং শুরু')}</span>
+                            </button>
+                          )}
 
-                      <button
-                        type="button"
-                        disabled={isBusy || !canManageWorkshop}
-                        onClick={() =>
-                          handleStageTransition(
-                            item.id,
-                            'stitching_in_progress',
-                            'Moved to stitching line',
-                            'সেলাই লাইনে পাঠানো হয়েছে'
-                          )
-                        }
-                        className="min-h-[44px] flex-1 px-3.5 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs font-semibold rounded-xl cursor-pointer flex items-center justify-center gap-1 disabled:opacity-50 transition-colors"
-                      >
-                        <span>{isBusy ? t('Updating...', 'হচ্ছে...') : t('Move to Stitch', 'সেলাইয়ে পাঠান')}</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              handleStageTransition(
+                                item.id,
+                                'stitching_in_progress',
+                                'Moved to stitching line',
+                                'সেলাই লাইনে পাঠানো হয়েছে'
+                              )
+                            }
+                            className="min-h-[44px] flex-1 px-3.5 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs font-semibold rounded-xl cursor-pointer flex items-center justify-center gap-1 disabled:opacity-50 transition-colors"
+                          >
+                            <span>{isBusy ? t('Updating...', 'হচ্ছে...') : t('Move to Stitch', 'সেলাইয়ে পাঠান')}</span>
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      ) : (
+                        <p className="w-full text-[11px] text-[#64748B] font-medium py-1">
+                          {isWorkshopStaff
+                            ? t('Assigned to another tailor — view only', 'অন্য কারিগরের কাজ — শুধুমাত্র দেখুন')
+                            : t('View only', 'শুধুমাত্র দেখার জন্য')}
+                        </p>
+                      )}
                     </div>
                   </div>
                 );
@@ -774,7 +804,7 @@ export const AdminProduction: React.FC = () => {
 
                       <select
                         value={item.assignedTailor || ''}
-                        disabled={isBusy || !canManageWorkshop}
+                        disabled={isBusy || !canAssignStaff}
                         onChange={(e) => handleAssignWorker(item.id, 'assignedTailor', e.target.value)}
                         aria-label={t('Stitching artisan', 'সেলাই কারিগর')}
                         className="min-h-[42px] flex-1 min-w-0 bg-[#FCFBF8] border border-[#C5CBD4] text-xs text-[#0F172A] font-medium rounded-xl px-2.5 py-1.5 focus:outline-none focus:border-[#1E293B] disabled:opacity-50"
@@ -789,40 +819,50 @@ export const AdminProduction: React.FC = () => {
                     </div>
 
                     <div className="pt-2.5 border-t border-[#DCE0E6] flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={isBusy || !canManageWorkshop}
-                        onClick={() =>
-                          handleStageTransition(
-                            item.id,
-                            'cutting_in_progress',
-                            'Returned to cutting table',
-                            'কাটিং টেবিলে ফেরত পাঠানো হয়েছে'
-                          )
-                        }
-                        className="min-h-[44px] px-3 py-2 bg-[#EFECE6] hover:bg-[#E4E1DA] border border-[#C5CBD4] text-[#0F172A] text-xs font-semibold rounded-xl cursor-pointer flex items-center justify-center gap-1 shrink-0 disabled:opacity-50 transition-colors"
-                        title={t('Send back to cutting', 'কাটিংয়ে ফেরত পাঠান')}
-                      >
-                        <ChevronLeft className="w-3.5 h-3.5" />
-                        <span>{t('Cutting', 'কাটিংয়ে ফেরত')}</span>
-                      </button>
+                      {canEditJob(item) ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              handleStageTransition(
+                                item.id,
+                                'cutting_in_progress',
+                                'Returned to cutting table',
+                                'কাটিং টেবিলে ফেরত পাঠানো হয়েছে'
+                              )
+                            }
+                            className="min-h-[44px] px-3 py-2 bg-[#EFECE6] hover:bg-[#E4E1DA] border border-[#C5CBD4] text-[#0F172A] text-xs font-semibold rounded-xl cursor-pointer flex items-center justify-center gap-1 shrink-0 disabled:opacity-50 transition-colors"
+                            title={t('Send back to cutting', 'কাটিংয়ে ফেরত পাঠান')}
+                          >
+                            <ChevronLeft className="w-3.5 h-3.5" />
+                            <span>{t('Cutting', 'কাটিংয়ে ফেরত')}</span>
+                          </button>
 
-                      <button
-                        type="button"
-                        disabled={isBusy || !canManageWorkshop}
-                        onClick={() =>
-                          handleStageTransition(
-                            item.id,
-                            'quality_and_ironing',
-                            'Moved to QC & ironing',
-                            'মান যাচাই ও ইস্ত্রিতে পাঠানো হয়েছে'
-                          )
-                        }
-                        className="min-h-[44px] flex-1 px-3.5 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs font-semibold rounded-xl cursor-pointer flex items-center justify-center gap-1 disabled:opacity-50 transition-colors"
-                      >
-                        <span>{isBusy ? t('Updating...', 'হচ্ছে...') : t('To QC & Iron', 'মান যাচাইয়ে পাঠান')}</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              handleStageTransition(
+                                item.id,
+                                'quality_and_ironing',
+                                'Moved to QC & ironing',
+                                'মান যাচাই ও ইস্ত্রিতে পাঠানো হয়েছে'
+                              )
+                            }
+                            className="min-h-[44px] flex-1 px-3.5 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs font-semibold rounded-xl cursor-pointer flex items-center justify-center gap-1 disabled:opacity-50 transition-colors"
+                          >
+                            <span>{isBusy ? t('Updating...', 'হচ্ছে...') : t('To QC & Iron', 'মান যাচাইয়ে পাঠান')}</span>
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      ) : (
+                        <p className="w-full text-[11px] text-[#64748B] font-medium py-1">
+                          {isWorkshopStaff
+                            ? t('Assigned to another tailor — view only', 'অন্য কারিগরের কাজ — শুধুমাত্র দেখুন')
+                            : t('View only', 'শুধুমাত্র দেখার জন্য')}
+                        </p>
+                      )}
                     </div>
                   </div>
                 );
@@ -894,7 +934,7 @@ export const AdminProduction: React.FC = () => {
 
                       <select
                         value={item.assignedInspector || ''}
-                        disabled={isBusy || !canManageWorkshop}
+                        disabled={isBusy || !canAssignStaff}
                         onChange={(e) => handleAssignWorker(item.id, 'assignedInspector', e.target.value)}
                         aria-label={t('QC Inspector', 'মান পরিদর্শক')}
                         className="min-h-[42px] flex-1 min-w-0 bg-[#FCFBF8] border border-[#C5CBD4] text-xs text-[#0F172A] font-medium rounded-xl px-2.5 py-1.5 focus:outline-none focus:border-[#1E293B] disabled:opacity-50"
@@ -909,42 +949,52 @@ export const AdminProduction: React.FC = () => {
                     </div>
 
                     <div className="pt-2.5 border-t border-[#DCE0E6] flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={isBusy || !canManageWorkshop}
-                        onClick={() =>
-                          handleStageTransition(
-                            item.id,
-                            'stitching_in_progress',
-                            'Returned to stitching for rework',
-                            'সেলাই লাইনে ফেরত পাঠানো হয়েছে'
-                          )
-                        }
-                        className="min-h-[44px] px-3 py-2 bg-[#EFECE6] hover:bg-[#E4E1DA] border border-[#C5CBD4] text-[#0F172A] text-xs font-semibold rounded-xl cursor-pointer flex items-center justify-center gap-1 shrink-0 disabled:opacity-50 transition-colors"
-                        title={t('Return to stitching for alteration', 'সংশোধনের জন্য সেলাইয়ে ফেরত পাঠান')}
-                      >
-                        <ChevronLeft className="w-3.5 h-3.5" />
-                        <span>{t('Stitching', 'সেলাইয়ে ফেরত')}</span>
-                      </button>
+                      {canEditJob(item) ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              handleStageTransition(
+                                item.id,
+                                'stitching_in_progress',
+                                'Returned to stitching for rework',
+                                'সেলাই লাইনে ফেরত পাঠানো হয়েছে'
+                              )
+                            }
+                            className="min-h-[44px] px-3 py-2 bg-[#EFECE6] hover:bg-[#E4E1DA] border border-[#C5CBD4] text-[#0F172A] text-xs font-semibold rounded-xl cursor-pointer flex items-center justify-center gap-1 shrink-0 disabled:opacity-50 transition-colors"
+                            title={t('Return to stitching for alteration', 'সংশোধনের জন্য সেলাইয়ে ফেরত পাঠান')}
+                          >
+                            <ChevronLeft className="w-3.5 h-3.5" />
+                            <span>{t('Stitching', 'সেলাইয়ে ফেরত')}</span>
+                          </button>
 
-                      <button
-                        type="button"
-                        disabled={isBusy || !canManageWorkshop}
-                        onClick={() =>
-                          handleStageTransition(
-                            item.id,
-                            'ready',
-                            'Marked ready for delivery queue',
-                            'মান যাচাই সম্পন্ন — ডেলিভারি প্রস্তুত তালিকায় পাঠানো হয়েছে'
-                          )
-                        }
-                        className="min-h-[44px] flex-1 px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded-xl cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50 transition-colors"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>
-                          {isBusy ? t('Updating...', 'হচ্ছে...') : t('Ready for Delivery', 'ডেলিভারি প্রস্তুত')}
-                        </span>
-                      </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              handleStageTransition(
+                                item.id,
+                                'ready',
+                                'Marked ready for delivery queue',
+                                'মান যাচাই সম্পন্ন — ডেলিভারি প্রস্তুত তালিকায় পাঠানো হয়েছে'
+                              )
+                            }
+                            className="min-h-[44px] flex-1 px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded-xl cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50 transition-colors"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>
+                              {isBusy ? t('Updating...', 'হচ্ছে...') : t('Ready for Delivery', 'ডেলিভারি প্রস্তুত')}
+                            </span>
+                          </button>
+                        </>
+                      ) : (
+                        <p className="w-full text-[11px] text-[#64748B] font-medium py-1">
+                          {isWorkshopStaff
+                            ? t('Assigned to another tailor — view only', 'অন্য কারিগরের কাজ — শুধুমাত্র দেখুন')
+                            : t('View only', 'শুধুমাত্র দেখার জন্য')}
+                        </p>
+                      )}
                     </div>
                   </div>
                 );
@@ -973,7 +1023,9 @@ export const AdminProduction: React.FC = () => {
           subtitle={
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#475569]">
               <span className="font-semibold text-[#0F172A]">{selectedJob.customerName}</span>
-              {selectedJob.customerPhone && (
+              {!selectedJob.contactRedacted &&
+                (!isStaffPortal || canViewCustomerContact) &&
+                selectedJob.customerPhone && (
                 <a
                   href={`tel:${selectedJob.customerPhone}`}
                   className="inline-flex items-center gap-1 text-[#1E293B] hover:underline font-mono"
@@ -1014,7 +1066,7 @@ export const AdminProduction: React.FC = () => {
               {(() => {
                 const st = getNormalizedStage(selectedJob);
                 const busy = busyOrderId === selectedJob.id;
-                if (!canManageWorkshop) return null;
+                if (!canEditJob(selectedJob)) return null;
 
                 if (st === 'fabric_received_at_shop' || st === 'cutting_in_progress') {
                   return (
@@ -1268,7 +1320,7 @@ export const AdminProduction: React.FC = () => {
               </label>
               <select
                 value={selectedJob.assignedTailor || ''}
-                disabled={busyOrderId === selectedJob.id || !canManageWorkshop}
+                disabled={busyOrderId === selectedJob.id || !canAssignStaff}
                 onChange={(e) => handleAssignWorker(selectedJob.id, 'assignedTailor', e.target.value)}
                 className="w-full min-h-[42px] bg-[#F6F4EF] border border-[#C5CBD4] text-xs text-[#0F172A] font-medium rounded-xl px-3 py-2 focus:outline-none focus:border-[#1E293B] disabled:opacity-50"
               >
@@ -1287,7 +1339,7 @@ export const AdminProduction: React.FC = () => {
               </label>
               <select
                 value={selectedJob.assignedInspector || ''}
-                disabled={busyOrderId === selectedJob.id || !canManageWorkshop}
+                disabled={busyOrderId === selectedJob.id || !canAssignStaff}
                 onChange={(e) => handleAssignWorker(selectedJob.id, 'assignedInspector', e.target.value)}
                 className="w-full min-h-[42px] bg-[#F6F4EF] border border-[#C5CBD4] text-xs text-[#0F172A] font-medium rounded-xl px-3 py-2 focus:outline-none focus:border-[#1E293B] disabled:opacity-50"
               >
@@ -1309,7 +1361,7 @@ export const AdminProduction: React.FC = () => {
             <textarea
               rows={3}
               value={jobNotesDraft}
-              disabled={!canManageWorkshop || savingNotes}
+              disabled={!canEditJob(selectedJob) || savingNotes}
               onChange={(e) => setJobNotesDraft(e.target.value)}
               placeholder={t(
                 'Write cutting, collar, button, or fitting instructions for the artisan...',
@@ -1317,7 +1369,7 @@ export const AdminProduction: React.FC = () => {
               )}
               className="w-full p-3 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-xs text-[#0F172A] focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
             />
-            {canManageWorkshop && (
+            {canEditJob(selectedJob) && (
               <div className="flex justify-end">
                 <button
                   type="button"

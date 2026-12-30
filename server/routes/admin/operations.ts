@@ -1,8 +1,8 @@
 import { Router, Response } from 'express';
 import { db } from '../../db';
 import { AuthenticatedRequest } from '../../auth';
-import { requireAnyPermission, requirePermission } from '../../lib/permissions';
-import { isDeliveryStaffUser } from '../../../src/utils/permissions';
+import { requireAnyPermission, requirePermission, hasStaffCapability } from '../../lib/permissions';
+import { isDeliveryStaffUser, isWorkshopStaffUser } from '../../../src/utils/permissions';
 import { normalizePhoneDigits, generateId } from '../../lib/security';
 import { appendAuditLog } from '../../lib/audit';
 import { broadcastServerNotification } from '../realtime';
@@ -633,6 +633,16 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
     '/orders/bulk-update',
     requirePermission('orders', 'edit'),
     (req: AuthenticatedRequest, res: Response) => {
+      if (
+        req.user?.role === 'staff' &&
+        (isDeliveryStaffUser(req.user as any) || isWorkshopStaffUser(req.user as any))
+      ) {
+        return res.status(403).json({
+          error: 'Permission denied: Workshop and delivery staff cannot perform bulk order updates.',
+          code: 'BULK_UPDATE_FORBIDDEN',
+        });
+      }
+
       const { orderIds, status, assignedTailor, assignedRider, note } = req.body || {};
 
       if (!Array.isArray(orderIds) || orderIds.length === 0) {
@@ -646,6 +656,17 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
       }
       if (!status && !assignedTailor && !assignedRider) {
         return res.status(400).json({ error: 'Choose a status, tailor, or rider to apply.' });
+      }
+
+      if (
+        (assignedTailor || assignedRider) &&
+        req.user?.role !== 'admin' &&
+        !hasStaffCapability(req.user as any, 'canAssignStaff')
+      ) {
+        return res.status(403).json({
+          error: 'Permission denied: You do not have permission to assign tailors or delivery riders.',
+          code: 'ASSIGN_STAFF_FORBIDDEN',
+        });
       }
 
       const idSet = new Set(orderIds.map((x: any) => String(x)));

@@ -20,6 +20,7 @@ import {
 import { broadcastServerNotification } from './realtime';
 import {
   hasPermission,
+  hasStaffCapability,
   isDeliveryStaffUser,
   RIDER_ALLOWED_ALTERATION_STAGES,
 } from '../../src/utils/permissions';
@@ -369,10 +370,10 @@ alterationsRouter.get('/admin', requireStaffOrAdmin, (req: AuthenticatedRequest,
   const user = req.user!;
   const isDelivery = user.role === 'staff' && isDeliveryStaffUser(user);
 
-  if (user.role !== 'admin' && !isDelivery && !hasPermission(user as any, 'orders', 'view')) {
+  if (user.role !== 'admin' && !hasStaffCapability(user as any, 'canManageAlterations')) {
     return res.status(403).json({
-      error: 'Permission denied: You do not have permission to view alteration requests.',
-      code: 'PERMISSION_DENIED',
+      error: 'Permission denied: You do not have permission to access the Alterations module.',
+      code: 'ALTERATIONS_FORBIDDEN',
     });
   }
 
@@ -381,12 +382,13 @@ alterationsRouter.get('/admin', requireStaffOrAdmin, (req: AuthenticatedRequest,
 
   let list = [...(data.alteration_requests || [])];
 
-  // Delivery riders see their assigned alteration tasks plus unassigned scheduled pickups or ready return deliveries
+  // Delivery riders (when explicitly granted canManageAlterations) see only their assigned alteration tasks
   if (isDelivery) {
+    const allowUnassigned = hasStaffCapability(user as any, 'canViewAllLocalStops');
     list = list.filter(
       (r) =>
         r.assignedRiderId === user.id ||
-        (!r.assignedRiderId && (r.status === 'pickup_scheduled' || r.status === 'ready'))
+        (allowUnassigned && !r.assignedRiderId && (r.status === 'pickup_scheduled' || r.status === 'ready'))
     );
   }
 
@@ -472,7 +474,13 @@ alterationsRouter.patch('/admin/:id', requireStaffOrAdmin, (req: AuthenticatedRe
   const actor = req.user!;
   const isDeliveryOnly = actor.role === 'staff' && isDeliveryStaffUser(actor);
 
-  // Enforce orders:edit so View-Only (viewer) staff cannot mutate alteration tickets
+  // Enforce canManageAlterations and orders:edit so unauthorized / view-only staff cannot mutate alteration tickets
+  if (actor.role !== 'admin' && !hasStaffCapability(actor as any, 'canManageAlterations')) {
+    return res.status(403).json({
+      error: 'Permission denied: You do not have permission to manage alteration requests.',
+      code: 'ALTERATIONS_FORBIDDEN',
+    });
+  }
   if (actor.role !== 'admin' && !hasPermission(actor as any, 'orders', 'edit')) {
     return res.status(403).json({
       error: 'Permission denied: View-only staff cannot modify alteration requests.',

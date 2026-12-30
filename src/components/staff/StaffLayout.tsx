@@ -2,9 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
-import { adminApi, alterationsApi } from '../../services/api';
+import { adminApi, alterationsApi, authApi, ADMIN_COUNTS_CHANGED_EVENT } from '../../services/api';
 import { ViewportPortal } from '../common/ViewportPortal';
 import { toBengaliNumerals } from '../../utils/currency';
+import { toast } from 'sonner';
 import {
   canAccessStaffRoute,
   getStaffRoleTier,
@@ -31,6 +32,10 @@ import {
   RefreshCw,
   PanelLeftClose,
   PanelLeftOpen,
+  KeyRound,
+  Eye,
+  EyeOff,
+  ShieldCheck,
 } from 'lucide-react';
 
 interface StaffNavItem {
@@ -53,7 +58,7 @@ const isSafeLogoUrl = (url?: string) => {
 };
 
 export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, logout } = useAuth();
+  const { user, logout, refreshUser } = useAuth();
   const { lang, setLang, t, shopSettings } = useTailor();
   const { currentPath, navigate } = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -72,6 +77,16 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     activeWorkOrders: 0,
     alterationsPending: 0,
   });
+
+  // Forced first-login / post-reset password change state
+  const [forceCurrentPw, setForceCurrentPw] = useState('');
+  const [forceNewPw, setForceNewPw] = useState('');
+  const [forceConfirmPw, setForceConfirmPw] = useState('');
+  const [forceShowPw, setForceShowPw] = useState(false);
+  const [forceSubmitting, setForceSubmitting] = useState(false);
+  const [forceError, setForceError] = useState('');
+
+  const mustChangePassword = user?.role === 'staff' && user?.mustChangePassword === true;
 
   const brandName = (shopSettings?.shopName || '').trim() || 'Digital Dorji';
   const brandLogoUrl = !logoFailed && isSafeLogoUrl(shopSettings?.brandLogoUrl) ? shopSettings?.brandLogoUrl : '';
@@ -117,18 +132,18 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [canQuickSearch]);
 
-  // Quietly refresh live pending task counters for sidebar & mobile bottom bar (plus live realtime updates)
+  // Quietly refresh live pending task counters for sidebar & mobile bottom bar (only on login / live mutations, never on every tab switch)
   useEffect(() => {
     let active = true;
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
     const loadCounts = async () => {
-      if (!user || user.role !== 'staff') return;
+      if (!user || user.role !== 'staff' || mustChangePassword) return;
       try {
         const [pickupsRes, deliveryRes, ordersRes, altRes] = await Promise.all([
           canLogistics ? adminApi.getPickups().catch(() => ({ pickups: [] })) : Promise.resolve({ pickups: [] }),
           canLogistics ? adminApi.getDelivery().catch(() => ({})) : Promise.resolve({}),
-          canOrders ? adminApi.getOrders().catch(() => ({ orders: [] })) : Promise.resolve({ orders: [] }),
+          !isDeliveryStaff && canOrders ? adminApi.getOrders().catch(() => ({ orders: [] })) : Promise.resolve({ orders: [] }),
           canAlterations ? alterationsApi.adminList().catch(() => ({ requests: [] })) : Promise.resolve({ requests: [] }),
         ]);
 
@@ -171,17 +186,19 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
         loadCounts();
-      }, 600);
+      }, 250);
     };
 
     loadCounts();
     window.addEventListener('digitaldorji:order_updated', handleRealtimeUpdate);
+    window.addEventListener(ADMIN_COUNTS_CHANGED_EVENT, handleRealtimeUpdate);
     return () => {
       active = false;
       if (debounceTimer) clearTimeout(debounceTimer);
       window.removeEventListener('digitaldorji:order_updated', handleRealtimeUpdate);
+      window.removeEventListener(ADMIN_COUNTS_CHANGED_EVENT, handleRealtimeUpdate);
     };
-  }, [user?.id, activeRoute, canLogistics, canOrders, canAlterations, isDeliveryStaff]);
+  }, [user?.id, mustChangePassword, canLogistics, canOrders, canAlterations, isDeliveryStaff]);
 
   const handleLogout = async () => {
     await logout();
@@ -360,6 +377,178 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       : mobileNavItems.length === 4
       ? 'grid-cols-4'
       : 'grid-cols-5';
+
+  const handleForcePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setForceError('');
+    if (!forceCurrentPw.trim()) {
+      setForceError(t('Please enter your temporary password.', 'অনুগ্রহ করে আপনার অস্থায়ী পাসওয়ার্ড লিখুন।'));
+      return;
+    }
+    if (forceNewPw.length < 6) {
+      setForceError(t('New password must be at least 6 characters.', 'নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।'));
+      return;
+    }
+    if (forceNewPw === forceCurrentPw) {
+      setForceError(t('Choose a new password different from your temporary password.', 'অস্থায়ী পাসওয়ার্ড থেকে ভিন্ন একটি নতুন পাসওয়ার্ড দিন।'));
+      return;
+    }
+    if (forceNewPw !== forceConfirmPw) {
+      setForceError(t('New passwords do not match.', 'নতুন পাসওয়ার্ড দুটি মেলেনি।'));
+      return;
+    }
+    setForceSubmitting(true);
+    try {
+      await authApi.changePassword(forceCurrentPw, forceNewPw);
+      setForceCurrentPw('');
+      setForceNewPw('');
+      setForceConfirmPw('');
+      await refreshUser();
+      toast.success(t('Password updated! Welcome to the staff portal.', 'পাসওয়ার্ড পরিবর্তন সম্পন্ন! স্টাফ পোর্টালে স্বাগতম।'));
+    } catch (err: any) {
+      setForceError(err?.message || t('Could not update password. Check your temporary password.', 'পাসওয়ার্ড পরিবর্তন করা যায়নি।'));
+    } finally {
+      setForceSubmitting(false);
+    }
+  };
+
+  if (mustChangePassword) {
+    return (
+      <div className="min-h-screen w-full bg-[#F4F1EA] text-[#0F172A] flex flex-col items-center justify-center p-4 font-sans">
+        <div className="w-full max-w-md bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] shadow-sm overflow-hidden">
+          <div className="px-6 py-5 bg-[#1E293B] text-[#FCFBF8] flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#FCFBF8]/15 flex items-center justify-center shrink-0">
+                <KeyRound className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-base font-bold font-serif-title truncate">
+                  {t('Set Your Personal Password', 'আপনার ব্যক্তিগত পাসওয়ার্ড সেট করুন')}
+                </h1>
+                <p className="text-[11px] text-[#CBD5E1] truncate">
+                  {user?.name} · {user?.email}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center bg-[#FCFBF8]/10 rounded-lg p-0.5 text-[11px] shrink-0">
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                className={`px-2 py-1 rounded-md font-semibold cursor-pointer ${
+                  lang === 'en' ? 'bg-[#FCFBF8] text-[#0F172A]' : 'text-[#E2E8F0]'
+                }`}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('bn')}
+                className={`px-2 py-1 rounded-md font-semibold font-bengali cursor-pointer ${
+                  lang === 'bn' ? 'bg-[#FCFBF8] text-[#0F172A]' : 'text-[#E2E8F0]'
+                }`}
+              >
+                বাংলা
+              </button>
+            </div>
+          </div>
+
+          <form onSubmit={handleForcePasswordSubmit} className="p-6 space-y-4 text-xs">
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 flex items-start gap-2.5">
+              <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <p className="leading-relaxed">
+                {t(
+                  'For account security, you must replace your temporary password before accessing staff orders or stops.',
+                  'অ্যাকাউন্টের নিরাপত্তার জন্য, কাজ শুরু করার আগে অবশ্যই আপনার অস্থায়ী পাসওয়ার্ডটি পরিবর্তন করতে হবে।'
+                )}
+              </p>
+            </div>
+
+            {forceError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-medium">
+                {forceError}
+              </div>
+            )}
+
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1.5">
+                {t('Temporary Password', 'অস্থায়ী পাসওয়ার্ড')}
+              </label>
+              <input
+                type={forceShowPw ? 'text' : 'password'}
+                required
+                autoComplete="current-password"
+                value={forceCurrentPw}
+                onChange={(e) => setForceCurrentPw(e.target.value)}
+                placeholder={t('Enter the temporary password you signed in with', 'লগইন করা অস্থায়ী পাসওয়ার্ডটি লিখুন')}
+                className="w-full min-h-[44px] px-3.5 py-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B]"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1.5">
+                {t('New Personal Password (min 6 characters)', 'নতুন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)')}
+              </label>
+              <div className="relative">
+                <input
+                  type={forceShowPw ? 'text' : 'password'}
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  value={forceNewPw}
+                  onChange={(e) => setForceNewPw(e.target.value)}
+                  placeholder={t('Choose a strong personal password', 'একটি শক্তিশালী ব্যক্তিগত পাসওয়ার্ড দিন')}
+                  className="w-full min-h-[44px] px-3.5 pr-11 py-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setForceShowPw((v) => !v)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center text-[#475569] hover:text-[#0F172A] cursor-pointer"
+                  aria-label={forceShowPw ? t('Hide passwords', 'পাসওয়ার্ড লুকান') : t('Show passwords', 'পাসওয়ার্ড দেখুন')}
+                >
+                  {forceShowPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-[#0F172A] mb-1.5">
+                {t('Confirm New Password', 'নতুন পাসওয়ার্ড আবার লিখুন')}
+              </label>
+              <input
+                type={forceShowPw ? 'text' : 'password'}
+                required
+                minLength={6}
+                autoComplete="new-password"
+                value={forceConfirmPw}
+                onChange={(e) => setForceConfirmPw(e.target.value)}
+                placeholder={t('Re-enter your new password', 'নতুন পাসওয়ার্ড পুনরায় লিখুন')}
+                className="w-full min-h-[44px] px-3.5 py-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B]"
+              />
+            </div>
+
+            <div className="pt-2 flex flex-col gap-2">
+              <button
+                type="submit"
+                disabled={forceSubmitting}
+                className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 transition-colors"
+              >
+                {forceSubmitting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
+                <span>{t('Update Password & Continue', 'পাসওয়ার্ড সেভ করে প্রবেশ করুন')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#475569] border border-[#DCE0E6] font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>{t('Sign Out', 'লগআউট')}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="desktop-portal-shell h-screen w-full bg-[#F4F1EA] text-[#0F172A] flex flex-col font-sans overflow-hidden">

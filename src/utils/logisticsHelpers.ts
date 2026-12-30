@@ -114,15 +114,27 @@ export function getOrderCashDueInfo(order: any): OrderCashDueInfo {
  * Checks whether a pickup or delivery stop is assigned to the logged-in staff/rider user.
  */
 export function isStopAssignedToUser(item: any, user?: UserProfile | null): boolean {
-  if (!item || !user?.name) return false;
+  if (!item || !user) return false;
+  if (typeof item.isAssignedToMe === 'boolean') return item.isAssignedToMe;
+
+  const assignedId = String(item.assignedRiderId || item.assigned_rider_id || '').trim();
+  if (assignedId && (assignedId === user.id || (user.linkedArtisanId && assignedId === user.linkedArtisanId))) {
+    return true;
+  }
+
   const assigned = String(
     item.assignedRider || item.assigned_rider || item.assignedDeliveryMan?.name || ''
   )
     .trim()
     .toLowerCase();
   if (!assigned) return false;
-  const userName = user.name.trim().toLowerCase();
-  return assigned === userName || assigned.includes(userName) || userName.includes(assigned);
+
+  const candidateNames = [user.name, user.linkedArtisanName]
+    .map((n) => String(n || '').trim().toLowerCase())
+    .filter(Boolean);
+  return candidateNames.some(
+    (candidate) => assigned === candidate || assigned.includes(candidate) || candidate.includes(assigned)
+  );
 }
 
 /**

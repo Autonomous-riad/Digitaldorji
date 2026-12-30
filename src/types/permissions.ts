@@ -28,3 +28,21 @@ export interface GranularPermissions {
   reports: { view: boolean; create: boolean; edit: boolean; delete: boolean };
   settings: { view: boolean; create: boolean; edit: boolean; delete: boolean };
 }
+
+export type StaffCapability =
+  | 'canViewAllLocalStops'
+  | 'canViewCustomerContact'
+  | 'canAssignStaff'
+  | 'canManageAlterations'
+  | 'canReversePayment';
+
+export interface StaffCapabilities {
+  canViewAllLocalStops: boolean;
+  canViewCustomerContact: boolean;
+  canAssignStaff: boolean;
+  canManageAlterations: boolean;
+  canReversePayment: boolean;
+}
+
+export type StaffTemplateKey = 'delivery' | 'workshop' | 'orders' | 'viewer' | 'manager' | 'admin';
+

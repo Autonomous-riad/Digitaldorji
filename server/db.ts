@@ -56,6 +56,11 @@ export interface UserPermissions {
   canManageStaff: boolean;
   staffRole?: 'admin' | 'manager' | 'editor' | 'viewer';
   staffSpecialty?: 'manager' | 'workshop' | 'orders' | 'delivery' | 'auditor';
+  canViewAllLocalStops?: boolean;
+  canViewCustomerContact?: boolean;
+  canAssignStaff?: boolean;
+  canManageAlterations?: boolean;
+  canReversePayment?: boolean;
   modules?: {
     orders?: { view: boolean; create: boolean; edit: boolean; delete: boolean };
     catalog?: { view: boolean; create: boolean; edit: boolean; delete: boolean };
@@ -82,6 +87,9 @@ export interface User {
   active?: boolean;
   title?: string;
   permissions?: UserPermissions;
+  linkedArtisanId?: string | null;
+  mustChangePassword?: boolean;
+  passwordChangedAt?: string | null;
 }
 
 export interface AdminStaff {
@@ -363,7 +371,7 @@ export interface ContactInquiry {
 
 export interface AuditLogEntry {
   id: string;
-  category: 'order' | 'payment' | 'settings' | 'staff' | 'catalog' | 'inquiry' | 'alteration';
+  category: 'order' | 'payment' | 'settings' | 'staff' | 'catalog' | 'inquiry' | 'alteration' | 'security';
   action: string;
   targetId: string;
   targetLabel: string;

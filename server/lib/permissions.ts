@@ -5,26 +5,48 @@ import {
   StaffRoleTier,
   PermissionModule,
   PermissionAction,
-  GranularPermissions
+  GranularPermissions,
+  StaffCapability,
+  StaffCapabilities,
+  StaffTemplateKey
 } from '../../src/types/permissions';
 import {
   DEFAULT_ROLE_PERMISSIONS,
+  STAFF_ROLE_TEMPLATES,
   getStaffRoleTier,
   hasPermission,
-  buildUserPermissions
+  hasStaffCapability,
+  isDeliveryStaffUser,
+  isWorkshopStaffUser,
+  isOrderCoordinatorUser,
+  isManagerUser,
+  buildUserPermissions,
+  buildStaffTemplatePermissions,
+  getDefaultCapabilitiesForSpecialty
 } from '../../src/utils/permissions';
 
 export type {
   StaffRoleTier,
   PermissionModule,
   PermissionAction,
-  GranularPermissions
+  GranularPermissions,
+  StaffCapability,
+  StaffCapabilities,
+  StaffTemplateKey
 };
 export {
   DEFAULT_ROLE_PERMISSIONS,
+  STAFF_ROLE_TEMPLATES,
   getStaffRoleTier,
   hasPermission,
-  buildUserPermissions
+  hasStaffCapability,
+  isDeliveryStaffUser,
+  isWorkshopStaffUser,
+  isOrderCoordinatorUser,
+  isManagerUser,
+  buildUserPermissions,
+  buildStaffTemplatePermissions,
+  getDefaultCapabilitiesForSpecialty
 };
 
 /**
@@ -54,6 +76,30 @@ export function requirePermission(module: PermissionModule, action: PermissionAc
         code: 'PERMISSION_DENIED',
         module,
         action,
+        userRole: user.role,
+        userTier: getStaffRoleTier(user as any)
+      });
+    });
+  };
+}
+
+/**
+ * Express middleware to enforce a fine-grained staff operational capability.
+ */
+export function requireCapability(capability: StaffCapability, errorCode = 'CAPABILITY_DENIED') {
+  return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    requireAuth(req, res, () => {
+      const user = req.user;
+      if (!user) {
+        return res.status(401).json({ error: 'Authentication required' });
+      }
+      if (user.role === 'admin' || hasStaffCapability(user as any, capability)) {
+        return next();
+      }
+      return res.status(403).json({
+        error: `Permission denied: Missing required operational capability (${capability}).`,
+        code: errorCode,
+        capability,
         userRole: user.role,
         userTier: getStaffRoleTier(user as any)
       });
@@ -92,7 +138,7 @@ export function requireAnyPermission(modules: PermissionModule[], action: Permis
 
 /**
  * Express middleware restricting sensitive financial controls (refunds & manual payment settlement)
- * strictly to Shop Master Admin and Manager tier accounts.
+ * strictly to Shop Master Admin and Manager tier accounts (or explicit canReversePayment).
  */
 export function requireAdminOrManager(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   requireAuth(req, res, () => {
@@ -100,7 +146,10 @@ export function requireAdminOrManager(req: AuthenticatedRequest, res: Response, 
     if (!user) {
       return res.status(401).json({ error: 'Authentication required' });
     }
-    if (user.role === 'admin' || (user.role === 'staff' && getStaffRoleTier(user as any) === 'manager')) {
+    if (
+      user.role === 'admin' ||
+      (user.role === 'staff' && (getStaffRoleTier(user as any) === 'manager' || hasStaffCapability(user as any, 'canReversePayment')))
+    ) {
       return next();
     }
     return res.status(403).json({
@@ -172,6 +221,13 @@ export function validateStaffMutation(
       return {
         allowed: false,
         error: 'Privilege escalation forbidden: Only an Admin can grant Staff Management permissions.'
+      };
+    }
+
+    if (mutationData.permissions?.canReversePayment === true) {
+      return {
+        allowed: false,
+        error: 'Privilege escalation forbidden: Only an Admin can grant Payment Reversal permissions.'
       };
     }
   }

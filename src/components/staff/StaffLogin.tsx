@@ -2,10 +2,12 @@ import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
+import { authApi } from '../../services/api';
 import {
   Mail,
   Lock,
   AlertCircle,
+  CheckCircle2,
   ArrowLeft,
   Scissors,
   Eye,
@@ -30,6 +32,13 @@ export const StaffLogin: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Forgot password inline panel state
+  const [forgotMode, setForgotMode] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotSubmitting, setForgotSubmitting] = useState(false);
+  const [forgotNotice, setForgotNotice] = useState('');
+  const [forgotError, setForgotError] = useState('');
+
   const brandName = (shopSettings?.shopName || '').trim() || 'Digital Dorji';
   const brandLogoUrl = !logoFailed && isSafeLogoUrl(shopSettings?.brandLogoUrl) ? shopSettings?.brandLogoUrl : '';
 
@@ -51,6 +60,30 @@ export const StaffLogin: React.FC = () => {
       );
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleForgotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setForgotError('');
+    setForgotNotice('');
+    setForgotSubmitting(true);
+    try {
+      const res = await authApi.staffForgotPassword(forgotEmail.trim());
+      setForgotNotice(
+        lang === 'bn'
+          ? res.messageBn ||
+              'এই ইমেইলে কোনো সক্রিয় স্টাফ অ্যাকাউন্ট থাকলে পাসওয়ার্ড রিসেটের অনুরোধ শপ অ্যাডমিনের কাছে পাঠানো হয়েছে।'
+          : res.message ||
+              'If an active staff account is registered with that email, a password reset request has been sent to the Shop Administrator.'
+      );
+    } catch (err: any) {
+      setForgotError(
+        err.message ||
+          t('Please enter a valid work email address.', 'সঠিক স্টাফ ইমেইল ঠিকানা দিন।')
+      );
+    } finally {
+      setForgotSubmitting(false);
     }
   };
 
@@ -112,79 +145,161 @@ export const StaffLogin: React.FC = () => {
           {t(`${brandName} Staff`, `${brandName} স্টাফ পোর্টাল`)}
         </h1>
         <p className="mt-1.5 text-center text-xs sm:text-sm text-[#475569]">
-          {t(
-            'Log in for workshop tailors, managers, and delivery riders.',
-            'ওয়ার্কশপ কারিগর, ম্যানেজার ও ডেলিভারি রাইডারদের লগইন।'
-          )}
+          {forgotMode
+            ? t(
+                'Request a temporary password reset from the Shop Administrator.',
+                'শপ অ্যাডমিনের কাছে পাসওয়ার্ড রিসেটের অনুরোধ পাঠান।'
+              )
+            : t(
+                'Log in for workshop tailors, managers, and delivery riders.',
+                'ওয়ার্কশপ কারিগর, ম্যানেজার ও ডেলিভারি রাইডারদের লগইন।'
+              )}
         </p>
       </div>
 
       <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-[#FCFBF8] py-7 px-5 sm:px-8 rounded-2xl border border-[#DCE0E6]">
-          {errorMessage && (
-            <div className="mb-5 p-3.5 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-2.5 text-xs text-rose-800 font-medium">
-              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-              <span>{errorMessage}</span>
-            </div>
-          )}
-
-          <form className="space-y-4" onSubmit={handleSubmit}>
-            <div>
-              <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">
-                {t('Staff Email', 'স্টাফ ইমেইল')}
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#64748B]">
-                  <Mail className="w-4 h-4" />
+          {forgotMode ? (
+            <div className="space-y-4">
+              {forgotError && (
+                <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-2.5 text-xs text-rose-800 font-medium">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>{forgotError}</span>
                 </div>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="staff@digitaldorji.com"
-                  className="w-full min-h-[44px] pl-9 pr-3 py-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B] transition-colors"
-                />
-              </div>
-            </div>
+              )}
 
-            <div>
-              <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">
-                {t('Password', 'পাসওয়ার্ড')}
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#64748B]">
-                  <Lock className="w-4 h-4" />
+              {forgotNotice && (
+                <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-start gap-2.5 text-xs text-emerald-900 font-medium">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                  <span>{forgotNotice}</span>
                 </div>
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full min-h-[44px] pl-9 pr-11 py-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B] transition-colors"
-                />
+              )}
+
+              <form className="space-y-4" onSubmit={handleForgotSubmit}>
+                <div>
+                  <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">
+                    {t('Staff Work Email', 'স্টাফ ইমেইল ঠিকানা')}
+                  </label>
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#64748B]">
+                      <Mail className="w-4 h-4" />
+                    </div>
+                    <input
+                      type="email"
+                      required
+                      value={forgotEmail}
+                      onChange={(e) => setForgotEmail(e.target.value)}
+                      placeholder="staff@digitaldorji.com"
+                      className="w-full min-h-[44px] pl-9 pr-3 py-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B] transition-colors"
+                    />
+                  </div>
+                </div>
+
                 <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="absolute inset-y-0 right-1 flex items-center justify-center w-9 text-[#64748B] hover:text-[#0F172A] cursor-pointer"
-                  aria-label={showPassword ? t('Hide password', 'পাসওয়ার্ড লুকান') : t('Show password', 'পাসওয়ার্ড দেখুন')}
+                  type="submit"
+                  disabled={forgotSubmitting}
+                  className="w-full min-h-[46px] py-2.5 px-4 bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-60 text-[#FCFBF8] text-sm font-semibold rounded-xl transition-colors cursor-pointer"
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {forgotSubmitting
+                    ? t('Sending request...', 'অনুরোধ পাঠানো হচ্ছে...')
+                    : t('Request Password Reset', 'পাসওয়ার্ড রিসেট অনুরোধ পাঠান')}
                 </button>
-              </div>
-            </div>
+              </form>
 
-            <button
-              type="submit"
-              disabled={isSubmitting || isLoading}
-              className="w-full min-h-[46px] py-2.5 px-4 bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-60 text-[#FCFBF8] text-sm font-semibold rounded-xl transition-colors cursor-pointer"
-            >
-              {isSubmitting
-                ? t('Logging in...', 'লগইন হচ্ছে...')
-                : t('Log in', 'প্রবেশ করুন')}
-            </button>
-          </form>
+              <button
+                type="button"
+                onClick={() => {
+                  setForgotMode(false);
+                  setForgotError('');
+                  setForgotNotice('');
+                }}
+                className="w-full min-h-[40px] text-xs font-semibold text-[#475569] hover:text-[#0F172A] transition-colors cursor-pointer"
+              >
+                {t('Back to Staff Sign In', 'লগইন ফর্মে ফিরে যান')}
+              </button>
+            </div>
+          ) : (
+            <>
+              {errorMessage && (
+                <div className="mb-5 p-3.5 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-2.5 text-xs text-rose-800 font-medium">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>{errorMessage}</span>
+                </div>
+              )}
+
+              <form className="space-y-4" onSubmit={handleSubmit}>
+                <div>
+                  <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">
+                    {t('Staff Email', 'স্টাফ ইমেইল')}
+                  </label>
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#64748B]">
+                      <Mail className="w-4 h-4" />
+                    </div>
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="staff@digitaldorji.com"
+                      className="w-full min-h-[44px] pl-9 pr-3 py-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B] transition-colors"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-semibold text-[#0F172A]">
+                      {t('Password', 'পাসওয়ার্ড')}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForgotEmail(email);
+                        setForgotError('');
+                        setForgotNotice('');
+                        setForgotMode(true);
+                      }}
+                      className="text-xs font-semibold text-[#334155] hover:text-[#0F172A] underline underline-offset-2 cursor-pointer"
+                    >
+                      {t('Forgot password?', 'পাসওয়ার্ড ভুলে গেছেন?')}
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#64748B]">
+                      <Lock className="w-4 h-4" />
+                    </div>
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full min-h-[44px] pl-9 pr-11 py-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B] transition-colors"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      className="absolute inset-y-0 right-1 flex items-center justify-center w-9 text-[#64748B] hover:text-[#0F172A] cursor-pointer"
+                      aria-label={showPassword ? t('Hide password', 'পাসওয়ার্ড লুকান') : t('Show password', 'পাসওয়ার্ড দেখুন')}
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isSubmitting || isLoading}
+                  className="w-full min-h-[46px] py-2.5 px-4 bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-60 text-[#FCFBF8] text-sm font-semibold rounded-xl transition-colors cursor-pointer"
+                >
+                  {isSubmitting
+                    ? t('Logging in...', 'লগইন হচ্ছে...')
+                    : t('Log in', 'প্রবেশ করুন')}
+                </button>
+              </form>
+            </>
+          )}
         </div>
       </div>
     </div>

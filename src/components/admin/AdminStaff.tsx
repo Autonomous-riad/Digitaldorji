@@ -36,13 +36,17 @@ import {
 import { UserPermissions } from '../../types/auth';
 import {
   StaffRoleTier,
-  GranularPermissions
+  GranularPermissions,
+  StaffCapabilities,
 } from '../../types/permissions';
 import {
   getStaffRoleTier,
   hasPermission,
+  hasStaffCapability,
   DEFAULT_ROLE_PERMISSIONS,
-  isDeliveryStaffUser
+  STAFF_ROLE_TEMPLATES,
+  getDefaultCapabilitiesForSpecialty,
+  isDeliveryStaffUser,
 } from '../../utils/permissions';
 import { buildWhatsAppOrderUrl } from '../../utils/orderMessageTemplates';
 import { PermissionMatrixEditor } from './PermissionMatrixEditor';
@@ -64,19 +68,20 @@ interface ManagedUser {
   avatar?: string;
   active?: boolean;
   permissions?: UserPermissions;
+  linkedArtisanId?: string | null;
+  linkedArtisanName?: string | null;
+  mustChangePassword?: boolean;
   createdAt?: string;
   activeAssigned?: number;
   ordersCompleted?: number;
   workloadBreakdown?: WorkloadBreakdown;
 }
 
-interface CreatedCredentials {
+interface OneTimeTempPassword {
   name: string;
   email: string;
-  password: string;
+  temporaryPassword: string;
   role: 'admin' | 'staff';
-  title: string;
-  phone?: string;
   isPasswordReset?: boolean;
 }
 
@@ -98,24 +103,6 @@ const validatePhoneInput = (raw?: string): { valid: boolean; digits: string } =>
   const digits = cleaned.replace(/\D/g, '');
   const valid = /^[+\d\s\-()]+$/.test(cleaned) && digits.length >= 7 && digits.length <= 15;
   return { valid, digits };
-};
-
-const generateSecureStaffPassword = (): string => {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
-  const length = 8;
-  let suffix = '';
-  if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
-    const randomBytes = new Uint32Array(length);
-    window.crypto.getRandomValues(randomBytes);
-    for (let i = 0; i < length; i++) {
-      suffix += chars.charAt(randomBytes[i] % chars.length);
-    }
-  } else {
-    for (let i = 0; i < length; i++) {
-      suffix += chars.charAt((Date.now() + i * 31) % chars.length);
-    }
-  }
-  return `Dorji@${suffix}`;
 };
 
 const formatWorkloadBreakdown = (
@@ -203,8 +190,8 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
   const [userFilter, setUserFilter] = useState<UserRoleFilter>('all');
   const [activeOnlyFilter, setActiveOnlyFilter] = useState(false);
 
-  // Newly created credentials quick-copy banner
-  const [createdCredentials, setCreatedCredentials] = useState<CreatedCredentials | null>(null);
+  // One-time temporary password reveal modal (never persisted, shown once only)
+  const [oneTimeTempPassword, setOneTimeTempPassword] = useState<OneTimeTempPassword | null>(null);
 
   // User Add/Edit Modal State
   const [showUserModal, setShowUserModal] = useState(false);
@@ -213,13 +200,16 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
     name: string;
     email: string;
     password: string;
+    autoGeneratePassword: boolean;
     title: string;
     phone: string;
+    linkedArtisanId: string;
     role: 'admin' | 'staff';
     active: boolean;
     staffRole: StaffRoleTier;
     staffSpecialty?: 'manager' | 'workshop' | 'orders' | 'delivery' | 'auditor';
     modules: GranularPermissions;
+    capabilities: StaffCapabilities;
     canFollowUpOrders: boolean;
     canManageCustomizations: boolean;
     canManageCatalog: boolean;
@@ -228,17 +218,20 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
     name: '',
     email: '',
     password: '',
-    title: 'Workshop Production Staff',
+    autoGeneratePassword: true,
+    title: STAFF_ROLE_TEMPLATES.workshop.defaultTitle,
     phone: '',
+    linkedArtisanId: '',
     role: 'staff',
     active: true,
-    staffRole: 'editor',
-    staffSpecialty: 'workshop',
-    modules: { ...DEFAULT_ROLE_PERMISSIONS.editor },
+    staffRole: STAFF_ROLE_TEMPLATES.workshop.staffRole,
+    staffSpecialty: STAFF_ROLE_TEMPLATES.workshop.staffSpecialty,
+    modules: { ...STAFF_ROLE_TEMPLATES.workshop.modules },
+    capabilities: { ...STAFF_ROLE_TEMPLATES.workshop.capabilities },
     canFollowUpOrders: true,
-    canManageCustomizations: true,
-    canManageCatalog: true,
-    canManageStaff: false
+    canManageCustomizations: false,
+    canManageCatalog: false,
+    canManageStaff: false,
   });
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [savingUser, setSavingUser] = useState(false);
@@ -246,14 +239,11 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
   const [selectedRoleCard, setSelectedRoleCard] = useState<'manager' | 'delivery' | 'followup' | 'editor' | 'viewer' | 'admin'>('editor');
   const [portalBarExpanded, setPortalBarExpanded] = useState(false);
 
-  // Quick 1-Tap Password Reset Modal State
+  // Quick Password Reset Modal State (auto-generate one-time temp password OR masked manual input)
   const [resetPasswordUser, setResetPasswordUser] = useState<ManagedUser | null>(null);
+  const [resetAutoGenerate, setResetAutoGenerate] = useState(true);
   const [resetPasswordValue, setResetPasswordValue] = useState('');
   const [resettingPassword, setResettingPassword] = useState(false);
-
-  const generateQuickPassword = () => {
-    setUserFormData(prev => ({ ...prev, password: generateSecureStaffPassword() }));
-  };
 
   const fetchStaff = async () => {
     setStaffLoading(true);
@@ -292,110 +282,43 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
     fetchUsers();
   }, [currentUser?.id]);
 
-  // Role Preset Helper
+  // Role Preset Helper (Canonical Least-Privilege Staff Templates)
   const applyUserPreset = (preset: 'manager' | 'viewer' | 'editor' | 'admin' | 'followup' | 'delivery') => {
-    if (preset === 'manager') {
-      setSelectedRoleCard('manager');
-      setUserFormData(prev => ({
-        ...prev,
-        title: 'Product & Store Manager',
-        role: 'staff',
-        staffRole: 'manager',
-        staffSpecialty: 'manager',
-        modules: { ...DEFAULT_ROLE_PERMISSIONS.manager },
-        canFollowUpOrders: true,
-        canManageCustomizations: true,
-        canManageCatalog: true,
-        canManageStaff: false
-      }));
-    } else if (preset === 'delivery') {
-      setSelectedRoleCard('delivery');
-      const deliveryMods: GranularPermissions = {
-        orders: { view: true, create: false, edit: true, delete: false },
-        catalog: { view: false, create: false, edit: false, delete: false },
-        readyMade: { view: false, create: false, edit: false, delete: false },
-        customers: { view: false, create: false, edit: false, delete: false },
-        staff: { view: false, create: false, edit: false, delete: false, manage: false },
-        reports: { view: false, create: false, edit: false, delete: false },
-        settings: { view: false, create: false, edit: false, delete: false }
-      };
-      setUserFormData(prev => ({
-        ...prev,
-        title: `Local Delivery & Pickup Staff (${radiusKm}km Zone)`,
-        role: 'staff',
-        staffRole: 'editor',
-        staffSpecialty: 'delivery',
-        modules: deliveryMods,
-        canFollowUpOrders: true,
-        canManageCustomizations: false,
-        canManageCatalog: false,
-        canManageStaff: false
-      }));
-    } else if (preset === 'viewer') {
-      setSelectedRoleCard('viewer');
-      setUserFormData(prev => ({
-        ...prev,
-        title: 'Auditor & Floor Observer (View-Only)',
-        role: 'staff',
-        staffRole: 'viewer',
-        staffSpecialty: 'auditor',
-        modules: { ...DEFAULT_ROLE_PERMISSIONS.viewer },
-        canFollowUpOrders: false,
-        canManageCustomizations: false,
-        canManageCatalog: false,
-        canManageStaff: false
-      }));
-    } else if (preset === 'editor') {
-      setSelectedRoleCard('editor');
-      setUserFormData(prev => ({
-        ...prev,
-        title: 'Workshop Production Staff',
-        role: 'staff',
-        staffRole: 'editor',
-        staffSpecialty: 'workshop',
-        modules: { ...DEFAULT_ROLE_PERMISSIONS.editor },
-        canFollowUpOrders: true,
-        canManageCustomizations: true,
-        canManageCatalog: true,
-        canManageStaff: false
-      }));
-    } else if (preset === 'followup') {
-      setSelectedRoleCard('followup');
-      setUserFormData(prev => ({
-        ...prev,
-        title: 'Order Follow-up Coordinator',
-        role: 'staff',
-        staffRole: 'editor',
-        staffSpecialty: 'orders',
-        modules: {
-          ...DEFAULT_ROLE_PERMISSIONS.editor,
-          catalog: { view: true, create: false, edit: false, delete: false },
-          readyMade: { view: true, create: false, edit: false, delete: false }
-        },
-        canFollowUpOrders: true,
-        canManageCustomizations: false,
-        canManageCatalog: false,
-        canManageStaff: false
-      }));
-    } else if (preset === 'admin') {
-      setSelectedRoleCard('admin');
-      setUserFormData(prev => ({
-        ...prev,
-        title: 'Shop Master Admin',
-        role: 'admin',
-        staffRole: 'admin',
-        staffSpecialty: undefined,
-        modules: { ...DEFAULT_ROLE_PERMISSIONS.admin },
-        canFollowUpOrders: true,
-        canManageCustomizations: true,
-        canManageCatalog: true,
-        canManageStaff: true
-      }));
-    }
+    const templateKey =
+      preset === 'followup' ? 'orders' : preset === 'editor' ? 'workshop' : preset;
+    const tpl = STAFF_ROLE_TEMPLATES[templateKey];
+    setSelectedRoleCard(preset);
+    setUserFormData(prev => ({
+      ...prev,
+      title:
+        preset === 'delivery'
+          ? `Local Delivery & Pickup Staff (${radiusKm}km Zone)`
+          : tpl.defaultTitle,
+      role: tpl.role,
+      staffRole: tpl.staffRole,
+      staffSpecialty: tpl.staffSpecialty,
+      modules: {
+        orders: { ...tpl.modules.orders },
+        catalog: { ...tpl.modules.catalog },
+        readyMade: { ...tpl.modules.readyMade },
+        customers: { ...tpl.modules.customers },
+        staff: { ...tpl.modules.staff },
+        reports: { ...tpl.modules.reports },
+        settings: { ...tpl.modules.settings },
+      },
+      capabilities: { ...tpl.capabilities },
+      canFollowUpOrders: Boolean(tpl.modules.orders.edit),
+      canManageCustomizations: Boolean(tpl.modules.catalog.edit),
+      canManageCatalog: Boolean(
+        tpl.modules.catalog.create || tpl.modules.readyMade.create || tpl.modules.readyMade.edit
+      ),
+      canManageStaff: Boolean(tpl.staffRole === 'admin' || tpl.modules.staff.manage),
+    }));
   };
 
   const handleOpenAddUser = () => {
     if (!canCreateStaff) return;
+    const tpl = STAFF_ROLE_TEMPLATES.workshop;
     setEditingUserId(null);
     setShowAdvancedPerms(false);
     setSelectedRoleCard('editor');
@@ -403,17 +326,20 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
       name: '',
       email: '',
       password: '',
-      title: 'Workshop Production Staff',
+      autoGeneratePassword: true,
+      title: tpl.defaultTitle,
       phone: '',
+      linkedArtisanId: '',
       role: 'staff',
       active: true,
-      staffRole: 'editor',
-      staffSpecialty: 'workshop',
-      modules: { ...DEFAULT_ROLE_PERMISSIONS.editor },
-      canFollowUpOrders: true,
-      canManageCustomizations: true,
-      canManageCatalog: true,
-      canManageStaff: false
+      staffRole: tpl.staffRole,
+      staffSpecialty: tpl.staffSpecialty,
+      modules: { ...tpl.modules },
+      capabilities: { ...tpl.capabilities },
+      canFollowUpOrders: Boolean(tpl.modules.orders.edit),
+      canManageCustomizations: Boolean(tpl.modules.catalog.edit),
+      canManageCatalog: Boolean(tpl.modules.catalog.create || tpl.modules.readyMade.edit),
+      canManageStaff: false,
     });
     setShowUserModal(true);
   };
@@ -421,15 +347,7 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
   const openCreateLoginFromArtisan = (member: any) => {
     if (!canCreateStaff) return;
     const isRider = /rider|delivery|pickup/i.test(String(member.role || ''));
-    const deliveryMods: GranularPermissions = {
-      orders: { view: true, create: false, edit: true, delete: false },
-      catalog: { view: false, create: false, edit: false, delete: false },
-      readyMade: { view: false, create: false, edit: false, delete: false },
-      customers: { view: false, create: false, edit: false, delete: false },
-      staff: { view: false, create: false, edit: false, delete: false, manage: false },
-      reports: { view: false, create: false, edit: false, delete: false },
-      settings: { view: false, create: false, edit: false, delete: false }
-    };
+    const tpl = isRider ? STAFF_ROLE_TEMPLATES.delivery : STAFF_ROLE_TEMPLATES.workshop;
 
     setEditingUserId(null);
     setShowAdvancedPerms(false);
@@ -437,20 +355,23 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
     setUserFormData({
       name: String(member.name || '').trim(),
       email: '',
-      password: generateSecureStaffPassword(),
+      password: '',
+      autoGeneratePassword: true,
       title: isRider
         ? `Local Delivery & Pickup Staff (${radiusKm}km Zone)`
-        : String(member.role || 'Workshop Production Staff'),
+        : String(member.role || tpl.defaultTitle),
       phone: String(member.phone || '').trim(),
+      linkedArtisanId: String(member.id || ''),
       role: 'staff',
       active: member.active !== false,
-      staffRole: 'editor',
-      staffSpecialty: isRider ? 'delivery' : 'workshop',
-      modules: isRider ? deliveryMods : { ...DEFAULT_ROLE_PERMISSIONS.editor },
-      canFollowUpOrders: true,
-      canManageCustomizations: !isRider,
-      canManageCatalog: !isRider,
-      canManageStaff: false
+      staffRole: tpl.staffRole,
+      staffSpecialty: tpl.staffSpecialty,
+      modules: { ...tpl.modules },
+      capabilities: { ...tpl.capabilities },
+      canFollowUpOrders: Boolean(tpl.modules.orders.edit),
+      canManageCustomizations: Boolean(tpl.modules.catalog.edit),
+      canManageCatalog: Boolean(tpl.modules.catalog.create || tpl.modules.readyMade.edit),
+      canManageStaff: false,
     });
     setShowUserModal(true);
   };
@@ -462,32 +383,42 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
       return;
     }
     setResetPasswordUser(u);
-    setResetPasswordValue(generateSecureStaffPassword());
+    setResetAutoGenerate(true);
+    setResetPasswordValue('');
   };
 
   const handleQuickPasswordReset = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!resetPasswordUser) return;
-    const nextPassword = resetPasswordValue.trim();
-    if (nextPassword.length < 6) {
-      toast.error(t('Password must be at least 6 characters.', 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।'));
+    if (!resetAutoGenerate && resetPasswordValue.trim().length < 6) {
+      toast.error(t('Temporary password must be at least 6 characters.', 'অস্থায়ী পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।'));
       return;
     }
     setResettingPassword(true);
     try {
-      await adminApi.updateUser(resetPasswordUser.id, { password: nextPassword });
-      setCreatedCredentials({
-        name: resetPasswordUser.name,
-        email: resetPasswordUser.email,
-        password: nextPassword,
-        role: resetPasswordUser.role === 'admin' ? 'admin' : 'staff',
-        title: resetPasswordUser.title || getRoleDisplay(resetPasswordUser),
-        phone: resetPasswordUser.phone || '',
-        isPasswordReset: true
-      });
+      const res = await adminApi.resetUserPassword(
+        resetPasswordUser.id,
+        resetAutoGenerate ? { autoGenerate: true } : { password: resetPasswordValue.trim() }
+      );
+      if (res?.temporaryPassword) {
+        setOneTimeTempPassword({
+          name: resetPasswordUser.name,
+          email: resetPasswordUser.email,
+          temporaryPassword: res.temporaryPassword,
+          role: resetPasswordUser.role === 'admin' ? 'admin' : 'staff',
+          isPasswordReset: true,
+        });
+      }
       setResetPasswordUser(null);
       setResetPasswordValue('');
-      toast.success(t('Password updated & old sessions signed out.', 'পাসওয়ার্ড আপডেট হয়েছে ও আগের সেশন লগআউট হয়েছে।'));
+      setResetAutoGenerate(true);
+      fetchUsers();
+      toast.success(
+        t(
+          'Password reset. Previous sessions signed out; staff must change password on next sign-in.',
+          'পাসওয়ার্ড রিসেট হয়েছে। আগের সব সেশন লগআউট হয়েছে এবং পরবর্তী লগইনে নতুন পাসওয়ার্ড দিতে হবে।'
+        )
+      );
     } catch (err: any) {
       toast.error(err?.message || t('Failed to reset password.', 'পাসওয়ার্ড রিসেট করা যায়নি।'));
     } finally {
@@ -522,6 +453,30 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
         }
       : { ...tierDefaults };
 
+    const defaultCaps = getDefaultCapabilitiesForSpecialty(resolvedTier, u.permissions?.staffSpecialty);
+    const existingCapabilities: StaffCapabilities = {
+      canViewAllLocalStops:
+        typeof u.permissions?.canViewAllLocalStops === 'boolean'
+          ? u.permissions.canViewAllLocalStops
+          : defaultCaps.canViewAllLocalStops,
+      canViewCustomerContact:
+        typeof u.permissions?.canViewCustomerContact === 'boolean'
+          ? u.permissions.canViewCustomerContact
+          : defaultCaps.canViewCustomerContact,
+      canAssignStaff:
+        typeof u.permissions?.canAssignStaff === 'boolean'
+          ? u.permissions.canAssignStaff
+          : defaultCaps.canAssignStaff,
+      canManageAlterations:
+        typeof u.permissions?.canManageAlterations === 'boolean'
+          ? u.permissions.canManageAlterations
+          : defaultCaps.canManageAlterations,
+      canReversePayment:
+        typeof u.permissions?.canReversePayment === 'boolean'
+          ? u.permissions.canReversePayment
+          : defaultCaps.canReversePayment,
+    };
+
     if (resolvedTier === 'admin') {
       setSelectedRoleCard('admin');
     } else if (resolvedTier === 'manager' || u.permissions?.staffSpecialty === 'manager') {
@@ -540,13 +495,16 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
       name: u.name || '',
       email: u.email || '',
       password: '',
+      autoGeneratePassword: false,
       title: u.title || '',
       phone: u.phone || '',
+      linkedArtisanId: u.linkedArtisanId || '',
       role: u.role === 'admin' ? 'admin' : 'staff',
       active: u.active !== false,
       staffRole: resolvedTier,
       staffSpecialty: u.permissions?.staffSpecialty,
       modules: existingModules,
+      capabilities: existingCapabilities,
       canFollowUpOrders: existingModules.orders.edit,
       canManageCustomizations: existingModules.catalog.edit,
       canManageCatalog: Boolean(existingModules.catalog.create || existingModules.catalog.edit),
@@ -563,8 +521,8 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
     }
 
     const trimmedPw = userFormData.password.trim();
-    if (!editingUserId && trimmedPw.length < 6) {
-      toast.error(t('Password must be at least 6 characters.', 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।'));
+    if (!editingUserId && !userFormData.autoGeneratePassword && trimmedPw.length < 6) {
+      toast.error(t('Temporary password must be at least 6 characters.', 'অস্থায়ী পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।'));
       return;
     }
     if (editingUserId && trimmedPw.length > 0 && trimmedPw.length < 6) {
@@ -610,7 +568,12 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
           userFormData.modules.readyMade.create ||
           userFormData.modules.readyMade.edit
         ),
-        canManageStaff: Boolean(userFormData.staffRole === 'admin' || userFormData.modules.staff.manage)
+        canManageStaff: Boolean(userFormData.staffRole === 'admin' || userFormData.modules.staff.manage),
+        canViewAllLocalStops: Boolean(userFormData.capabilities.canViewAllLocalStops),
+        canViewCustomerContact: Boolean(userFormData.capabilities.canViewCustomerContact),
+        canAssignStaff: Boolean(userFormData.capabilities.canAssignStaff),
+        canManageAlterations: Boolean(userFormData.capabilities.canManageAlterations),
+        canReversePayment: Boolean(userFormData.capabilities.canReversePayment),
       };
 
       if (editingUserId) {
@@ -619,44 +582,46 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
           name: userFormData.name.trim(),
           title: userFormData.title.trim(),
           phone: userFormData.phone.trim(),
+          linkedArtisanId: userFormData.linkedArtisanId || null,
           role: isSelf || isPrimaryOwner ? undefined : userFormData.role,
           active: isSelf || isPrimaryOwner ? undefined : userFormData.active,
           ...(updatedPassword ? { password: updatedPassword } : {}),
           permissions: isSelf || isPrimaryOwner ? undefined : payloadPermissions
         });
-        if (updatedPassword) {
-          setCreatedCredentials({
-            name: userFormData.name.trim(),
-            email: userFormData.email.trim().toLowerCase(),
-            password: updatedPassword,
-            role: userFormData.role,
-            title: userFormData.title.trim(),
-            phone: userFormData.phone.trim(),
-            isPasswordReset: true
-          });
-        }
-        toast.success(t('Team member updated!', 'স্টাফের তথ্য ও পারমিশন আপডেট হয়েছে!'));
+        toast.success(
+          updatedPassword
+            ? t('Team member updated! They must change password on next sign-in.', 'স্টাফ আপডেট হয়েছে! পরবর্তী লগইনে নতুন পাসওয়ার্ড দিতে হবে।')
+            : t('Team member updated!', 'স্টাফের তথ্য ও পারমিশন আপডেট হয়েছে!')
+        );
       } else {
-        const plainPassword = userFormData.password.trim();
-        await adminApi.addUser({
+        const res = await adminApi.addUser({
           name: userFormData.name.trim(),
           email: userFormData.email.trim(),
-          password: plainPassword,
+          ...(userFormData.autoGeneratePassword
+            ? { autoGeneratePassword: true }
+            : { password: trimmedPw }),
           title: userFormData.title.trim(),
           phone: userFormData.phone.trim(),
+          linkedArtisanId: userFormData.linkedArtisanId || null,
           role: userFormData.role,
           active: userFormData.active,
           permissions: payloadPermissions
         });
-        setCreatedCredentials({
-          name: userFormData.name.trim(),
-          email: userFormData.email.trim().toLowerCase(),
-          password: plainPassword,
-          role: userFormData.role,
-          title: userFormData.title.trim(),
-          phone: userFormData.phone.trim()
-        });
-        toast.success(t('New staff account created!', 'নতুন স্টাফ অ্যাকাউন্ট তৈরি হয়েছে!'));
+        if (res?.temporaryPassword) {
+          setOneTimeTempPassword({
+            name: userFormData.name.trim(),
+            email: userFormData.email.trim().toLowerCase(),
+            temporaryPassword: res.temporaryPassword,
+            role: userFormData.role,
+            isPasswordReset: false,
+          });
+        }
+        toast.success(
+          t(
+            'Staff account created! Staff must set a personal password on first sign-in.',
+            'নতুন স্টাফ অ্যাকাউন্ট তৈরি হয়েছে! প্রথম লগইনে পাসওয়ার্ড পরিবর্তন করতে হবে।'
+          )
+        );
       }
 
       setShowUserModal(false);
@@ -671,32 +636,15 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
     }
   };
 
-  const buildCredentialsShareText = (creds: CreatedCredentials): string => {
-    const portalPath = creds.role === 'admin' ? '/Autonomous' : '/staff';
-    const portalUrl =
-      typeof window !== 'undefined'
-        ? `${window.location.origin}${portalPath}`
-        : portalPath;
-    return [
-      `${shopSettings?.shopName || 'Digital Dorji'} - ${creds.role === 'admin' ? 'অ্যাডমিন লগইন তথ্য' : 'স্টাফ লগইন তথ্য'}`,
-      `নাম: ${creds.name}`,
-      `পোর্টাল লিংক: ${portalUrl}`,
-      `ইমেইল: ${creds.email}`,
-      `পাসওয়ার্ড: ${creds.password}`,
-    ].join('\n');
-  };
-
-  const buildCredentialsWhatsAppHref = (creds: CreatedCredentials): string => {
-    const text = buildCredentialsShareText(creds);
-    const directUrl = buildWhatsAppOrderUrl(creds.phone, text);
-    if (directUrl) return directUrl;
-    return `https://wa.me/?text=${encodeURIComponent(text)}`;
-  };
-
-  const handleCopyCreatedCredentials = () => {
-    if (!createdCredentials) return;
-    navigator.clipboard?.writeText(buildCredentialsShareText(createdCredentials));
-    toast.success(t('Login credentials copied! Ready to paste in WhatsApp.', 'লগইন তথ্য কপি হয়েছে! এখন হোয়াটসঅ্যাপে পাঠাতে পারবেন।'));
+  const handleCopyOneTimePassword = () => {
+    if (!oneTimeTempPassword) return;
+    navigator.clipboard?.writeText(oneTimeTempPassword.temporaryPassword);
+    toast.success(
+      t(
+        'Temporary password copied. Share securely — it will not be shown again.',
+        'অস্থায়ী পাসওয়ার্ড কপি হয়েছে। নিরাপদ মাধ্যমে দিন — এটি আর দেখানো হবে না।'
+      )
+    );
   };
 
   const handleToggleUserActive = async (targetUser: ManagedUser) => {
@@ -918,20 +866,31 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
       return t('Full access to all modules & settings', 'সব মডিউল ও সেটিংসে পূর্ণ এক্সেস');
     }
     if (isDeliveryStaffUser(u)) {
-      return t(
-        'Auto-synced to Pickups, Delivery & Alterations · Local stops only',
-        'পিকআপ, ডেলিভারি ও অল্টারেশনে অটো-সিঙ্কড · লোকাল স্টপ এক্সেস'
-      );
+      const extras: string[] = [];
+      if (hasStaffCapability(u, 'canViewAllLocalStops')) extras.push(t('Dispatch Cover', 'অল লোকাল'));
+      if (hasStaffCapability(u, 'canManageAlterations')) extras.push(t('Alterations', 'অলটারেশন'));
+      return extras.length > 0
+        ? `${t('Assigned local stops', 'নির্ধারিত লোকাল স্টপ')} · ${extras.join(' · ')}`
+        : t('Assigned local pickups & deliveries only', 'শুধু নির্ধারিত লোকাল পিকআপ ও ডেলিভারি');
     }
     if (tier === 'viewer') {
-      return t('Read-only access to orders, catalog & reports', 'অর্ডার, ক্যাটালগ ও রিপোর্ট শুধু দেখার অনুমতি');
+      return t('Read-only access to orders & catalog (contact redacted)', 'অর্ডার ও ক্যাটালগ শুধু দেখার অনুমতি (গ্রাহকের নম্বর গোপন)');
+    }
+    if (u.permissions?.staffSpecialty === 'workshop') {
+      return t(
+        'Own workshop jobs & measurements · No customer list, pricing edits, or payment reversal',
+        'নিজের ওয়ার্কশপ কাজ ও মাপ · গ্রাহক তালিকা, দাম এডিট বা পেমেন্ট রিভার্স নয়'
+      );
     }
     const items: string[] = [];
     if (u.permissions?.modules?.orders?.edit ?? u.permissions?.canFollowUpOrders) {
       items.push(t('Orders', 'অর্ডার'));
     }
-    if (u.permissions?.modules?.catalog?.edit ?? u.permissions?.canManageCustomizations) {
-      items.push(t('Customizations', 'কাস্টমাইজেশন'));
+    if (hasStaffCapability(u, 'canAssignStaff')) {
+      items.push(t('Assign Staff', 'স্টাফ অ্যাসাইন'));
+    }
+    if (hasStaffCapability(u, 'canManageAlterations')) {
+      items.push(t('Alterations', 'অলটারেশন'));
     }
     if (
       u.permissions?.modules?.catalog?.create ||
@@ -1027,60 +986,7 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
         </div>
       )}
 
-      {/* Newly Created / Password-Reset Credentials Banner (Visible on Both Tabs) */}
-      {createdCredentials && (
-        <div className="p-3.5 sm:p-4 bg-emerald-50 border border-emerald-200 rounded-2xl space-y-3">
-          <div className="flex items-start justify-between gap-2.5">
-            <div className="flex items-start gap-2.5 min-w-0">
-              <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
-              <div className="min-w-0">
-                <h3 className="text-xs sm:text-sm font-bold text-emerald-950">
-                  {createdCredentials.isPasswordReset
-                    ? t('Password Updated — Share New Login Details', 'নতুন পাসওয়ার্ড সেট হয়েছে — লগইন তথ্য শেয়ার করুন')
-                    : t('Account Created — Share Login Details', 'নতুন অ্যাকাউন্ট তৈরি হয়েছে — লগইন তথ্য শেয়ার করুন')}
-                </h3>
-                <p className="text-xs text-emerald-900 mt-0.5 break-all">
-                  <strong>{createdCredentials.name}</strong> ({createdCredentials.title}) ·{' '}
-                  <span className="font-mono">{createdCredentials.email}</span> ·{' '}
-                  {t('Password:', 'পাসওয়ার্ড:')}{' '}
-                  <span className="font-mono font-bold">{createdCredentials.password}</span>
-                </p>
-                <p className="text-[11px] text-emerald-800 mt-0.5 font-mono">
-                  {t('Portal:', 'পোর্টাল:')}{' '}
-                  {createdCredentials.role === 'admin' ? '/Autonomous' : '/staff'}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setCreatedCredentials(null)}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center text-emerald-800 hover:bg-emerald-100 rounded-xl cursor-pointer shrink-0"
-              aria-label={t('Dismiss', 'বন্ধ করুন')}
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <a
-              href={buildCredentialsWhatsAppHref(createdCredentials)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap transition-colors"
-            >
-              <MessageCircle className="w-4 h-4 shrink-0" />
-              <span>{t('Send via WhatsApp', 'হোয়াটসঅ্যাপে পাঠান')}</span>
-            </a>
-            <button
-              type="button"
-              onClick={handleCopyCreatedCredentials}
-              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-100/70 text-emerald-900 border border-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
-            >
-              <Copy className="w-4 h-4 shrink-0" />
-              <span>{t('Copy Details', 'তথ্য কপি করুন')}</span>
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Security note: Temporary passwords are never shown in persistent banners or shared over WhatsApp. */}
 
       {/* ========================================================
           TAB 1: TEAM ACCOUNTS & PERMISSIONS
@@ -1388,6 +1294,28 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                             <span className={isActive ? 'text-emerald-700 font-semibold' : 'text-rose-700 font-semibold'}>
                               {isActive ? t('Active', 'সচল') : t('Suspended', 'নিষ্ক্রিয়')}
                             </span>
+                            {u.mustChangePassword && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="text-amber-800 font-semibold">
+                                  {t('Must change password', 'পাসওয়ার্ড পরিবর্তন বাকি')}
+                                </span>
+                              </>
+                            )}
+                            {u.role === 'staff' && (isDeliveryStaffUser(u) || u.permissions?.staffSpecialty === 'workshop' || getStaffRoleTier(u) === 'editor') && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                {u.linkedArtisanId || u.linkedArtisanName ? (
+                                  <span className="text-emerald-800 font-semibold">
+                                    {t('Linked:', 'লিংকড:')} {u.linkedArtisanName || u.linkedArtisanId}
+                                  </span>
+                                ) : (
+                                  <span className="text-amber-800 font-semibold">
+                                    {t('Not linked to artisan/rider', 'কারিগর/রাইডার লিংক নেই')}
+                                  </span>
+                                )}
+                              </>
+                            )}
                             {u.title && (
                               <>
                                 <span aria-hidden="true">·</span>
@@ -1685,11 +1613,20 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                             <span className={member.active ? 'text-emerald-700' : 'text-amber-700'}>
                               {member.active ? t('On Duty', 'ডিউটিতে আছেন') : t('On Leave', 'ছুটিতে আছেন')}
                             </span>
-                            {member.hasLoginAccount && (
+                            {member.isLinked || member.hasLoginAccount ? (
                               <>
                                 <span aria-hidden="true">·</span>
-                                <span className="text-[#1E293B]">
-                                  {t('Login Active', 'লগইন চালু')}
+                                <span className="text-emerald-800 font-semibold">
+                                  {member.linkedUserName
+                                    ? `${t('Linked:', 'লিংকড:')} ${member.linkedUserName}`
+                                    : t('Login Linked', 'লগইন লিংকড')}
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="text-amber-800 font-semibold">
+                                  {t('Not linked', 'লিংক করা নেই')}
                                 </span>
                               </>
                             )}
@@ -2048,37 +1985,73 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                       </div>
 
                       <div>
-                        <div className="flex items-center justify-between mb-1.5">
-                          <label className="text-[#0F172A] font-semibold">
-                            {editingUserId
-                              ? t('New Password (optional)', 'নতুন পাসওয়ার্ড (ঐচ্ছিক)')
-                              : t('Password (min 6 chars)', 'পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)')} {!editingUserId && <span className="text-rose-600">*</span>}
-                          </label>
-                          <button
-                            type="button"
-                            onClick={generateQuickPassword}
-                            className="text-[11px] font-bold text-[#1E293B] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <KeyRound className="w-3.5 h-3.5" />
-                            <span>{t('Auto-Generate', 'অটো তৈরি')}</span>
-                          </button>
-                        </div>
-                        <input
-                          type="text"
-                          required={!editingUserId}
-                          minLength={editingUserId ? undefined : 6}
-                          value={userFormData.password}
-                          onChange={e => setUserFormData({ ...userFormData, password: e.target.value })}
-                          placeholder={
-                            editingUserId
-                              ? t('Leave blank to keep unchanged', 'অপরিবর্তিত রাখতে খালি রাখুন')
-                              : t('Min 6 chars or auto-generate', 'কমপক্ষে ৬ অক্ষর বা অটো তৈরি করুন')
-                          }
-                          className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm sm:text-xs text-[#0F172A] font-mono placeholder:text-[#64748B] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B]"
-                        />
+                        <label className="block text-[#0F172A] font-semibold mb-1.5">
+                          {editingUserId
+                            ? t('Reset Temporary Password (optional)', 'অস্থায়ী পাসওয়ার্ড পরিবর্তন (ঐচ্ছিক)')
+                            : t('Temporary Password', 'অস্থায়ী পাসওয়ার্ড')}{' '}
+                          {!editingUserId && <span className="text-rose-600">*</span>}
+                        </label>
+                        {!editingUserId && (
+                          <div className="flex items-center gap-2 mb-2 text-[11px]">
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold text-[#1E293B]">
+                              <input
+                                type="radio"
+                                name="pwMode"
+                                checked={userFormData.autoGeneratePassword}
+                                onChange={() =>
+                                  setUserFormData((prev) => ({
+                                    ...prev,
+                                    autoGeneratePassword: true,
+                                    password: '',
+                                  }))
+                                }
+                                className="accent-[#1E293B]"
+                              />
+                              <span>{t('Auto-generate one-time (Recommended)', 'অটো-জেনারেট ওয়ান-টাইম (প্রস্তাবিত)')}</span>
+                            </label>
+                            <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold text-[#475569]">
+                              <input
+                                type="radio"
+                                name="pwMode"
+                                checked={!userFormData.autoGeneratePassword}
+                                onChange={() =>
+                                  setUserFormData((prev) => ({
+                                    ...prev,
+                                    autoGeneratePassword: false,
+                                  }))
+                                }
+                                className="accent-[#1E293B]"
+                              />
+                              <span>{t('Enter manually', 'নিজে লিখুন')}</span>
+                            </label>
+                          </div>
+                        )}
+                        {!editingUserId && userFormData.autoGeneratePassword ? (
+                          <div className="min-h-[44px] px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950 font-medium">
+                            {t(
+                              'A strong temporary password will be generated and shown once after creation. Staff must change it on first sign-in.',
+                              'তৈরির পর একবারের জন্য একটি শক্তিশালী অস্থায়ী পাসওয়ার্ড দেখানো হবে। প্রথম লগইনে স্টাফকে এটি পরিবর্তন করতে হবে।'
+                            )}
+                          </div>
+                        ) : (
+                          <input
+                            type="password"
+                            autoComplete="new-password"
+                            required={!editingUserId && !userFormData.autoGeneratePassword}
+                            minLength={editingUserId ? undefined : 6}
+                            value={userFormData.password}
+                            onChange={e => setUserFormData({ ...userFormData, password: e.target.value })}
+                            placeholder={
+                              editingUserId
+                                ? t('Leave blank to keep current password', 'অপরিবর্তিত রাখতে খালি রাখুন')
+                                : t('Min 6 characters (masked)', 'কমপক্ষে ৬ অক্ষর লিখুন')
+                            }
+                            className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm sm:text-xs text-[#0F172A] font-mono placeholder:text-[#64748B] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B]"
+                          />
+                        )}
                       </div>
 
-                      <div className="sm:col-span-2">
+                      <div>
                         <label className="block text-[#0F172A] font-semibold mb-1.5">
                           {t('Designation / Job Title', 'পদবী / দায়িত্ব')}
                         </label>
@@ -2090,6 +2063,34 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                           className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B]"
                         />
                       </div>
+
+                      {userFormData.role === 'staff' && (
+                        <div>
+                          <label className="block text-[#0F172A] font-semibold mb-1.5">
+                            {t('Linked Workshop Artisan / Rider', 'লিংকড ওয়ার্কশপ কারিগর / রাইডার')}
+                          </label>
+                          <select
+                            value={userFormData.linkedArtisanId}
+                            onChange={(e) => setUserFormData({ ...userFormData, linkedArtisanId: e.target.value })}
+                            className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-medium focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B]"
+                          >
+                            <option value="">
+                              {t('Not linked (no workshop artisan record)', 'লিংক করা নেই')}
+                            </option>
+                            {staff.map((artisan) => (
+                              <option key={artisan.id} value={artisan.id}>
+                                {artisan.name} ({formatArtisanRole(artisan.role)})
+                              </option>
+                            ))}
+                          </select>
+                          <p className="text-[10.5px] text-[#64748B] mt-1">
+                            {t(
+                              'Links orders/stops assigned to that artisan or rider directly to this staff login.',
+                              'এই কারিগর বা রাইডারের নামে অ্যাসাইন করা অর্ডার/স্টপ সরাসরি এই লগইনে দেখাবে।'
+                            )}
+                          </p>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -2110,8 +2111,8 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                             {userFormData.role === 'admin'
                               ? t('Full access across all modules', 'সব মডিউলে সম্পূর্ণ এক্সেস')
                               : userFormData.staffSpecialty === 'delivery'
-                              ? t('Local pickups & doorstep deliveries only', 'শুধুমাত্র লোকাল পিকআপ ও ডেলিভারি')
-                              : t('Tap to fine-tune module view/create/edit/delete rights', 'প্রতিটি মডিউলের আলাদা অনুমতি নির্ধারণ করুন')}
+                              ? t('Assigned local pickups & deliveries only (override below if needed)', 'শুধু নির্ধারিত লোকাল পিকআপ ও ডেলিভারি (প্রয়োজনে নিচে পরিবর্তন করুন)')
+                              : t('Tap to fine-tune module rights and operational safety controls', 'প্রতিটি মডিউল ও নিরাপত্তা নিয়ন্ত্রণ আলাদাভাবে সেট করুন')}
                           </span>
                         </div>
                       </div>
@@ -2146,6 +2147,13 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                                 newModules.readyMade.edit
                               ),
                               canManageStaff: Boolean(newModules.staff.manage || prev.staffRole === 'admin')
+                            }));
+                          }}
+                          capabilities={userFormData.capabilities}
+                          onCapabilitiesChange={(newCaps) => {
+                            setUserFormData(prev => ({
+                              ...prev,
+                              capabilities: newCaps,
                             }));
                           }}
                           isSelf={Boolean(editingUserId && (currentUser?.id === editingUserId || editingUserId === 'usr-admin-01'))}
@@ -2301,13 +2309,14 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
       )}
 
       {/* ========================================================
-          QUICK 1-TAP PASSWORD RESET MODAL
+          SECURE PASSWORD RESET MODAL (Revokes Sessions + Forces Change)
       ======================================================== */}
       {resetPasswordUser && (
         <ModalShell
           onClose={() => {
             setResetPasswordUser(null);
             setResetPasswordValue('');
+            setResetAutoGenerate(true);
           }}
           onSubmit={handleQuickPasswordReset}
           maxWidthClass="max-w-md"
@@ -2318,7 +2327,7 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
           title={
             <span className="font-serif-title flex items-center gap-2">
               <KeyRound className="w-4 h-4 text-[#1E293B]" />
-              <span>{t('Quick Password Reset', 'দ্রুত পাসওয়ার্ড পরিবর্তন')}</span>
+              <span>{t('Reset Staff Password', 'স্টাফ পাসওয়ার্ড রিসেট')}</span>
             </span>
           }
           bodyClassName="p-4 sm:p-6 space-y-4 text-xs"
@@ -2329,6 +2338,7 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                 onClick={() => {
                   setResetPasswordUser(null);
                   setResetPasswordValue('');
+                  setResetAutoGenerate(true);
                 }}
                 className="min-h-[44px] px-4 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#334155] border border-[#C5CBD4] rounded-xl font-semibold cursor-pointer"
               >
@@ -2340,7 +2350,7 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                 className="min-h-[44px] px-5 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] rounded-xl font-semibold cursor-pointer disabled:opacity-60 inline-flex items-center gap-1.5"
               >
                 {resettingPassword ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                <span>{t('Save New Password', 'নতুন পাসওয়ার্ড সেভ করুন')}</span>
+                <span>{t('Reset Password', 'রিসেট করুন')}</span>
               </button>
             </div>
           }
@@ -2350,36 +2360,124 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
             <p className="text-[11px] font-mono text-[#475569] break-all">{resetPasswordUser.email}</p>
           </div>
 
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="text-[#0F172A] font-semibold">
-                {t('New Password (min 6 chars)', 'নতুন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)')}{' '}
-                <span className="text-rose-600">*</span>
-              </label>
-              <button
-                type="button"
-                onClick={() => setResetPasswordValue(generateSecureStaffPassword())}
-                className="min-h-[32px] text-[11px] font-bold text-[#1E293B] hover:underline inline-flex items-center gap-1 cursor-pointer"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>{t('Regenerate', 'নতুন তৈরি')}</span>
-              </button>
-            </div>
-            <input
-              type="text"
-              required
-              minLength={6}
-              value={resetPasswordValue}
-              onChange={e => setResetPasswordValue(e.target.value)}
-              placeholder={t('Minimum 6 characters', 'কমপক্ষে ৬ অক্ষর লিখুন')}
-              className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm sm:text-xs text-[#0F172A] font-mono focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B]"
-            />
-            <p className="text-[11px] text-[#475569] mt-1.5">
+          <div className="space-y-2.5">
+            <label className="flex items-center gap-2 cursor-pointer font-semibold text-[#0F172A]">
+              <input
+                type="radio"
+                name="resetPwMode"
+                checked={resetAutoGenerate}
+                onChange={() => {
+                  setResetAutoGenerate(true);
+                  setResetPasswordValue('');
+                }}
+                className="accent-[#1E293B]"
+              />
+              <span>{t('Auto-generate one-time temporary password (Recommended)', 'ওয়ান-টাইম অস্থায়ী পাসওয়ার্ড তৈরি করুন (প্রস্তাবিত)')}</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer font-semibold text-[#475569]">
+              <input
+                type="radio"
+                name="resetPwMode"
+                checked={!resetAutoGenerate}
+                onChange={() => setResetAutoGenerate(false)}
+                className="accent-[#1E293B]"
+              />
+              <span>{t('Enter temporary password manually (masked)', 'নিজে অস্থায়ী পাসওয়ার্ড লিখুন')}</span>
+            </label>
+
+            {!resetAutoGenerate && (
+              <input
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={6}
+                value={resetPasswordValue}
+                onChange={e => setResetPasswordValue(e.target.value)}
+                placeholder={t('Minimum 6 characters', 'কমপক্ষে ৬ অক্ষর লিখুন')}
+                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm sm:text-xs text-[#0F172A] font-mono focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B]"
+              />
+            )}
+
+            <p className="text-[11px] text-[#475569] leading-relaxed">
               {t(
-                'Saving will sign out previous devices and show a 1-tap WhatsApp share banner.',
-                'সেভ করলে আগের সব ডিভাইস থেকে লগআউট হয়ে যাবে এবং হোয়াটসঅ্যাপে পাঠানোর বাটন দেখাবে।'
+                'Resetting immediately signs out all existing sessions and requires the staff member to set a new personal password on next sign-in.',
+                'রিসেট করলে আগের সব সেশন সাথে সাথে লগআউট হয়ে যাবে এবং পরবর্তী লগইনে নতুন পাসওয়ার্ড সেট করতে হবে।'
               )}
             </p>
+          </div>
+        </ModalShell>
+      )}
+
+      {/* ========================================================
+          ONE-TIME TEMPORARY PASSWORD REVEAL MODAL (Shown Once Only)
+      ======================================================== */}
+      {oneTimeTempPassword && (
+        <ModalShell
+          onClose={() => setOneTimeTempPassword(null)}
+          maxWidthClass="max-w-md"
+          panelClassName="bg-[#FCFBF8] border-[#DCE0E6] text-[#0F172A]"
+          headerClassName="border-[#DCE0E6] bg-[#FCFBF8]"
+          footerClassName="border-[#DCE0E6] bg-[#F6F4EF]"
+          closeButtonClassName="text-[#475569] hover:text-[#0F172A] hover:bg-[#EFECE6]"
+          title={
+            <span className="font-serif-title flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-amber-700" />
+              <span>
+                {oneTimeTempPassword.isPasswordReset
+                  ? t('One-Time Temporary Password', 'ওয়ান-টাইম অস্থায়ী পাসওয়ার্ড')
+                  : t('Temporary Password Created', 'অস্থায়ী পাসওয়ার্ড তৈরি হয়েছে')}
+              </span>
+            </span>
+          }
+          bodyClassName="p-4 sm:p-6 space-y-4 text-xs"
+          footer={
+            <div className="flex justify-end gap-2 text-xs">
+              <button
+                type="button"
+                onClick={handleCopyOneTimePassword}
+                className="min-h-[44px] px-4 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] rounded-xl font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>{t('Copy Password', 'পাসওয়ার্ড কপি')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setOneTimeTempPassword(null)}
+                className="min-h-[44px] px-5 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] rounded-xl font-semibold cursor-pointer"
+              >
+                {t('Done & Hide', 'সম্পন্ন ও বন্ধ করুন')}
+              </button>
+            </div>
+          }
+        >
+          <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] space-y-1">
+            <p className="font-bold text-[#0F172A] text-sm">{oneTimeTempPassword.name}</p>
+            <p className="text-[11px] font-mono text-[#475569] break-all">{oneTimeTempPassword.email}</p>
+            <p className="text-[11px] font-mono text-[#475569]">
+              {t('Portal:', 'পোর্টাল:')}{' '}
+              {oneTimeTempPassword.role === 'admin' ? '/Autonomous' : '/staff'}
+            </p>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-[#0F172A] text-[#FCFBF8] flex items-center justify-between gap-2">
+            <code className="text-sm font-mono font-bold tracking-wide break-all">
+              {oneTimeTempPassword.temporaryPassword}
+            </code>
+            <button
+              type="button"
+              onClick={handleCopyOneTimePassword}
+              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#FCFBF8]/15 hover:bg-[#FCFBF8]/25 text-[#FCFBF8] text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>{t('Copy', 'কপি')}</span>
+            </button>
+          </div>
+
+          <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 leading-relaxed text-[11px]">
+            {t(
+              'Shown once only — this temporary password will not be viewable again once you close this window. The staff member must change it on first sign-in. Hand it over securely (never send passwords via plain WhatsApp or SMS).',
+              'এই পাসওয়ার্ডটি শুধুমাত্র একবারই দেখানো হচ্ছে — বন্ধ করার পর আর দেখা যাবে না। প্রথম লগইনে স্টাফকে এটি পরিবর্তন করতে হবে। সরাসরি নিরাপদ মাধ্যমে হস্তান্তর করুন (হোয়াটসঅ্যাপ বা এসএমএস-এ পাসওয়ার্ড পাঠাবেন না)।'
+            )}
           </div>
         </ModalShell>
       )}

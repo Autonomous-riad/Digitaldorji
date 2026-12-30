@@ -14,7 +14,17 @@ import {
 import { sslcommerz } from '../sslcommerz';
 import { AuthenticatedRequest, optionalAuth } from '../auth';
 import { phonesMatchStrict, generateId } from '../lib/security';
-import { requirePermission, requireAdminOrManager, getStaffRoleTier } from '../lib/permissions';
+import {
+  requirePermission,
+  requireAdminOrManager,
+  requireCapability,
+  getStaffRoleTier
+} from '../lib/permissions';
+import {
+  isDeliveryStaffUser,
+  isWorkshopStaffUser,
+  isStopAssignedToRider
+} from '../lib/staffScope';
 import { broadcastServerNotification } from './realtime';
 import { evaluateCodEligibility } from '../../src/utils/codEligibility';
 import {
@@ -1914,6 +1924,29 @@ paymentRouter.put('/cod-collected/:orderId', requirePermission('orders', 'edit')
     const orderNumber = isRm ? target.order_number : target.orderNumber;
     const state = resolveCanonicalOrderState(target, isRm);
 
+    // Role-scope enforcement for COD collection:
+    // Workshop tailors cannot collect COD; delivery riders can ONLY collect on stops assigned to themselves.
+    if (req.user?.role === 'staff') {
+      if (isWorkshopStaffUser(req.user)) {
+        rejection = {
+          status: 403,
+          code: 'WORKSHOP_COD_FORBIDDEN',
+          error: 'Workshop staff cannot record COD payment collections.',
+          errorBn: 'ওয়ার্কশপ স্টাফ COD পেমেন্ট সংগ্রহ রেকর্ড করতে পারবেন না।',
+        };
+        return;
+      }
+      if (isDeliveryStaffUser(req.user) && !isStopAssignedToRider(target, req.user, d)) {
+        rejection = {
+          status: 403,
+          code: 'RIDER_STOP_FORBIDDEN',
+          error: 'You can only collect COD on stops assigned to you.',
+          errorBn: 'আপনি শুধুমাত্র আপনার অ্যাসাইন করা স্টপের COD সংগ্রহ করতে পারবেন।',
+        };
+        return;
+      }
+    }
+
     if (state.isCancelled || state.isReturned || state.isRefunded) {
       rejection = {
         status: 400,
@@ -2083,7 +2116,10 @@ paymentRouter.put('/cod-collected/:orderId', requirePermission('orders', 'edit')
  * Reverses a recorded payment or COD collection, restoring paymentStatus, paidAmount,
  * dueAmount, payment ledger rows, and totals across every admin view.
  */
-paymentRouter.post('/reverse/:orderId', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
+paymentRouter.post(
+  '/reverse/:orderId',
+  requireCapability('canReversePayment', 'REVERSE_PAYMENT_FORBIDDEN'),
+  (req: AuthenticatedRequest, res: Response) => {
   const { orderId } = req.params;
   const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 300) : '';
   const actorName = req.user?.name || req.user?.email || 'Admin';
@@ -2112,21 +2148,6 @@ paymentRouter.post('/reverse/:orderId', requirePermission('orders', 'edit'), (re
         code: 'ORDER_CANCELLED_OR_REFUNDED',
         error: 'Cannot reverse payment on a cancelled, returned, or refunded order.',
         errorBn: 'বাতিল, রিটার্ন বা রিফান্ড হওয়া অর্ডারের পেমেন্ট রিভার্স করা যাবে না।',
-      };
-      return;
-    }
-
-    // Reversing a non-COD verified online/bank payment requires Admin or Manager
-    const isCodPayment = state.paymentStatus === 'cod_collected' || state.paymentMethod === 'cod';
-    const isFinanceAuthorized =
-      req.user?.role === 'admin' ||
-      (req.user?.role === 'staff' && getStaffRoleTier(req.user as any) === 'manager');
-    if (!isCodPayment && !isFinanceAuthorized) {
-      rejection = {
-        status: 403,
-        code: 'FINANCE_MANAGER_REQUIRED',
-        error: 'Only Shop Admin or Managers can reverse verified non-COD payments.',
-        errorBn: 'ভেরিফায়েড পেমেন্ট রিভার্স করার অনুমতি শুধুমাত্র অ্যাডমিন বা ম্যানেজারের।',
       };
       return;
     }

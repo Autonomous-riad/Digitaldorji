@@ -5,11 +5,26 @@ import {
   requirePermission,
   requireAnyPermission,
   requireAdminOrManager,
+  requireCapability,
   validateStaffMutation,
   buildUserPermissions,
-  getStaffRoleTier
+  getStaffRoleTier,
+  hasStaffCapability,
+  isWorkshopStaffUser
 } from '../lib/permissions';
 import { isDeliveryStaffUser } from '../../src/utils/permissions';
+import {
+  resolveStaffLinkedIdentifiers,
+  sanitizeUserForClient,
+  isOrderAssignedToTailor,
+  isStopAssignedToRider,
+  hasAssignedRider,
+  shouldRedactOrderContactForUser,
+  redactOrderCustomerPii,
+  redactStopPii,
+  WORKSHOP_TAILOR_ALLOWED_STAGES,
+  generateTemporaryPassword
+} from '../lib/staffScope';
 import { handleAdminLogin } from './auth';
 import { broadcastServerNotification } from './realtime';
 import { normalizePhoneDigits } from '../lib/security';
@@ -620,12 +635,21 @@ adminRouter.get('/orders', requirePermission('orders', 'view'), (req: Authentica
     }
   }
 
+  const isDeliveryActor = req.user?.role === 'staff' && isDeliveryStaffUser(req.user as any);
+  const isWorkshopActor = req.user?.role === 'staff' && isWorkshopStaffUser(req.user as any);
+  const redactContact = shouldRedactOrderContactForUser(req.user);
+
+  // Delivery riders querying orders list only see orders assigned to themselves
+  if (isDeliveryActor) {
+    orders = orders.filter(o => isStopAssignedToRider(o, req.user, data));
+  }
+
   if (search && typeof search === 'string') {
     const q = search.trim().toLowerCase();
     orders = orders.filter(o =>
       o.orderNumber?.toLowerCase().includes(q) ||
       o.customerName?.toLowerCase().includes(q) ||
-      o.customerPhone?.toLowerCase().includes(q) ||
+      (!redactContact && o.customerPhone?.toLowerCase().includes(q)) ||
       o.garment?.nameEn?.toLowerCase().includes(q) ||
       o.garment?.nameBn?.toLowerCase().includes(q) ||
       (Array.isArray(o.readyMadeItems) &&
@@ -637,27 +661,58 @@ adminRouter.get('/orders', requirePermission('orders', 'view'), (req: Authentica
     );
   }
 
-  res.json({ orders });
+  const scopedOrders = orders.map(o => {
+    const isAssignedToMe = isDeliveryActor
+      ? isStopAssignedToRider(o, req.user, data)
+      : isWorkshopActor
+      ? isOrderAssignedToTailor(o, req.user, data)
+      : isOrderAssignedToTailor(o, req.user, data) || isStopAssignedToRider(o, req.user, data);
+    const enriched = { ...o, isAssignedToMe };
+    // Riders see contact only on their own stops (already filtered above); Workshop/View-Only get PII redacted unless explicitly granted
+    if (redactContact && !(isDeliveryActor && isAssignedToMe)) {
+      return redactOrderCustomerPii(enriched);
+    }
+    return enriched;
+  });
+
+  res.json({ orders: scopedOrders });
 });
 
 // GET /api/admin/orders/:id - Order details by ID
 adminRouter.get('/orders/:id', requirePermission('orders', 'view'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
   const data = db.getData();
+  const isDeliveryActor = req.user?.role === 'staff' && isDeliveryStaffUser(req.user as any);
+  const isWorkshopActor = req.user?.role === 'staff' && isWorkshopStaffUser(req.user as any);
+  const redactContact = shouldRedactOrderContactForUser(req.user);
+
   const order = data.orders.find(o => o.id === id || o.orderNumber === id);
 
   if (!order) {
     const rmOrder = (data.ready_made_orders || []).find(ro => ro.id === id || ro.order_number === id);
     if (rmOrder) {
+      const assignedToRider = isStopAssignedToRider(rmOrder, req.user, data);
+      if (isDeliveryActor && !assignedToRider) {
+        return res.status(403).json({
+          error: 'Permission denied: You can only open details for stops assigned to you.',
+          code: 'RIDER_STOP_FORBIDDEN'
+        });
+      }
       const mapped = mapReadyMadeOrderToAdminOrder(rmOrder);
       const deliveryRiders = data.staff.filter(s => s.role === 'Delivery Rider');
+      const shouldRedactThis = redactContact && !(isDeliveryActor && assignedToRider);
+      const finalOrder = shouldRedactThis
+        ? redactOrderCustomerPii({ ...mapped, normalizedStage: normalizeStage(mapped.currentStage), isAssignedToMe: assignedToRider })
+        : { ...mapped, normalizedStage: normalizeStage(mapped.currentStage), isAssignedToMe: assignedToRider };
       return res.json({
-        order: { ...mapped, normalizedStage: normalizeStage(mapped.currentStage) },
-        customer: {
-          name: rmOrder.customer_name,
-          phone: rmOrder.customer_phone,
-          email: rmOrder.customer_email || 'guest@digitaldorji.com'
-        },
+        order: finalOrder,
+        customer: shouldRedactThis
+          ? { name: rmOrder.customer_name, phone: '', email: '', contactRedacted: true }
+          : {
+              name: rmOrder.customer_name,
+              phone: rmOrder.customer_phone,
+              email: rmOrder.customer_email || 'guest@digitaldorji.com'
+            },
         tailors: [],
         deliveryRiders
       });
@@ -665,8 +720,17 @@ adminRouter.get('/orders/:id', requirePermission('orders', 'view'), (req: Authen
     return res.status(404).json({ error: 'Order not found' });
   }
 
+  const assignedToRider = isStopAssignedToRider(order, req.user, data);
+  const assignedToTailor = isOrderAssignedToTailor(order, req.user, data);
+  if (isDeliveryActor && !assignedToRider) {
+    return res.status(403).json({
+      error: 'Permission denied: You can only open details for stops assigned to you.',
+      code: 'RIDER_STOP_FORBIDDEN'
+    });
+  }
+
   // Find customer
-  const customer = data.users.find(u => u.id === order.userId || u.phone === order.customerPhone) || {
+  const rawCustomer = data.users.find(u => u.id === order.userId || u.phone === order.customerPhone) || {
     name: order.customerName,
     phone: order.customerPhone,
     email: order.customerEmail || 'guest@digitaldorji.com'
@@ -677,12 +741,21 @@ adminRouter.get('/orders/:id', requirePermission('orders', 'view'), (req: Authen
   const deliveryRiders = data.staff.filter(s => s.role === 'Delivery Rider');
 
   const mappedBespoke = mapBespokeOrderToAdminOrder(order);
+  const isAssignedToMe = isDeliveryActor ? assignedToRider : isWorkshopActor ? assignedToTailor : assignedToTailor || assignedToRider;
+  const shouldRedactThis = redactContact && !(isDeliveryActor && assignedToRider);
+  const baseOrder = {
+    ...mappedBespoke,
+    normalizedStage: normalizeStage(mappedBespoke.currentStage),
+    isAssignedToMe
+  };
+  const finalOrder = shouldRedactThis ? redactOrderCustomerPii(baseOrder) : baseOrder;
+  const finalCustomer = shouldRedactThis
+    ? { name: rawCustomer.name || order.customerName, phone: '', email: '', contactRedacted: true }
+    : { name: rawCustomer.name, phone: rawCustomer.phone, email: rawCustomer.email };
+
   res.json({
-    order: {
-      ...mappedBespoke,
-      normalizedStage: normalizeStage(mappedBespoke.currentStage)
-    },
-    customer,
+    order: finalOrder,
+    customer: finalCustomer,
     tailors,
     deliveryRiders
   });
@@ -701,19 +774,49 @@ const handleStatusUpdate = (req: AuthenticatedRequest, res: Response) => {
   let updatedOrder: any = null;
   let createdNotif: any = null;
   let transitionError: string | null = null;
+  let forbiddenError: { error: string; code: string } | null = null;
   const actorName = req.user?.name || req.user?.email || 'Admin';
   const nowIso = new Date().toISOString();
+  const isWorkshopActor = req.user?.role === 'staff' && isWorkshopStaffUser(req.user as any);
+  const isDeliveryActor = req.user?.role === 'staff' && isDeliveryStaffUser(req.user as any);
 
   db.mutate(data => {
     const order = data.orders.find(o => o.id === id || o.orderNumber === id);
     if (order) {
       const beforeState = resolveCanonicalOrderState(order, false);
       const check = canTransitionStage(beforeState.canonicalStage, String(requestedStage), false);
+      const nextCanonical = check.toCanonical || normalizeStageKey(String(requestedStage));
+
+      if (isWorkshopActor) {
+        if (!isOrderAssignedToTailor(order, req.user, data)) {
+          forbiddenError = {
+            error: 'Permission denied: Workshop staff can only advance stages on orders assigned to them.',
+            code: 'WORKSHOP_OWN_JOBS_ONLY'
+          };
+          return;
+        }
+        if (!WORKSHOP_TAILOR_ALLOWED_STAGES.has(nextCanonical)) {
+          forbiddenError = {
+            error: 'Permission denied: Workshop staff can only move assigned jobs through workshop production stages.',
+            code: 'WORKSHOP_STAGE_RESTRICTED'
+          };
+          return;
+        }
+      }
+
+      if (isDeliveryActor && !isStopAssignedToRider(order, req.user, data)) {
+        forbiddenError = {
+          error: 'Permission denied: You can only update stages for stops assigned to you.',
+          code: 'RIDER_STOP_FORBIDDEN'
+        };
+        return;
+      }
+
       if (!check.allowed) {
         transitionError = check.reason || 'Stage transition is not allowed.';
         return;
       }
-      const nextCanonical = check.toCanonical;
+
       if (nextCanonical === beforeState.canonicalStage) {
         updatedOrder = mapBespokeOrderToAdminOrder(order);
         return;
@@ -782,6 +885,20 @@ const handleStatusUpdate = (req: AuthenticatedRequest, res: Response) => {
     } else {
       const rmOrder = (data.ready_made_orders || []).find(ro => ro.id === id || ro.order_number === id);
       if (rmOrder) {
+        if (isWorkshopActor) {
+          forbiddenError = {
+            error: 'Permission denied: Workshop staff cannot modify ready-made order stages.',
+            code: 'WORKSHOP_OWN_JOBS_ONLY'
+          };
+          return;
+        }
+        if (isDeliveryActor && !isStopAssignedToRider(rmOrder, req.user, data)) {
+          forbiddenError = {
+            error: 'Permission denied: You can only update stages for stops assigned to you.',
+            code: 'RIDER_STOP_FORBIDDEN'
+          };
+          return;
+        }
         const beforeState = resolveCanonicalOrderState(rmOrder, true);
         const check = canTransitionStage(beforeState.canonicalStage, String(requestedStage), true);
         if (!check.allowed) {
@@ -843,6 +960,10 @@ const handleStatusUpdate = (req: AuthenticatedRequest, res: Response) => {
     }
   });
 
+  if (forbiddenError) {
+    return res.status(403).json(forbiddenError);
+  }
+
   if (transitionError) {
     return res.status(400).json({ error: transitionError, code: 'INVALID_STAGE_TRANSITION' });
   }
@@ -862,22 +983,38 @@ adminRouter.put('/orders/:id/status', requirePermission('orders', 'edit'), handl
 adminRouter.put('/orders/:id/stage', requirePermission('orders', 'edit'), handleStatusUpdate);
 
 // PUT /api/admin/orders/:id/assign - Assign tailor or delivery rider (Bespoke + Ready-Made)
-adminRouter.put('/orders/:id/assign', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
+adminRouter.put(
+  '/orders/:id/assign',
+  requireCapability('canAssignStaff', 'ASSIGN_STAFF_FORBIDDEN'),
+  (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
-  const { assignedTailor, assignedRider } = req.body;
+  const { assignedTailor, assignedTailorId, assignedRider, assignedRiderId } = req.body;
   const actorName = req.user?.name || req.user?.email || 'Admin';
   const nowIso = new Date().toISOString();
 
   let updatedOrder: any = null;
   db.mutate(data => {
+    const resolveArtisanIdByName = (nameVal: unknown): string | undefined => {
+      const clean = String(nameVal || '').trim().toLowerCase();
+      if (!clean) return undefined;
+      const found = (data.staff || []).find((s: any) => String(s.name || '').trim().toLowerCase() === clean);
+      return found?.id;
+    };
+
     const order = data.orders.find(o => o.id === id || o.orderNumber === id);
     if (order) {
       const before = {
         assignedTailor: order.assignedTailor || '',
         assignedRider: order.assignedRider || '',
       };
-      if (assignedTailor !== undefined) order.assignedTailor = assignedTailor;
-      if (assignedRider !== undefined) order.assignedRider = assignedRider;
+      if (assignedTailor !== undefined) {
+        order.assignedTailor = assignedTailor;
+        order.assignedTailorId = assignedTailorId || resolveArtisanIdByName(assignedTailor) || undefined;
+      }
+      if (assignedRider !== undefined) {
+        order.assignedRider = assignedRider;
+        order.assignedRiderId = assignedRiderId || resolveArtisanIdByName(assignedRider) || undefined;
+      }
       const after = {
         assignedTailor: order.assignedTailor || '',
         assignedRider: order.assignedRider || '',
@@ -916,6 +1053,7 @@ adminRouter.put('/orders/:id/assign', requirePermission('orders', 'edit'), (req:
       const before = { assignedRider: (rmOrder as any).assignedRider || '' };
       if (assignedRider !== undefined) {
         (rmOrder as any).assignedRider = assignedRider;
+        (rmOrder as any).assignedRiderId = assignedRiderId || resolveArtisanIdByName(assignedRider) || undefined;
       }
       const after = { assignedRider: (rmOrder as any).assignedRider || '' };
       if (before.assignedRider !== after.assignedRider) {
@@ -961,18 +1099,55 @@ adminRouter.put('/orders/:id/notes', requirePermission('orders', 'edit'), (req: 
   const actorName = req.user?.name || req.user?.email || 'Admin';
   const nowIso = new Date().toISOString();
 
+  if (
+    (assignedTailor !== undefined || assignedRider !== undefined) &&
+    req.user?.role !== 'admin' &&
+    !hasStaffCapability(req.user as any, 'canAssignStaff')
+  ) {
+    return res.status(403).json({
+      error: 'Permission denied: You do not have permission to assign tailors or riders.',
+      code: 'ASSIGN_STAFF_FORBIDDEN',
+    });
+  }
+
+  const isWorkshopActor = req.user?.role === 'staff' && isWorkshopStaffUser(req.user as any);
+  const isDeliveryActor = req.user?.role === 'staff' && isDeliveryStaffUser(req.user as any);
+
   let updatedOrder: any = null;
+  let forbiddenError: { error: string; code: string } | null = null;
   db.mutate(data => {
     const order = data.orders.find(o => o.id === id || o.orderNumber === id);
     if (order) {
+      if (isWorkshopActor && !isOrderAssignedToTailor(order, req.user, data)) {
+        forbiddenError = {
+          error: 'Permission denied: Workshop staff can only update notes on orders assigned to them.',
+          code: 'WORKSHOP_OWN_JOBS_ONLY',
+        };
+        return;
+      }
+      if (isDeliveryActor && !isStopAssignedToRider(order, req.user, data)) {
+        forbiddenError = {
+          error: 'Permission denied: Riders can only update notes on stops assigned to them.',
+          code: 'RIDER_STOP_FORBIDDEN',
+        };
+        return;
+      }
       const before = {
         tailorNotes: order.tailorNotes || '',
         assignedTailor: order.assignedTailor || '',
         assignedRider: order.assignedRider || '',
       };
       if (tailorNotes !== undefined) order.tailorNotes = tailorNotes;
-      if (assignedTailor !== undefined) order.assignedTailor = assignedTailor;
-      if (assignedRider !== undefined) order.assignedRider = assignedRider;
+      if (assignedTailor !== undefined) {
+        order.assignedTailor = assignedTailor;
+        const foundTailor = (data.staff || []).find((s: any) => String(s.name || '').trim().toLowerCase() === String(assignedTailor || '').trim().toLowerCase());
+        order.assignedTailorId = foundTailor?.id || undefined;
+      }
+      if (assignedRider !== undefined) {
+        order.assignedRider = assignedRider;
+        const foundRider = (data.staff || []).find((s: any) => String(s.name || '').trim().toLowerCase() === String(assignedRider || '').trim().toLowerCase());
+        order.assignedRiderId = foundRider?.id || undefined;
+      }
       const after = {
         tailorNotes: order.tailorNotes || '',
         assignedTailor: order.assignedTailor || '',
@@ -997,6 +1172,20 @@ adminRouter.put('/orders/:id/notes', requirePermission('orders', 'edit'), (req: 
 
     const rmOrder = (data.ready_made_orders || []).find(ro => ro.id === id || ro.order_number === id);
     if (rmOrder) {
+      if (isWorkshopActor) {
+        forbiddenError = {
+          error: 'Permission denied: Workshop staff cannot modify ready-made orders.',
+          code: 'WORKSHOP_OWN_JOBS_ONLY',
+        };
+        return;
+      }
+      if (isDeliveryActor && !isStopAssignedToRider(rmOrder, req.user, data)) {
+        forbiddenError = {
+          error: 'Permission denied: Riders can only update notes on stops assigned to them.',
+          code: 'RIDER_STOP_FORBIDDEN',
+        };
+        return;
+      }
       const before = {
         notes: rmOrder.notes || '',
         assignedRider: (rmOrder as any).assignedRider || '',
@@ -1024,6 +1213,10 @@ adminRouter.put('/orders/:id/notes', requirePermission('orders', 'edit'), (req: 
       updatedOrder = mapReadyMadeOrderToAdminOrder(rmOrder);
     }
   });
+
+  if (forbiddenError) {
+    return res.status(403).json(forbiddenError);
+  }
 
   if (!updatedOrder) {
     return res.status(404).json({ error: 'Order not found' });
@@ -1764,21 +1957,27 @@ function findUnifiedRiderByName(data: any, name: string) {
   return fromUser || null;
 }
 
-// GET /api/admin/staff - Staff & Tailors list with real live workload stats & login link status
+// GET /api/admin/staff - Staff & Tailors list with real live workload stats & explicit login link status
 adminRouter.get('/staff', requirePermission('staff', 'view'), (req: AuthenticatedRequest, res: Response) => {
   const data = db.getData();
   const teamUsers = (data.users || []).filter(u => u.role === 'admin' || u.role === 'staff');
 
   const staffList = (data.staff || []).map(s => {
-    const workload = computeMemberWorkload(data, s.name);
+    const explicitUser = teamUsers.find(u => u.linkedArtisanId === s.id);
     const staffNameLower = String(s.name || '').trim().toLowerCase();
     const staffPhoneDigits = normalizePhoneDigits(s.phone || '');
 
-    const linkedUser = teamUsers.find(u => {
-      const sameName = staffNameLower && String(u.name || '').trim().toLowerCase() === staffNameLower;
-      const samePhone = staffPhoneDigits && normalizePhoneDigits(u.phone || '') === staffPhoneDigits;
-      return Boolean(sameName || samePhone);
-    });
+    const fallbackUser = !explicitUser
+      ? teamUsers.find(u => {
+          if (u.linkedArtisanId) return false;
+          const sameName = staffNameLower && String(u.name || '').trim().toLowerCase() === staffNameLower;
+          const samePhone = staffPhoneDigits && normalizePhoneDigits(u.phone || '') === staffPhoneDigits;
+          return Boolean(sameName || samePhone);
+        })
+      : undefined;
+
+    const linkedUser = explicitUser || fallbackUser;
+    const workload = computeMemberWorkload(data, s.name, linkedUser?.id);
 
     return {
       ...s,
@@ -1786,7 +1985,10 @@ adminRouter.get('/staff', requirePermission('staff', 'view'), (req: Authenticate
       ordersCompleted: workload.ordersCompleted,
       activeAssigned: workload.activeAssigned,
       workloadBreakdown: workload.workloadBreakdown,
+      isLinked: Boolean(explicitUser),
       hasLoginAccount: Boolean(linkedUser && linkedUser.active !== false),
+      linkedUserId: linkedUser?.id || null,
+      linkedUserName: linkedUser?.name || undefined,
       linkedUserEmail: linkedUser?.email || undefined
     };
   });
@@ -2013,16 +2215,19 @@ adminRouter.delete('/staff/:id', requirePermission('staff', 'delete'), (req: Aut
 // SYSTEM USERS & ACCESS MANAGEMENT ENDPOINTS
 // ==========================================
 
-// GET /api/admin/users - List team accounts only (admin & staff; excludes customers) with live workload
+// GET /api/admin/users - List team accounts only (admin & staff; excludes customers) with live workload & artisan link
 adminRouter.get('/users', requirePermission('staff', 'view'), (req: AuthenticatedRequest, res: Response) => {
   const data = db.getData();
   const users = (data.users || [])
     .filter(u => u.role === 'admin' || u.role === 'staff')
     .map(u => {
-      const { password: _, ...safe } = u;
-      const workload = computeMemberWorkload(data, u.name, u.id);
+      const safe = sanitizeUserForClient(u, data);
+      const linked = resolveStaffLinkedIdentifiers(u, data);
+      const workloadName = linked.linkedArtisanName || u.name;
+      const workload = computeMemberWorkload(data, workloadName, u.id);
       return {
         ...safe,
+        isLinked: Boolean(linked.linkedArtisanId),
         activeAssigned: workload.activeAssigned,
         ordersCompleted: workload.ordersCompleted,
         workloadBreakdown: workload.workloadBreakdown
@@ -2031,11 +2236,11 @@ adminRouter.get('/users', requirePermission('staff', 'view'), (req: Authenticate
   res.json({ users });
 });
 
-// POST /api/admin/users - Add a new user with customizable access
+// POST /api/admin/users - Add a new user with customizable access, optional artisan link, and one-time temporary password
 adminRouter.post('/users', requirePermission('staff', 'create'), (req: AuthenticatedRequest, res: Response) => {
-  const { name, email, password, role, title, phone, permissions, active } = req.body;
-  if (!name || !email || !password) {
-    return res.status(400).json({ error: 'Name, email, and password are required' });
+  const { name, email, password, autoGeneratePassword, role, title, phone, permissions, active, linkedArtisanId } = req.body;
+  if (!name || !email) {
+    return res.status(400).json({ error: 'Name and email are required' });
   }
 
   // Prevent privilege escalation: non-admins cannot create admin users or grant higher permissions
@@ -2052,7 +2257,17 @@ adminRouter.post('/users', requirePermission('staff', 'create'), (req: Authentic
   if (!phoneCheck.valid) {
     return res.status(400).json({ error: 'Please enter a valid phone number (7 to 15 digits, no letters).' });
   }
-  const trimmedPassword = String(password).trim();
+
+  let generatedOneTimePassword: string | undefined;
+  let trimmedPassword = typeof password === 'string' ? password.trim() : '';
+  if (autoGeneratePassword === true || !trimmedPassword) {
+    if (autoGeneratePassword === true) {
+      generatedOneTimePassword = generateTemporaryPassword(12);
+      trimmedPassword = generatedOneTimePassword;
+    } else {
+      return res.status(400).json({ error: 'Temporary password is required (or choose auto-generate).' });
+    }
+  }
   if (trimmedPassword.length < 6) {
     return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
   }
@@ -2062,6 +2277,15 @@ adminRouter.post('/users', requirePermission('staff', 'create'), (req: Authentic
     return res.status(400).json({ error: 'A user with this email address already exists' });
   }
 
+  let resolvedArtisanId: string | null = null;
+  if (typeof linkedArtisanId === 'string' && linkedArtisanId.trim()) {
+    const foundArtisan = (data.staff || []).find(s => s.id === linkedArtisanId.trim());
+    if (!foundArtisan) {
+      return res.status(400).json({ error: 'Selected workshop artisan/rider record was not found.' });
+    }
+    resolvedArtisanId = foundArtisan.id;
+  }
+
   const newUserRole: 'admin' | 'staff' = role === 'admin' ? 'admin' : 'staff';
 
   // Resolve staff role tier: 'admin' | 'manager' | 'editor' | 'viewer'
@@ -2069,10 +2293,28 @@ adminRouter.post('/users', requirePermission('staff', 'create'), (req: Authentic
     ? 'admin'
     : (permissions?.staffRole ? permissions.staffRole : 'editor');
 
-  const finalPermissions = buildUserPermissions(resolvedStaffTier, permissions?.modules);
-  if (permissions?.staffSpecialty && ['manager', 'workshop', 'orders', 'delivery', 'auditor'].includes(permissions.staffSpecialty)) {
-    finalPermissions.staffSpecialty = permissions.staffSpecialty;
-  }
+  const validSpecialty =
+    permissions?.staffSpecialty && ['manager', 'workshop', 'orders', 'delivery', 'auditor'].includes(permissions.staffSpecialty)
+      ? permissions.staffSpecialty
+      : undefined;
+
+  const rawCaps = permissions?.capabilities || {};
+  const resolveCap = (key: string) =>
+    permissions?.[key] !== undefined
+      ? Boolean(permissions[key])
+      : rawCaps?.[key] !== undefined
+      ? Boolean(rawCaps[key])
+      : undefined;
+  const finalPermissions = buildUserPermissions(resolvedStaffTier, permissions?.modules, {
+    staffSpecialty: validSpecialty,
+    capabilities: {
+      ...(resolveCap('canViewAllLocalStops') !== undefined ? { canViewAllLocalStops: resolveCap('canViewAllLocalStops') } : {}),
+      ...(resolveCap('canViewCustomerContact') !== undefined ? { canViewCustomerContact: resolveCap('canViewCustomerContact') } : {}),
+      ...(resolveCap('canAssignStaff') !== undefined ? { canAssignStaff: resolveCap('canAssignStaff') } : {}),
+      ...(resolveCap('canManageAlterations') !== undefined ? { canManageAlterations: resolveCap('canManageAlterations') } : {}),
+      ...(resolveCap('canReversePayment') !== undefined && req.user?.role === 'admin' ? { canReversePayment: resolveCap('canReversePayment') } : {}),
+    }
+  });
   if (permissions?.canFollowUpOrders !== undefined) finalPermissions.canFollowUpOrders = Boolean(permissions.canFollowUpOrders);
   if (permissions?.canManageCustomizations !== undefined) finalPermissions.canManageCustomizations = Boolean(permissions.canManageCustomizations);
   if (permissions?.canManageCatalog !== undefined) finalPermissions.canManageCatalog = Boolean(permissions.canManageCatalog);
@@ -2092,11 +2334,22 @@ adminRouter.post('/users', requirePermission('staff', 'create'), (req: Authentic
     avatar: '',
     active: active !== undefined ? Boolean(active) : true,
     permissions: finalPermissions,
+    linkedArtisanId: resolvedArtisanId,
+    mustChangePassword: newUserRole === 'staff',
+    passwordChangedAt: null,
     createdAt: new Date().toISOString()
   };
 
   db.mutate(d => {
     if (!d.users) d.users = [];
+    // Keep artisan-to-staff linkage clean 1-to-1
+    if (resolvedArtisanId) {
+      for (const existing of d.users) {
+        if (existing.linkedArtisanId === resolvedArtisanId) {
+          existing.linkedArtisanId = null;
+        }
+      }
+    }
     d.users.push(newUser);
     appendAuditLog(d, {
       category: 'staff',
@@ -2107,18 +2360,23 @@ adminRouter.post('/users', requirePermission('staff', 'create'), (req: Authentic
       actorId: req.user?.id,
       actorName: req.user?.name,
       actorRole: req.user?.role,
-      meta: { email: newUser.email, role: newUser.role, specialty: finalPermissions.staffSpecialty }
+      meta: { email: newUser.email, role: newUser.role, specialty: finalPermissions.staffSpecialty, linkedArtisanId: resolvedArtisanId }
     });
   });
 
-  const { password: _, ...safeUser } = newUser;
-  res.status(201).json({ message: 'User created successfully', user: safeUser });
+  const safeUser = sanitizeUserForClient(newUser, db.getData());
+  res.status(201).json({
+    message: 'User created successfully',
+    user: safeUser,
+    mustChangePassword: newUser.mustChangePassword,
+    ...(generatedOneTimePassword ? { temporaryPassword: generatedOneTimePassword } : {})
+  });
 });
 
-// PUT /api/admin/users/:id - Update user permissions, role, title, active status
+// PUT /api/admin/users/:id - Update user permissions, role, title, linkedArtisanId, active status
 adminRouter.put('/users/:id', requirePermission('staff', 'edit'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
-  const { name, title, phone, role, active, permissions, password } = req.body;
+  const { name, title, phone, role, active, permissions, password, linkedArtisanId } = req.body;
 
   const existingTarget = (db.getData().users || []).find(u => u.id === id);
   if (!existingTarget) {
@@ -2163,6 +2421,20 @@ adminRouter.put('/users/:id', requirePermission('staff', 'edit'), (req: Authenti
     return res.status(400).json({ error: 'New password must be at least 6 characters long.' });
   }
 
+  let validatedLinkedArtisanId: string | null | undefined = undefined;
+  if (linkedArtisanId !== undefined) {
+    const trimmed = typeof linkedArtisanId === 'string' ? linkedArtisanId.trim() : '';
+    if (!trimmed) {
+      validatedLinkedArtisanId = null;
+    } else {
+      const foundArtisan = (db.getData().staff || []).find(s => s.id === trimmed);
+      if (!foundArtisan) {
+        return res.status(400).json({ error: 'Selected workshop artisan/rider record was not found.' });
+      }
+      validatedLinkedArtisanId = foundArtisan.id;
+    }
+  }
+
   let updatedUser: any = null;
   db.mutate(data => {
     const user = (data.users || []).find(u => u.id === id);
@@ -2182,15 +2454,45 @@ adminRouter.put('/users/:id', requirePermission('staff', 'edit'), (req: Authenti
       if (active !== undefined && req.user?.id !== id && id !== 'usr-admin-01') {
         user.active = Boolean(active);
       }
+      if (validatedLinkedArtisanId !== undefined) {
+        if (validatedLinkedArtisanId) {
+          for (const other of data.users || []) {
+            if (other.id !== id && other.linkedArtisanId === validatedLinkedArtisanId) {
+              other.linkedArtisanId = null;
+            }
+          }
+        }
+        user.linkedArtisanId = validatedLinkedArtisanId;
+      }
       if (passwordChanged) {
         user.password = hashPassword(String(password).trim());
+        if (user.role === 'staff') {
+          user.mustChangePassword = true;
+        }
       }
       if (permissions && req.user?.id !== id && id !== 'usr-admin-01') {
         const staffTier = permissions.staffRole || (user.role === 'admin' ? 'admin' : (permissions.canFollowUpOrders === false ? 'viewer' : 'editor'));
-        const nextPerms = buildUserPermissions(staffTier, permissions.modules);
-        if (permissions.staffSpecialty && ['manager', 'workshop', 'orders', 'delivery', 'auditor'].includes(permissions.staffSpecialty)) {
-          nextPerms.staffSpecialty = permissions.staffSpecialty;
-        }
+        const validSpecialty =
+          permissions.staffSpecialty && ['manager', 'workshop', 'orders', 'delivery', 'auditor'].includes(permissions.staffSpecialty)
+            ? permissions.staffSpecialty
+            : undefined;
+        const rawCaps = permissions?.capabilities || {};
+        const resolveCap = (key: string) =>
+          permissions?.[key] !== undefined
+            ? Boolean(permissions[key])
+            : rawCaps?.[key] !== undefined
+            ? Boolean(rawCaps[key])
+            : undefined;
+        const nextPerms = buildUserPermissions(staffTier, permissions.modules, {
+          staffSpecialty: validSpecialty,
+          capabilities: {
+            ...(resolveCap('canViewAllLocalStops') !== undefined ? { canViewAllLocalStops: resolveCap('canViewAllLocalStops') } : {}),
+            ...(resolveCap('canViewCustomerContact') !== undefined ? { canViewCustomerContact: resolveCap('canViewCustomerContact') } : {}),
+            ...(resolveCap('canAssignStaff') !== undefined ? { canAssignStaff: resolveCap('canAssignStaff') } : {}),
+            ...(resolveCap('canManageAlterations') !== undefined ? { canManageAlterations: resolveCap('canManageAlterations') } : {}),
+            ...(resolveCap('canReversePayment') !== undefined && req.user?.role === 'admin' ? { canReversePayment: resolveCap('canReversePayment') } : {}),
+          }
+        });
         if (permissions.canFollowUpOrders !== undefined) nextPerms.canFollowUpOrders = Boolean(permissions.canFollowUpOrders);
         if (permissions.canManageCustomizations !== undefined) nextPerms.canManageCustomizations = Boolean(permissions.canManageCustomizations);
         if (permissions.canManageCatalog !== undefined) nextPerms.canManageCatalog = Boolean(permissions.canManageCatalog);
@@ -2220,8 +2522,11 @@ adminRouter.put('/users/:id', requirePermission('staff', 'edit'), (req: Authenti
         summaryParts.push(`Updated team account "${user.name}" (${user.title || user.role})`);
       }
       if (renamed) summaryParts.push(`renamed from "${prevName}" (${cascadedCount} task(s) synced)`);
-      if (passwordChanged) summaryParts.push('password reset');
+      if (passwordChanged) summaryParts.push('temporary password set (must change on login)');
       if (permissions) summaryParts.push('permissions updated');
+      if (validatedLinkedArtisanId !== undefined) {
+        summaryParts.push(validatedLinkedArtisanId ? 'linked to artisan record' : 'unlinked from artisan record');
+      }
 
       appendAuditLog(data, {
         category: 'staff',
@@ -2232,7 +2537,7 @@ adminRouter.put('/users/:id', requirePermission('staff', 'edit'), (req: Authenti
         actorId: req.user?.id,
         actorName: req.user?.name,
         actorRole: req.user?.role,
-        meta: { role: user.role, active: user.active !== false, passwordChanged, renamed, cascadedCount }
+        meta: { role: user.role, active: user.active !== false, passwordChanged, renamed, cascadedCount, linkedArtisanId: user.linkedArtisanId || null }
       });
     }
   });
@@ -2249,8 +2554,68 @@ adminRouter.put('/users/:id', requirePermission('staff', 'edit'), (req: Authenti
     revokeAllSessionsForUser(id);
   }
 
-  const { password: _, ...safeUser } = updatedUser;
+  const safeUser = sanitizeUserForClient(updatedUser, db.getData());
   res.json({ message: 'User updated successfully', user: safeUser });
+});
+
+// POST /api/admin/users/:id/reset-password - Set a one-time temporary password, force change on next login, and revoke sessions
+adminRouter.post('/users/:id/reset-password', requirePermission('staff', 'edit'), (req: AuthenticatedRequest, res: Response) => {
+  const { id } = req.params;
+  const { password, autoGenerate } = req.body || {};
+
+  if (req.user?.id === id) {
+    return res.status(400).json({ error: 'Use your own account profile to change your own password.' });
+  }
+
+  const targetUser = (db.getData().users || []).find(u => u.id === id);
+  if (!targetUser) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+
+  if (targetUser.role === 'admin' && req.user?.role !== 'admin') {
+    return res.status(403).json({
+      error: 'Permission denied: Only a Shop Master Administrator can reset an Administrator password.',
+      code: 'PERMISSION_DENIED'
+    });
+  }
+
+  let generatedOneTime: string | undefined;
+  let nextPassword = typeof password === 'string' ? password.trim() : '';
+  if (autoGenerate === true || !nextPassword) {
+    generatedOneTime = generateTemporaryPassword(12);
+    nextPassword = generatedOneTime;
+  }
+
+  if (nextPassword.length < 6) {
+    return res.status(400).json({ error: 'Temporary password must be at least 6 characters long.' });
+  }
+
+  db.mutate(data => {
+    const user = (data.users || []).find(u => u.id === id);
+    if (user) {
+      user.password = hashPassword(nextPassword);
+      user.mustChangePassword = user.role === 'staff';
+      appendAuditLog(data, {
+        category: 'security',
+        action: 'staff_password_reset_by_admin',
+        targetId: user.id,
+        targetLabel: user.email,
+        summary: `Temporary password issued for "${user.name}" (${user.email}); active sessions revoked`,
+        actorId: req.user?.id,
+        actorName: req.user?.name,
+        actorRole: req.user?.role,
+      });
+    }
+  });
+
+  revokeAllSessionsForUser(id);
+
+  return res.json({
+    success: true,
+    message: 'Temporary password set and existing sessions revoked. Staff will be required to change their password on next sign-in.',
+    mustChangePassword: targetUser.role === 'staff',
+    ...(generatedOneTime ? { temporaryPassword: generatedOneTime } : {})
+  });
 });
 
 // DELETE /api/admin/users/:id - Delete a user (with Active Assignment Guard)
@@ -4040,15 +4405,39 @@ adminRouter.get('/pickups', requirePermission('orders', 'view'), (req: Authentic
       preferredDate: scheduledDate,
       fabricNotes,
       notes: fabricNotes,
-      assignedRider: p.assignedRider || p.assigned_rider || order?.assignedRider || order?.assignedDeliveryMan?.name || ''
+      assignedRider: p.assignedRider || p.assigned_rider || order?.assignedRider || order?.assignedDeliveryMan?.name || '',
+      assignedRiderId: p.assignedRiderId || order?.assignedRiderId || ''
     };
   });
+
+  const isDeliveryActor = req.user?.role === 'staff' && isDeliveryStaffUser(req.user as any);
+  const canViewAllLocalStops =
+    req.user?.role === 'admin' || hasStaffCapability(req.user as any, 'canViewAllLocalStops');
+  const redactContactGlobal = shouldRedactOrderContactForUser(req.user);
+
+  let scopedPickups = pickups.map((item) => {
+    const isAssignedToMe = isStopAssignedToRider(item, req.user, data);
+    const enriched = { ...item, isAssignedToMe };
+    if (isDeliveryActor) {
+      return isAssignedToMe ? enriched : redactStopPii(enriched);
+    }
+    if (redactContactGlobal) {
+      return redactStopPii(enriched);
+    }
+    return enriched;
+  });
+
+  // Delivery riders without explicit canViewAllLocalStops ONLY receive their own assigned stops
+  if (isDeliveryActor && !canViewAllLocalStops) {
+    scopedPickups = scopedPickups.filter((item) => item.isAssignedToMe);
+  }
 
   const shopSettings: Record<string, any> = data.settings || {};
   const riders = getUnifiedActiveRiders(data);
   res.json({
-    pickups,
+    pickups: scopedPickups,
     riders,
+    canViewAllLocalStops,
     shopLocation: {
       lat: typeof shopSettings.shopLat === 'number' && Number.isFinite(shopSettings.shopLat) ? shopSettings.shopLat : DEFAULT_SHOP_LAT,
       lng: typeof shopSettings.shopLng === 'number' && Number.isFinite(shopSettings.shopLng) ? shopSettings.shopLng : DEFAULT_SHOP_LNG,
@@ -4068,8 +4457,19 @@ adminRouter.put('/pickups/:id/status', requirePermission('orders', 'edit'), (req
   let createdNotif: any = null;
   let workshopStagePreserved = false;
   let transitionError: string | null = null;
+  let forbiddenError: { error: string; code: string } | null = null;
   const actorName = req.user?.name || req.user?.email || 'Delivery Staff';
   const nowIso = new Date().toISOString();
+  const isDeliveryActor = req.user?.role === 'staff' && isDeliveryStaffUser(req.user as any);
+  const isWorkshopActor = req.user?.role === 'staff' && isWorkshopStaffUser(req.user as any);
+  const canAssign = req.user?.role === 'admin' || hasStaffCapability(req.user as any, 'canAssignStaff');
+
+  if (isWorkshopActor) {
+    return res.status(403).json({
+      error: 'Permission denied: Workshop staff cannot update doorstep pickup runs.',
+      code: 'WORKSHOP_LOGISTICS_FORBIDDEN'
+    });
+  }
 
   const ADVANCED_ORDER_STAGES = new Set([
     'fabric_received_at_shop',
@@ -4096,6 +4496,35 @@ adminRouter.put('/pickups/:id/status', requirePermission('orders', 'edit'), (req
         o.orderNumber === pickup.orderNumber
     );
 
+    const effectiveStop = {
+      assignedRider: pickup.assignedRider || pickup.assigned_rider || order?.assignedRider || order?.assignedDeliveryMan?.name || '',
+      assignedRiderId: pickup.assignedRiderId || order?.assignedRiderId || ''
+    };
+    const isMine = isStopAssignedToRider(effectiveStop, req.user, data);
+
+    if (isDeliveryActor) {
+      if (!isMine) {
+        forbiddenError = {
+          error: 'Permission denied: You can only start or update pickup stops assigned to you.',
+          code: 'RIDER_STOP_FORBIDDEN'
+        };
+        return;
+      }
+      if (assignedRider !== undefined && String(assignedRider).trim().toLowerCase() !== String(effectiveStop.assignedRider || '').trim().toLowerCase()) {
+        forbiddenError = {
+          error: 'Permission denied: Delivery riders cannot reassign stops.',
+          code: 'ASSIGN_STAFF_FORBIDDEN'
+        };
+        return;
+      }
+    } else if (assignedRider !== undefined && !canAssign) {
+      forbiddenError = {
+        error: 'Permission denied: You do not have permission to assign delivery riders.',
+        code: 'ASSIGN_STAFF_FORBIDDEN'
+      };
+      return;
+    }
+
     if (order) {
       const orderState = resolveCanonicalOrderState(order, false);
       if (orderState.isTerminal && status) {
@@ -4111,7 +4540,7 @@ adminRouter.put('/pickups/:id/status', requirePermission('orders', 'edit'), (req
     };
 
     if (status) pickup.status = status;
-    if (assignedRider !== undefined) {
+    if (assignedRider !== undefined && canAssign) {
       pickup.assignedRider = assignedRider;
       pickup.assigned_rider = assignedRider;
     }
@@ -4221,6 +4650,10 @@ adminRouter.put('/pickups/:id/status', requirePermission('orders', 'edit'), (req
     });
   });
 
+  if (forbiddenError) {
+    return res.status(403).json(forbiddenError);
+  }
+
   if (transitionError) {
     return res.status(400).json({ error: transitionError, code: 'INVALID_STAGE_TRANSITION' });
   }
@@ -4319,11 +4752,17 @@ adminRouter.get('/production', requirePermission('orders', 'view'), (req: Authen
 
   const artisanWorkload = Object.values(workloadMap).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
 
+  const redactContact = shouldRedactOrderContactForUser(req.user);
+  const sanitizeProductionOrder = (o: any) => {
+    const tagged = { ...o, isAssignedToMe: isOrderAssignedToTailor(o, req.user, data) };
+    return redactContact ? redactOrderCustomerPii(tagged) : tagged;
+  };
+
   res.json({
     counts: computeAdminCounts(data),
-    cuttingQueue,
-    stitchingQueue,
-    qcQueue,
+    cuttingQueue: cuttingQueue.map(sanitizeProductionOrder),
+    stitchingQueue: stitchingQueue.map(sanitizeProductionOrder),
+    qcQueue: qcQueue.map(sanitizeProductionOrder),
     readyCount,
     artisans,
     artisanWorkload
@@ -4335,9 +4774,28 @@ adminRouter.put('/production/:id/artisan', requirePermission('orders', 'edit'), 
   const { id } = req.params;
   const { assignedTailor, assignedInspector, currentStage, tailorNotes } = req.body;
 
+  const isWorkshopActor = req.user?.role === 'staff' && isWorkshopStaffUser(req.user as any);
+  const isDeliveryActor = req.user?.role === 'staff' && isDeliveryStaffUser(req.user as any);
+  const canAssign = req.user?.role === 'admin' || hasStaffCapability(req.user as any, 'canAssignStaff');
+
+  if (isDeliveryActor) {
+    return res.status(403).json({
+      error: 'Permission denied: Delivery staff cannot modify workshop production orders.',
+      code: 'RIDER_PRODUCTION_FORBIDDEN'
+    });
+  }
+
+  if ((assignedTailor !== undefined || assignedInspector !== undefined) && !canAssign) {
+    return res.status(403).json({
+      error: 'Permission denied: You do not have permission to assign workshop tailors or inspectors.',
+      code: 'ASSIGN_STAFF_FORBIDDEN'
+    });
+  }
+
   let updatedOrder: any = null;
   let createdNotif: any = null;
   let transitionError: string | null = null;
+  let forbiddenError: { error: string; code: string } | null = null;
   const actorName = req.user?.name || req.user?.email || 'Admin';
   const nowIso = new Date().toISOString();
 
@@ -4354,6 +4812,14 @@ adminRouter.put('/production/:id/artisan', requirePermission('orders', 'edit'), 
     const order = data.orders.find(o => o.id === id || o.orderNumber === id);
     if (!order) return;
 
+    if (isWorkshopActor && !isOrderAssignedToTailor(order, req.user, data)) {
+      forbiddenError = {
+        error: 'Permission denied: Workshop staff can only update production stages on orders assigned to them.',
+        code: 'WORKSHOP_OWN_JOBS_ONLY'
+      };
+      return;
+    }
+
     const beforeState = resolveCanonicalOrderState(order, false);
     const beforeSnap = {
       stage: beforeState.canonicalStage,
@@ -4368,10 +4834,23 @@ adminRouter.put('/production/:id/artisan', requirePermission('orders', 'edit'), 
         transitionError = check.reason || 'Stage transition is not allowed.';
         return;
       }
+      if (isWorkshopActor && !WORKSHOP_TAILOR_ALLOWED_STAGES.has(check.toCanonical)) {
+        forbiddenError = {
+          error: 'Permission denied: Workshop staff can only advance jobs through workshop production stages.',
+          code: 'WORKSHOP_STAGE_RESTRICTED'
+        };
+        return;
+      }
     }
 
-    if (assignedTailor !== undefined) order.assignedTailor = String(assignedTailor);
-    if (assignedInspector !== undefined) order.assignedInspector = String(assignedInspector);
+    if (assignedTailor !== undefined && canAssign) {
+      order.assignedTailor = String(assignedTailor);
+      const foundArtisan = (data.staff || []).find(
+        (s: any) => String(s.name || '').trim().toLowerCase() === String(assignedTailor || '').trim().toLowerCase()
+      );
+      order.assignedTailorId = foundArtisan?.id || undefined;
+    }
+    if (assignedInspector !== undefined && canAssign) order.assignedInspector = String(assignedInspector);
     if (tailorNotes !== undefined) order.tailorNotes = String(tailorNotes);
 
     if (currentStage) {
@@ -4445,6 +4924,10 @@ adminRouter.put('/production/:id/artisan', requirePermission('orders', 'edit'), 
 
     updatedOrder = mapBespokeOrderToAdminOrder(order);
   });
+
+  if (forbiddenError) {
+    return res.status(403).json(forbiddenError);
+  }
 
   if (transitionError) {
     return res.status(400).json({ error: transitionError, code: 'INVALID_STAGE_TRANSITION' });
@@ -4632,14 +5115,42 @@ adminRouter.get('/delivery', requirePermission('orders', 'view'), (req: Authenti
 
   const riderWorkload = Object.values(riderWorkloadMap).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
 
+  const isDeliveryActor = req.user?.role === 'staff' && isDeliveryStaffUser(req.user as any);
+  const canViewAllLocalStops =
+    req.user?.role === 'admin' || hasStaffCapability(req.user as any, 'canViewAllLocalStops');
+  const redactContactGlobal = shouldRedactOrderContactForUser(req.user);
+
+  const scopeDeliveryList = (list: any[]) => {
+    const mapped = list.map((o) => {
+      const isAssignedToMe = isStopAssignedToRider(o, req.user, data);
+      const enriched = { ...o, isAssignedToMe };
+      if (isDeliveryActor) {
+        return isAssignedToMe ? enriched : redactOrderCustomerPii(enriched);
+      }
+      if (redactContactGlobal) {
+        return redactOrderCustomerPii(enriched);
+      }
+      return enriched;
+    });
+    if (isDeliveryActor && !canViewAllLocalStops) {
+      return mapped.filter((o) => o.isAssignedToMe);
+    }
+    return mapped;
+  };
+
+  const scopedPending = scopeDeliveryList(pendingDelivery);
+  const scopedOut = scopeDeliveryList(outForDelivery);
+  const scopedDelivered = scopeDeliveryList(deliveredToday);
+
   res.json({
     counts: computeAdminCounts(data),
-    enrouteDelivery: outForDelivery,
-    readyForDelivery: pendingDelivery,
-    deliveredOrders: deliveredToday,
-    pendingDelivery,
-    outForDelivery,
-    deliveredToday,
+    canViewAllLocalStops,
+    enrouteDelivery: scopedOut,
+    readyForDelivery: scopedPending,
+    deliveredOrders: scopedDelivered,
+    pendingDelivery: scopedPending,
+    outForDelivery: scopedOut,
+    deliveredToday: scopedDelivered,
     riders,
     riderWorkload,
     shopLocation: {
@@ -4672,10 +5183,40 @@ adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (
   let validationError: { status: number; error: string; code: string } | null = null;
   const nowIso = new Date().toISOString();
   const actorName = req.user?.name || req.user?.email || 'Delivery Staff';
+  const isDeliveryActor = req.user?.role === 'staff' && isDeliveryStaffUser(req.user as any);
+  const isWorkshopActor = req.user?.role === 'staff' && isWorkshopStaffUser(req.user as any);
+  const canAssign = req.user?.role === 'admin' || hasStaffCapability(req.user as any, 'canAssignStaff');
+
+  if (isWorkshopActor) {
+    return res.status(403).json({
+      error: 'Permission denied: Workshop staff cannot dispatch or complete deliveries.',
+      code: 'WORKSHOP_LOGISTICS_FORBIDDEN',
+    });
+  }
 
   db.mutate(data => {
     const order: any = data.orders.find(o => o.id === id || o.orderNumber === id);
     if (order) {
+      if (isDeliveryActor && !isStopAssignedToRider(order, req.user, data)) {
+        validationError = {
+          status: 403,
+          error: 'Permission denied: You can only start delivery or collect COD on stops assigned to you.',
+          code: 'RIDER_STOP_FORBIDDEN',
+        };
+        return;
+      }
+      if (
+        assignedRider !== undefined &&
+        !canAssign &&
+        String(assignedRider || '').trim().toLowerCase() !== String(order.assignedRider || '').trim().toLowerCase()
+      ) {
+        validationError = {
+          status: 403,
+          error: 'Permission denied: You do not have permission to assign or change delivery riders.',
+          code: 'ASSIGN_STAFF_FORBIDDEN',
+        };
+        return;
+      }
       const beforeState = resolveCanonicalOrderState(order, false);
       const beforeSnap = {
         stage: beforeState.canonicalStage,
@@ -4702,7 +5243,7 @@ adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (
         return;
       }
 
-      if (assignedRider !== undefined) order.assignedRider = assignedRider;
+      if (assignedRider !== undefined && canAssign) order.assignedRider = assignedRider;
       if (deliveryMode) order.deliveryMode = deliveryMode;
       if (courierName !== undefined) order.courierName = courierName;
       const resolvedTracking = courierTrackingNumber !== undefined ? courierTrackingNumber : trackingNumber;
@@ -4847,6 +5388,26 @@ adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (
     // Also support dispatching Ready-Made & Cart orders
     const rmOrder: any = (data.ready_made_orders || []).find(ro => ro.id === id || ro.order_number === id);
     if (rmOrder) {
+      if (isDeliveryActor && !isStopAssignedToRider(rmOrder, req.user, data)) {
+        validationError = {
+          status: 403,
+          error: 'Permission denied: You can only start delivery or collect COD on stops assigned to you.',
+          code: 'RIDER_STOP_FORBIDDEN',
+        };
+        return;
+      }
+      if (
+        assignedRider !== undefined &&
+        !canAssign &&
+        String(assignedRider || '').trim().toLowerCase() !== String(rmOrder.assignedRider || '').trim().toLowerCase()
+      ) {
+        validationError = {
+          status: 403,
+          error: 'Permission denied: You do not have permission to assign or change delivery riders.',
+          code: 'ASSIGN_STAFF_FORBIDDEN',
+        };
+        return;
+      }
       const beforeState = resolveCanonicalOrderState(rmOrder, true);
       const beforeSnap = {
         stage: beforeState.canonicalStage,
@@ -4873,7 +5434,7 @@ adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (
         return;
       }
 
-      if (assignedRider !== undefined) rmOrder.assignedRider = assignedRider;
+      if (assignedRider !== undefined && canAssign) rmOrder.assignedRider = assignedRider;
       if (deliveryMode) rmOrder.deliveryMode = deliveryMode;
       if (courierName !== undefined) rmOrder.courierName = courierName;
       const resolvedTracking = courierTrackingNumber !== undefined ? courierTrackingNumber : trackingNumber;
@@ -5056,10 +5617,40 @@ adminRouter.put('/orders/:id/logistics-status', requirePermission('orders', 'edi
   let updatedOrder: any = null;
   let createdNotif: any = null;
   let transitionError: string | null = null;
+  let forbiddenError: { error: string; code: string } | null = null;
+  const isDeliveryActor = req.user?.role === 'staff' && isDeliveryStaffUser(req.user as any);
+  const isWorkshopActor = req.user?.role === 'staff' && isWorkshopStaffUser(req.user as any);
+  const canAssign = req.user?.role === 'admin' || hasStaffCapability(req.user as any, 'canAssignStaff');
+
+  if (isWorkshopActor) {
+    return res.status(403).json({
+      error: 'Permission denied: Workshop staff cannot update logistics transit statuses.',
+      code: 'WORKSHOP_LOGISTICS_FORBIDDEN',
+    });
+  }
 
   db.mutate(data => {
     const order: any = (data.orders || []).find(o => o.id === id || o.orderNumber === id);
     if (order) {
+      if (isDeliveryActor && !isStopAssignedToRider(order, req.user, data)) {
+        forbiddenError = {
+          error: 'Permission denied: You can only update logistics status on stops assigned to you.',
+          code: 'RIDER_STOP_FORBIDDEN',
+        };
+        return;
+      }
+      if (
+        typeof assignedRider === 'string' &&
+        assignedRider.trim() &&
+        !canAssign &&
+        assignedRider.trim().toLowerCase() !== String(order.assignedRider || '').trim().toLowerCase()
+      ) {
+        forbiddenError = {
+          error: 'Permission denied: You do not have permission to assign delivery riders.',
+          code: 'ASSIGN_STAFF_FORBIDDEN',
+        };
+        return;
+      }
       const beforeState = resolveCanonicalOrderState(order, false);
       if (beforeState.isTerminal) {
         transitionError = `Order ${order.orderNumber || order.id} is already "${beforeState.canonicalStage}" and cannot be modified.`;
@@ -5192,6 +5783,25 @@ adminRouter.put('/orders/:id/logistics-status', requirePermission('orders', 'edi
     // Also support manual logistics status updates on Ready-Made orders
     const rmOrder: any = (data.ready_made_orders || []).find(ro => ro.id === id || ro.order_number === id);
     if (rmOrder) {
+      if (isDeliveryActor && !isStopAssignedToRider(rmOrder, req.user, data)) {
+        forbiddenError = {
+          error: 'Permission denied: You can only update logistics status on stops assigned to you.',
+          code: 'RIDER_STOP_FORBIDDEN',
+        };
+        return;
+      }
+      if (
+        typeof assignedRider === 'string' &&
+        assignedRider.trim() &&
+        !canAssign &&
+        assignedRider.trim().toLowerCase() !== String(rmOrder.assignedRider || '').trim().toLowerCase()
+      ) {
+        forbiddenError = {
+          error: 'Permission denied: You do not have permission to assign delivery riders.',
+          code: 'ASSIGN_STAFF_FORBIDDEN',
+        };
+        return;
+      }
       const beforeState = resolveCanonicalOrderState(rmOrder, true);
       if (beforeState.isTerminal) {
         transitionError = `Order ${rmOrder.order_number} is already "${beforeState.canonicalStage}" and cannot be modified.`;
@@ -5275,6 +5885,10 @@ adminRouter.put('/orders/:id/logistics-status', requirePermission('orders', 'edi
       updatedOrder = mappedRmForNotif;
     }
   });
+
+  if (forbiddenError) {
+    return res.status(403).json(forbiddenError);
+  }
 
   if (transitionError) {
     return res.status(400).json({ error: transitionError, code: 'INVALID_STAGE_TRANSITION' });

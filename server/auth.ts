@@ -180,6 +180,23 @@ export function requireAuth(req: AuthenticatedRequest, res: Response, next: Next
 
   req.user = user;
   req.sessionToken = token;
+
+  // Enforce mandatory password change for staff accounts before accessing operational endpoints
+  if (user.role === 'staff' && user.mustChangePassword === true) {
+    const cleanUrl = (req.originalUrl || req.url || '').split('?')[0];
+    const allowedWhilePasswordChangeRequired =
+      cleanUrl === '/api/auth/me' ||
+      cleanUrl === '/api/auth/password' ||
+      cleanUrl === '/api/auth/logout' ||
+      cleanUrl === '/api/auth/verify-staff';
+    if (!allowedWhilePasswordChangeRequired) {
+      return res.status(403).json({
+        error: 'Password change required before accessing the staff portal.',
+        code: 'PASSWORD_CHANGE_REQUIRED'
+      });
+    }
+  }
+
   next();
 }
 

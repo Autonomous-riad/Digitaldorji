@@ -10,7 +10,8 @@ export type AuditActionCategory =
   | 'staff'
   | 'catalog'
   | 'inquiry'
-  | 'alteration';
+  | 'alteration'
+  | 'security';
 
 export interface RecordAuditParams {
   category: AuditActionCategory;

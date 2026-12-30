@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useState, useRef, useCallback } from 'react';
-import { adminApi } from '../../services/api';
+import { adminApi, ADMIN_COUNTS_CHANGED_EVENT } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
-import { hasPermission } from '../../utils/permissions';
+import { hasPermission, hasStaffCapability, isDeliveryStaffUser } from '../../utils/permissions';
 import { formatBDT, toBengaliNumerals } from '../../utils/currency';
 import { ModalShell } from '../common/ModalShell';
 import { AdminActionConfirmModal } from '../admin/AdminActionConfirmModal';
 import { ViewportPortal } from '../common/ViewportPortal';
+import { ErrorBoundary } from '../common/ErrorBoundary';
 import { OrderRouteMap } from '../maps/OrderRouteMap';
 import {
   buildGoogleMapsNavigationUrl,
@@ -99,6 +100,8 @@ export const StaffLocalLogistics: React.FC = () => {
   const { lang, t, shopSettings } = useTailor();
   const { currentPath, search: routeSearch, navigate } = useRouter();
   const canEditOrders = hasPermission(user, 'orders', 'edit');
+  const isDeliveryStaff = isDeliveryStaffUser(user);
+  const canViewAllLocalStops = hasStaffCapability(user, 'canViewAllLocalStops');
 
   const isBn = lang === 'bn';
   const fmtNum = (val: number) => (isBn ? toBengaliNumerals(val) : String(val));
@@ -126,7 +129,8 @@ export const StaffLocalLogistics: React.FC = () => {
   const [pickupFilter, setPickupFilter] = useState<'all' | 'pending' | 'in_transit' | 'completed'>('all');
   const [deliveryFilter, setDeliveryFilter] = useState<'all' | 'ready' | 'out_for_delivery' | 'delivered'>('all');
   const [localOnly, setLocalOnly] = useState(true);
-  const [myStopsOnly, setMyStopsOnly] = useState(false);
+  const [myStopsOnly, setMyStopsOnly] = useState<boolean>(() => isDeliveryStaffUser(user));
+  const effectiveMyStopsOnly = isDeliveryStaff && !canViewAllLocalStops ? true : myStopsOnly;
 
   const [pickups, setPickups] = useState<any[]>([]);
   const [deliveries, setDeliveries] = useState<any[]>([]);
@@ -224,19 +228,21 @@ export const StaffLocalLogistics: React.FC = () => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         fetchLogistics(true);
-      }, 600);
+      }, 250);
     };
     window.addEventListener('digitaldorji:order_updated', handleOrderUpdated);
+    window.addEventListener(ADMIN_COUNTS_CHANGED_EVENT, handleOrderUpdated);
     return () => {
       if (timer) clearTimeout(timer);
       window.removeEventListener('digitaldorji:order_updated', handleOrderUpdated);
+      window.removeEventListener(ADMIN_COUNTS_CHANGED_EVENT, handleOrderUpdated);
     };
   }, [fetchLogistics]);
 
   const filteredPickups = useMemo(() => {
     const q = search.trim().toLowerCase();
     return pickups.filter((p) => {
-      if (myStopsOnly && !isStopAssignedToUser(p, user)) return false;
+      if (effectiveMyStopsOnly && !isStopAssignedToUser(p, user)) return false;
 
       const status = p.status || 'pending';
       if (pickupFilter === 'pending' && status !== 'pending' && status !== 'scheduled') return false;
@@ -251,13 +257,13 @@ export const StaffLocalLogistics: React.FC = () => {
         String(p.address || p.area || '').toLowerCase().includes(q)
       );
     });
-  }, [pickups, pickupFilter, myStopsOnly, search, user]);
+  }, [pickups, pickupFilter, effectiveMyStopsOnly, search, user]);
 
   const filteredDeliveries = useMemo(() => {
     const q = search.trim().toLowerCase();
     return deliveries.filter((o) => {
       if (localOnly && !isLocalDeliveryOrder(o)) return false;
-      if (myStopsOnly && !isStopAssignedToUser(o, user)) return false;
+      if (effectiveMyStopsOnly && !isStopAssignedToUser(o, user)) return false;
 
       const stage = o.currentStage || o.status || 'ready';
       const normalized =
@@ -278,7 +284,7 @@ export const StaffLocalLogistics: React.FC = () => {
         String(dest?.streetAddress || dest?.area || '').toLowerCase().includes(q)
       );
     });
-  }, [deliveries, localOnly, myStopsOnly, deliveryFilter, search, user]);
+  }, [deliveries, localOnly, effectiveMyStopsOnly, deliveryFilter, search, user]);
 
   const pickupStepLabel = (s?: string) =>
     s === 'completed' || s === 'collected'
@@ -297,6 +303,10 @@ export const StaffLocalLogistics: React.FC = () => {
   const handlePickupStatus = (pickup: any, nextStatus: 'scheduled' | 'in_transit' | 'completed') => {
     if (!canEditOrders) {
       toast.error(t('View-only access: cannot update pickup status.', 'আপনার আপডেট করার অনুমতি নেই।'));
+      return;
+    }
+    if (isDeliveryStaff && !isStopAssignedToUser(pickup, user)) {
+      toast.error(t('You can only update pickups assigned to you.', 'আপনি শুধু আপনার নামে নির্ধারিত পিকআপ আপডেট করতে পারবেন।'));
       return;
     }
     setStepConfirm({
@@ -336,6 +346,10 @@ export const StaffLocalLogistics: React.FC = () => {
   const handleDeliveryStatus = (order: any, nextStage: 'ready' | 'out_for_delivery' | 'delivered') => {
     if (!canEditOrders) {
       toast.error(t('View-only access: cannot update delivery status.', 'আপনার আপডেট করার অনুমতি নেই।'));
+      return;
+    }
+    if (isDeliveryStaff && !isStopAssignedToUser(order, user)) {
+      toast.error(t('You can only update deliveries assigned to you.', 'আপনি শুধু আপনার নামে নির্ধারিত ডেলিভারি আপডেট করতে পারবেন।'));
       return;
     }
 
@@ -458,11 +472,26 @@ export const StaffLocalLogistics: React.FC = () => {
   const liveRadiusKm = shopLocation?.radiusKm ?? shopSettings?.pickupServiceRadiusKm ?? 3;
   const radiusDisplay = fmtNum(liveRadiusKm);
 
-  const pendingPickupCount = pickups.filter(
+  const scopedPickups = useMemo(
+    () => pickups.filter((p) => !effectiveMyStopsOnly || isStopAssignedToUser(p, user)),
+    [pickups, effectiveMyStopsOnly, user]
+  );
+  const scopedDeliveries = useMemo(
+    () =>
+      deliveries.filter(
+        (o) =>
+          (!localOnly || isLocalDeliveryOrder(o)) &&
+          (!effectiveMyStopsOnly || isStopAssignedToUser(o, user))
+      ),
+    [deliveries, localOnly, effectiveMyStopsOnly, user]
+  );
+
+  const pendingPickupCount = scopedPickups.filter(
     (p) => p.status !== 'completed' && p.status !== 'collected'
   ).length;
-  const activeLocalDeliveryCount = deliveries.filter(
-    (o) => (!localOnly || isLocalDeliveryOrder(o)) && (o.currentStage || o.status) !== 'delivered'
+  const totalScopedDeliveryCount = scopedDeliveries.length;
+  const deliveredScopedCount = scopedDeliveries.filter(
+    (o) => (o.currentStage || o.status) === 'delivered'
   ).length;
 
   return (
@@ -510,7 +539,7 @@ export const StaffLocalLogistics: React.FC = () => {
               <PackageCheck className="w-4 h-4 shrink-0" />
               <span>{t('Deliveries', 'ডেলিভারি')}</span>
               <span className="font-mono tabular-nums text-[11px] lg:text-[12px] opacity-85">
-                ({fmtNum(activeLocalDeliveryCount)})
+                ({fmtNum(totalScopedDeliveryCount)})
               </span>
             </button>
           </div>
@@ -545,15 +574,17 @@ export const StaffLocalLogistics: React.FC = () => {
 
         {activeTab === 'pickups' ? (
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            <label className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-xs font-semibold text-[#0F172A] cursor-pointer whitespace-nowrap shrink-0">
-              <input
-                type="checkbox"
-                checked={myStopsOnly}
-                onChange={(e) => setMyStopsOnly(e.target.checked)}
-                className="accent-[#1E293B]"
-              />
-              <span>{t('My Stops', 'আমার কাজ')}</span>
-            </label>
+            {(!isDeliveryStaff || canViewAllLocalStops) && (
+              <label className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-xs font-semibold text-[#0F172A] cursor-pointer whitespace-nowrap shrink-0">
+                <input
+                  type="checkbox"
+                  checked={effectiveMyStopsOnly}
+                  onChange={(e) => setMyStopsOnly(e.target.checked)}
+                  className="accent-[#1E293B]"
+                />
+                <span>{t('My Stops', 'আমার কাজ')}</span>
+              </label>
+            )}
 
             {(
               [
@@ -579,15 +610,17 @@ export const StaffLocalLogistics: React.FC = () => {
           </div>
         ) : (
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            <label className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-xs font-semibold text-[#0F172A] cursor-pointer whitespace-nowrap shrink-0">
-              <input
-                type="checkbox"
-                checked={myStopsOnly}
-                onChange={(e) => setMyStopsOnly(e.target.checked)}
-                className="accent-[#1E293B]"
-              />
-              <span>{t('My Stops', 'আমার কাজ')}</span>
-            </label>
+            {(!isDeliveryStaff || canViewAllLocalStops) && (
+              <label className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-xs font-semibold text-[#0F172A] cursor-pointer whitespace-nowrap shrink-0">
+                <input
+                  type="checkbox"
+                  checked={effectiveMyStopsOnly}
+                  onChange={(e) => setMyStopsOnly(e.target.checked)}
+                  className="accent-[#1E293B]"
+                />
+                <span>{t('My Stops', 'আমার কাজ')}</span>
+              </label>
+            )}
 
             <label className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-xs font-semibold text-[#0F172A] cursor-pointer whitespace-nowrap shrink-0">
               <input
@@ -601,10 +634,10 @@ export const StaffLocalLogistics: React.FC = () => {
 
             {(
               [
-                ['all', t('All', 'সব')],
+                ['all', `${t('All', 'সব')} (${fmtNum(totalScopedDeliveryCount)})`],
                 ['ready', t('Ready', 'প্রস্তুত')],
                 ['out_for_delivery', t('Out Now', 'পথে')],
-                ['delivered', t('Delivered', 'সম্পন্ন')],
+                ['delivered', `${t('Delivered', 'সম্পন্ন')} (${fmtNum(deliveredScopedCount)})`],
               ] as const
             ).map(([val, label]) => (
               <button
@@ -693,19 +726,22 @@ export const StaffLocalLogistics: React.FC = () => {
                         <Clock className="w-3 h-3" />
                         <span>{p.scheduledDate || t('Today', 'আজ')} · {p.slot || t('Morning', 'সকাল')}</span>
                       </span>
-                      {p.pickupRouteSummary ? (
+                      {p.pickupRouteSummary && Number.isFinite(Number(p.pickupRouteSummary.distanceKm)) ? (
                         <>
                           <span className="text-[#94A3B8]" aria-hidden="true">·</span>
                           <span className="font-mono tabular-nums text-[#334155] inline-flex items-center gap-1">
                             <RouteIcon className="w-3 h-3" />
-                            {p.pickupRouteSummary.distanceKm.toFixed(1)} km (~{formatRouteDuration(p.pickupRouteSummary.durationMinutes)})
+                            {Number(p.pickupRouteSummary.distanceKm).toFixed(1)} km
+                            {Number.isFinite(Number(p.pickupRouteSummary.durationMinutes))
+                              ? ` (~${formatRouteDuration(Number(p.pickupRouteSummary.durationMinutes))})`
+                              : ''}
                           </span>
                         </>
-                      ) : typeof p.distanceFromShopKm === 'number' ? (
+                      ) : Number.isFinite(Number(p.distanceFromShopKm)) && p.distanceFromShopKm !== null ? (
                         <>
                           <span className="text-[#94A3B8]" aria-hidden="true">·</span>
                           <span className="font-mono tabular-nums text-[#334155]">
-                            {p.distanceFromShopKm.toFixed(1)} km
+                            {Number(p.distanceFromShopKm).toFixed(1)} km
                           </span>
                         </>
                       ) : null}
@@ -731,15 +767,34 @@ export const StaffLocalLogistics: React.FC = () => {
 
                   {/* Primary Action Row: Call, WhatsApp, Navigate, Single Next Step */}
                   {(() => {
-                    const waUrl = buildRiderWhatsAppUrl({
-                      phone: p.customerPhone,
-                      customerName: p.customerName,
-                      orderNumber: p.orderNumber || p.order_number || p.id,
-                      leg: 'pickup',
-                      riderName: user?.name,
-                      shopName: shopSettings?.shopName,
-                      lang,
-                    });
+                    const ownedOrManager = !isDeliveryStaff || isStopAssignedToUser(p, user);
+                    const hidePii = Boolean(p.contactRedacted || !ownedOrManager);
+                    const waUrl = hidePii
+                      ? null
+                      : buildRiderWhatsAppUrl({
+                          phone: p.customerPhone,
+                          customerName: p.customerName,
+                          orderNumber: p.orderNumber || p.order_number || p.id,
+                          leg: 'pickup',
+                          riderName: user?.name,
+                          shopName: shopSettings?.shopName,
+                          lang,
+                        });
+                    if (hidePii) {
+                      return (
+                        <div className="px-3 py-2 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-[11px] font-medium text-[#475569]">
+                          {p.assignedRider || p.assigned_rider
+                            ? t(
+                                `Assigned to ${p.assignedRider || p.assigned_rider} — customer contact & actions restricted.`,
+                                `${p.assignedRider || p.assigned_rider}-কে নির্ধারিত — গ্রাহকের তথ্য ও অ্যাকশন সীমিত।`
+                              )
+                            : t(
+                                'Unassigned pickup — customer contact & actions unlock once assigned to you.',
+                                'এখনও নির্ধারিত নয় — আপনার নামে অ্যাসাইন হলে গ্রাহকের তথ্য ও অ্যাকশন চালু হবে।'
+                              )}
+                        </div>
+                      );
+                    }
                     return (
                       <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2">
                         {p.customerPhone && (
@@ -795,43 +850,45 @@ export const StaffLocalLogistics: React.FC = () => {
                   })()}
 
                   {/* Secondary Utility Bar: Route & Status Drawer + Add Note */}
-                  <div className="pt-2.5 border-t border-[#E5E2DC] flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setActiveRouteStop({ leg: 'pickup', item: p })}
-                        className="min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold text-[#334155] hover:text-[#0F172A] hover:bg-[#EFECE6] inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
-                      >
-                        <MapIcon className="w-3.5 h-3.5" />
-                        <span>{t('Route Map & Status', 'রুট ও স্ট্যাটাস')}</span>
-                      </button>
-
-                      {canEditOrders && (
+                  {(!isDeliveryStaff || isStopAssignedToUser(p, user)) && !p.contactRedacted && (
+                    <div className="pt-2.5 border-t border-[#E5E2DC] flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => {
-                            setNoteTarget({
-                              type: 'pickup',
-                              id: p.id,
-                              orderNumber: p.orderNumber || p.order_number || p.id,
-                              customerName: p.customerName,
-                            });
-                            setNoteText('');
-                          }}
+                          onClick={() => setActiveRouteStop({ leg: 'pickup', item: p })}
                           className="min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold text-[#334155] hover:text-[#0F172A] hover:bg-[#EFECE6] inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
                         >
-                          <MessageSquarePlus className="w-3.5 h-3.5" />
-                          <span>{t('Add Note', 'নোট লিখুন')}</span>
+                          <MapIcon className="w-3.5 h-3.5" />
+                          <span>{t('Route Map & Status', 'রুট ও স্ট্যাটাস')}</span>
                         </button>
+
+                        {canEditOrders && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNoteTarget({
+                                type: 'pickup',
+                                id: p.id,
+                                orderNumber: p.orderNumber || p.order_number || p.id,
+                                customerName: p.customerName,
+                              });
+                              setNoteText('');
+                            }}
+                            className="min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold text-[#334155] hover:text-[#0F172A] hover:bg-[#EFECE6] inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                          >
+                            <MessageSquarePlus className="w-3.5 h-3.5" />
+                            <span>{t('Add Note', 'নোট লিখুন')}</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {logs.length > 0 && (
+                        <div className="text-[11px] text-[#475569] truncate max-w-full sm:max-w-[55%]">
+                          <strong className="text-[#0F172A]">{logs[0].by}:</strong> {logs[0].note}
+                        </div>
                       )}
                     </div>
-
-                    {logs.length > 0 && (
-                      <div className="text-[11px] text-[#475569] truncate max-w-full sm:max-w-[55%]">
-                        <strong className="text-[#0F172A]">{logs[0].by}:</strong> {logs[0].note}
-                      </div>
-                    )}
-                  </div>
+                  )}
                 </article>
               );
             })
@@ -962,11 +1019,14 @@ export const StaffLocalLogistics: React.FC = () => {
                           </span>
                         </>
                       )}
-                      {routeSummary && (
+                      {routeSummary && Number.isFinite(Number(routeSummary.distanceKm)) && (
                         <>
                           <span className="text-[#94A3B8]" aria-hidden="true">·</span>
                           <span className="font-mono tabular-nums text-[#334155]">
-                            {routeSummary.distanceKm.toFixed(1)} km (~{formatRouteDuration(routeSummary.durationMinutes)})
+                            {Number(routeSummary.distanceKm).toFixed(1)} km
+                            {Number.isFinite(Number(routeSummary.durationMinutes))
+                              ? ` (~${formatRouteDuration(Number(routeSummary.durationMinutes))})`
+                              : ''}
                           </span>
                         </>
                       )}
@@ -1012,99 +1072,115 @@ export const StaffLocalLogistics: React.FC = () => {
                   </div>
 
                   {/* Primary Action Row: Call, WhatsApp, Navigate, Single Next Step */}
-                  <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2">
-                    {phone && (
-                      <a
-                        href={`tel:${phone}`}
-                        className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-                      >
-                        <PhoneCall className="w-3.5 h-3.5 shrink-0" />
-                        <span className="font-mono tabular-nums truncate">{phone}</span>
-                      </a>
-                    )}
+                  {(!isDeliveryStaff || isStopAssignedToUser(o, user)) && !o.contactRedacted ? (
+                    <>
+                      <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2">
+                        {phone && (
+                          <a
+                            href={`tel:${phone}`}
+                            className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                          >
+                            <PhoneCall className="w-3.5 h-3.5 shrink-0" />
+                            <span className="font-mono tabular-nums truncate">{phone}</span>
+                          </a>
+                        )}
 
-                    {waUrl && (
-                      <a
-                        href={waUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="min-h-[44px] px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-                        title={t('Send "On My Way" WhatsApp message', 'হোয়াটসঅ্যাপে "পথে আছি" মেসেজ পাঠান')}
-                      >
-                        <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                        <span>{t('WhatsApp', 'হোয়াটসঅ্যাপ')}</span>
-                      </a>
-                    )}
+                        {waUrl && (
+                          <a
+                            href={waUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="min-h-[44px] px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                            title={t('Send "On My Way" WhatsApp message', 'হোয়াটসঅ্যাপে "পথে আছি" মেসেজ পাঠান')}
+                          >
+                            <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>{t('WhatsApp', 'হোয়াটসঅ্যাপ')}</span>
+                          </a>
+                        )}
 
-                    <a
-                      href={navUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-                    >
-                      <Navigation className="w-3.5 h-3.5 shrink-0" />
-                      <span>{t('Maps', 'ম্যাপস')}</span>
-                    </a>
-
-                    {canEditOrders && !isDelivered && (
-                      <button
-                        type="button"
-                        disabled={busyId === o.id}
-                        onClick={() =>
-                          handleDeliveryStatus(o, isOut ? 'delivered' : 'out_for_delivery')
-                        }
-                        className="col-span-3 sm:col-span-1 sm:ml-auto min-h-[44px] px-4 py-2 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors whitespace-nowrap"
-                      >
-                        {isOut ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <Navigation className="w-4 h-4 shrink-0" />}
-                        <span>
-                          {isOut
-                            ? cashInfo.needsCashCollection
-                              ? t('Collect & Deliver', 'ক্যাশ ও ডেলিভারি')
-                              : t('Mark Delivered', 'ডেলিভারি সম্পন্ন')
-                            : t('Start Delivery', 'ডেলিভারি শুরু')}
-                        </span>
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Secondary Utility Bar: Route & Status Drawer + Add Note */}
-                  <div className="pt-2.5 border-t border-[#E5E2DC] flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setActiveRouteStop({ leg: 'delivery', item: o })}
-                        className="min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold text-[#334155] hover:text-[#0F172A] hover:bg-[#EFECE6] inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
-                      >
-                        <MapIcon className="w-3.5 h-3.5" />
-                        <span>{t('Route Map & Status', 'রুট ও স্ট্যাটাস')}</span>
-                      </button>
-
-                      {canEditOrders && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setNoteTarget({
-                              type: 'delivery',
-                              id: o.id,
-                              orderNumber: o.orderNumber || o.id,
-                              customerName: recipientName,
-                            });
-                            setNoteText('');
-                          }}
-                          className="min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold text-[#334155] hover:text-[#0F172A] hover:bg-[#EFECE6] inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                        <a
+                          href={navUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                         >
-                          <MessageSquarePlus className="w-3.5 h-3.5" />
-                          <span>{t('Add Note', 'নোট লিখুন')}</span>
-                        </button>
-                      )}
-                    </div>
+                          <Navigation className="w-3.5 h-3.5 shrink-0" />
+                          <span>{t('Maps', 'ম্যাপস')}</span>
+                        </a>
 
-                    {logs.length > 0 && (
-                      <div className="text-[11px] text-[#475569] truncate max-w-full sm:max-w-[55%]">
-                        <strong className="text-[#0F172A]">{logs[0].by}:</strong> {logs[0].note}
+                        {canEditOrders && !isDelivered && (
+                          <button
+                            type="button"
+                            disabled={busyId === o.id}
+                            onClick={() =>
+                              handleDeliveryStatus(o, isOut ? 'delivered' : 'out_for_delivery')
+                            }
+                            className="col-span-3 sm:col-span-1 sm:ml-auto min-h-[44px] px-4 py-2 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors whitespace-nowrap"
+                          >
+                            {isOut ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <Navigation className="w-4 h-4 shrink-0" />}
+                            <span>
+                              {isOut
+                                ? cashInfo.needsCashCollection
+                                  ? t('Collect & Deliver', 'ক্যাশ ও ডেলিভারি')
+                                  : t('Mark Delivered', 'ডেলিভারি সম্পন্ন')
+                                : t('Start Delivery', 'ডেলিভারি শুরু')}
+                            </span>
+                          </button>
+                        )}
                       </div>
-                    )}
-                  </div>
+
+                      {/* Secondary Utility Bar: Route & Status Drawer + Add Note */}
+                      <div className="pt-2.5 border-t border-[#E5E2DC] flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setActiveRouteStop({ leg: 'delivery', item: o })}
+                            className="min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold text-[#334155] hover:text-[#0F172A] hover:bg-[#EFECE6] inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                          >
+                            <MapIcon className="w-3.5 h-3.5" />
+                            <span>{t('Route Map & Status', 'রুট ও স্ট্যাটাস')}</span>
+                          </button>
+
+                          {canEditOrders && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setNoteTarget({
+                                  type: 'delivery',
+                                  id: o.id,
+                                  orderNumber: o.orderNumber || o.id,
+                                  customerName: recipientName,
+                                });
+                                setNoteText('');
+                              }}
+                              className="min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold text-[#334155] hover:text-[#0F172A] hover:bg-[#EFECE6] inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                            >
+                              <MessageSquarePlus className="w-3.5 h-3.5" />
+                              <span>{t('Add Note', 'নোট লিখুন')}</span>
+                            </button>
+                          )}
+                        </div>
+
+                        {logs.length > 0 && (
+                          <div className="text-[11px] text-[#475569] truncate max-w-full sm:max-w-[55%]">
+                            <strong className="text-[#0F172A]">{logs[0].by}:</strong> {logs[0].note}
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="px-3 py-2 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-[11px] font-medium text-[#475569]">
+                      {o.assignedRider
+                        ? t(
+                            `Assigned to ${o.assignedRider} — customer contact & actions restricted.`,
+                            `${o.assignedRider}-কে নির্ধারিত — গ্রাহকের তথ্য ও অ্যাকশন সীমিত।`
+                          )
+                        : t(
+                            'Unassigned delivery — customer contact & actions unlock once assigned to you.',
+                            'এখনও নির্ধারিত নয় — আপনার নামে অ্যাসাইন হলে গ্রাহকের তথ্য ও অ্যাকশন চালু হবে।'
+                          )}
+                    </div>
+                  )}
                 </article>
               );
             })
@@ -1332,15 +1408,23 @@ export const StaffLocalLogistics: React.FC = () => {
 
                 {/* Drawer Body */}
                 <div className="flex-1 overflow-y-auto p-5 space-y-4">
-                  {/* 1. Single Active-Leg Route, Address & 2 Google Maps Links */}
-                  <OrderRouteMap
-                    workshop={workshopInfo}
-                    pickup={pickupStop}
-                    delivery={deliveryStop}
-                    defaultLeg={leg}
-                    singleLegOnly={true}
-                    isBn={isBn}
-                  />
+                  {/* 1. Single Active-Leg Route, Address & 2 Google Maps Links (Wrapped in ErrorBoundary for null-coordinate walk-ins) */}
+                  <ErrorBoundary
+                    fallbackTitle={t('Location not available', 'অবস্থান পাওয়া যায়নি')}
+                    fallbackMessage={t(
+                      'Route map coordinates are not available for this order.',
+                      'এই অর্ডারের জন্য রুট ম্যাপের অবস্থান পাওয়া যায়নি।'
+                    )}
+                  >
+                    <OrderRouteMap
+                      workshop={workshopInfo}
+                      pickup={pickupStop}
+                      delivery={deliveryStop}
+                      defaultLeg={leg}
+                      singleLegOnly={true}
+                      isBn={isBn}
+                    />
+                  </ErrorBoundary>
 
                   {/* 2. Direct Customer Contact Actions */}
                   {(stopPhone || stopWaUrl) && (

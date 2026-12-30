@@ -4,7 +4,9 @@ import {
   StaffRoleTier,
   PermissionModule,
   PermissionAction,
-  GranularPermissions
+  GranularPermissions,
+  StaffCapability,
+  StaffCapabilities
 } from '../../types/permissions';
 import { DEFAULT_ROLE_PERMISSIONS } from '../../utils/permissions';
 import {
@@ -19,7 +21,8 @@ import {
   ShoppingBag,
   Users,
   BarChart3,
-  Settings
+  Settings,
+  Lock
 } from 'lucide-react';
 
 interface PermissionMatrixEditorProps {
@@ -27,11 +30,59 @@ interface PermissionMatrixEditorProps {
   onRoleTierChange: (newTier: StaffRoleTier) => void;
   modules: GranularPermissions;
   onModulesChange: (newModules: GranularPermissions) => void;
+  capabilities?: StaffCapabilities;
+  onCapabilitiesChange?: (newCaps: StaffCapabilities) => void;
   isSelf: boolean;
   canAssignAdmin: boolean;
   disabled?: boolean;
   hideRoleTierPicker?: boolean;
 }
+
+const CAPABILITY_DEFINITIONS: {
+  key: StaffCapability;
+  labelEn: string;
+  labelBn: string;
+  descEn: string;
+  descBn: string;
+  adminOnly?: boolean;
+}[] = [
+  {
+    key: 'canViewAllLocalStops',
+    labelEn: 'View All Local Stops (Dispatch Cover)',
+    labelBn: 'সব লোকাল স্টপ দেখা (ডিসপ্যাচ কভার)',
+    descEn: 'Allows viewing unassigned/other local stops (contact remains hidden until assigned).',
+    descBn: 'নিজের বাইরের লোকাল স্টপ তালিকা দেখতে পারবে (অ্যাসাইন না হওয়া পর্যন্ত কন্টাক্ট লুকানো থাকবে)।',
+  },
+  {
+    key: 'canViewCustomerContact',
+    labelEn: 'View Customer Phone & Address',
+    labelBn: 'গ্রাহকের ফোন ও ঠিকানা দেখা',
+    descEn: 'Shows customer phone, email & street address in order details (off by default for Workshop & View-Only).',
+    descBn: 'অর্ডারে গ্রাহকের ফোন, ইমেইল ও ঠিকানা দেখাবে (ওয়ার্কশপ ও ভিউ-অনলি রোলে ডিফল্ট বন্ধ)।',
+  },
+  {
+    key: 'canAssignStaff',
+    labelEn: 'Assign Tailors & Riders',
+    labelBn: 'দর্জি ও রাইডার অ্যাসাইন করা',
+    descEn: 'Permits assigning or reassigning orders to workshop artisans and delivery riders.',
+    descBn: 'অর্ডারে ওয়ার্কশপ কারিগর ও ডেলিভারি রাইডার অ্যাসাইন বা পরিবর্তন করতে পারবে।',
+  },
+  {
+    key: 'canManageAlterations',
+    labelEn: 'Access Alterations Queue',
+    labelBn: 'অল্টারেশন মডিউল এক্সেস',
+    descEn: 'Grants access to the Alterations queue and creating/updating alteration requests.',
+    descBn: 'অল্টারেশন কিউ দেখা ও নতুন অল্টারেশন রিকোয়েস্ট পরিচালনা করার অনুমতি।',
+  },
+  {
+    key: 'canReversePayment',
+    labelEn: 'Reverse Payments & Refunds',
+    labelBn: 'পেমেন্ট রিভার্স ও রিফান্ড',
+    descEn: 'High-privilege finance control: reverse COD/manual collections and issue refunds.',
+    descBn: 'উচ্চতর ফিন্যান্স অনুমতি: পেমেন্ট রিভার্স ও রিফান্ড প্রদান (শুধুমাত্র অ্যাডমিন/ম্যানেজার)।',
+    adminOnly: true,
+  },
+];
 
 const MODULE_DEFINITIONS: {
   key: PermissionModule;
@@ -120,6 +171,8 @@ export const PermissionMatrixEditor: React.FC<PermissionMatrixEditorProps> = ({
   onRoleTierChange,
   modules,
   onModulesChange,
+  capabilities,
+  onCapabilitiesChange,
   isSelf,
   canAssignAdmin,
   disabled = false,
@@ -425,6 +478,71 @@ export const PermissionMatrixEditor: React.FC<PermissionMatrixEditorProps> = ({
           </table>
         </div>
       </div>
+
+      {/* Fine-grained Operational Capabilities (optional extra grants above least-privilege defaults) */}
+      {capabilities && onCapabilitiesChange && (
+        <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] overflow-hidden">
+          <div className="px-3.5 py-2.5 bg-[#EFECE6] border-b border-[#DCE0E6] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Lock className="w-4 h-4 text-[#1E293B]" />
+              <span className="font-bold text-[#0F172A] text-xs">
+                {t('Operational Safety Controls', 'অপারেশনাল সুরক্ষা ও অতিরিক্ত অনুমতি')}
+              </span>
+            </div>
+            <span className="text-[11px] text-[#475569]">
+              {t('Least-privilege defaults', 'নিরাপদ ডিফল্ট')}
+            </span>
+          </div>
+          <div className="divide-y divide-[#E5E2DC]">
+            {CAPABILITY_DEFINITIONS.map((cap) => {
+              const active = Boolean(capabilities[cap.key]);
+              const capDisabled =
+                disabled ||
+                isSelf ||
+                (Boolean(cap.adminOnly) && !canAssignAdmin);
+
+              return (
+                <div
+                  key={cap.key}
+                  className="p-3.5 flex items-center justify-between gap-3 hover:bg-[#F6F4EF]/60 transition-colors"
+                >
+                  <div className="min-w-0">
+                    <span className="font-bold text-[#0F172A] text-xs block">
+                      {t(cap.labelEn, cap.labelBn)}
+                    </span>
+                    <span className="text-[11px] text-[#475569] block leading-snug mt-0.5">
+                      {t(cap.descEn, cap.descBn)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={active}
+                    aria-label={t(cap.labelEn, cap.labelBn)}
+                    disabled={capDisabled}
+                    onClick={() => {
+                      if (capDisabled) return;
+                      onCapabilitiesChange({
+                        ...capabilities,
+                        [cap.key]: !active
+                      });
+                    }}
+                    className={`w-10 h-6 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                      active
+                        ? cap.adminOnly
+                          ? 'bg-rose-700 justify-end'
+                          : 'bg-[#1E293B] justify-end'
+                        : 'bg-[#CBD5E1] justify-start'
+                    } ${capDisabled ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'}`}
+                  >
+                    <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

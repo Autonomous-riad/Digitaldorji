@@ -16,7 +16,14 @@ import {
 } from '../../utils/orderTransitions';
 import { AdminActionConfirmModal } from './AdminActionConfirmModal';
 import { AdminOrdersHubBar } from './AdminOrdersHubBar';
-import { canManageOrderFinance, hasPermission } from '../../utils/permissions';
+import {
+  canManageOrderFinance,
+  hasPermission,
+  hasStaffCapability,
+  isDeliveryStaffUser,
+  isWorkshopStaffUser,
+} from '../../utils/permissions';
+import { ErrorBoundary } from '../common/ErrorBoundary';
 import {
   ShoppingBag,
   Search,
@@ -128,6 +135,16 @@ export const AdminOrders: React.FC = () => {
   const { currentPath, search: routeSearch, navigate } = useRouter();
   const canFollowUp = user?.role === 'admin' || hasPermission(user, 'orders', 'edit');
   const canManageFinance = canManageOrderFinance(user);
+  const isStaffPortal = currentPath.startsWith('/staff');
+  const ordersBasePath = isStaffPortal ? '/staff/orders' : '/admin/orders';
+  const isWorkshopStaff = isWorkshopStaffUser(user);
+  const isDeliveryStaff = isDeliveryStaffUser(user);
+  const canAssignStaff = hasStaffCapability(user, 'canAssignStaff');
+  const canReversePayment = hasStaffCapability(user, 'canReversePayment');
+  const canViewCustomerContact = hasStaffCapability(user, 'canViewCustomerContact');
+  const canExportOrders =
+    user?.role === 'admin' || (hasPermission(user, 'customers', 'view') && canViewCustomerContact);
+  const canBulkUpdate = canFollowUp && !isWorkshopStaff && !isDeliveryStaff;
 
   const isBn = lang === 'bn';
   const fmtNum = (val: number | string | null | undefined) => safeFormatCount(val, isBn);
@@ -140,8 +157,13 @@ export const AdminOrders: React.FC = () => {
 
   const extractOrderKeyFromPath = (path: string): string => {
     const clean = (path || '').split('?')[0];
-    if (!clean.startsWith('/admin/orders/')) return '';
-    const rest = clean.slice('/admin/orders/'.length).split('/')[0] || '';
+    const prefix = clean.startsWith('/staff/orders/')
+      ? '/staff/orders/'
+      : clean.startsWith('/admin/orders/')
+      ? '/admin/orders/'
+      : '';
+    if (!prefix) return '';
+    const rest = clean.slice(prefix.length).split('/')[0] || '';
     try {
       return decodeURIComponent(rest).trim();
     } catch {
@@ -189,7 +211,7 @@ export const AdminOrders: React.FC = () => {
     }
     const orderKey = String(order?.orderNumber || order?.id || '').trim();
     if (orderKey) {
-      const nextUrl = `/admin/orders/${encodeURIComponent(orderKey)}${routeSearch || ''}`;
+      const nextUrl = `${ordersBasePath}/${encodeURIComponent(orderKey)}${routeSearch || ''}`;
       const currentFull = `${currentPath.split('?')[0]}${routeSearch || ''}`;
       if (currentFull !== nextUrl) {
         navigate(nextUrl, { replace: true, scroll: false });
@@ -200,7 +222,7 @@ export const AdminOrders: React.FC = () => {
   const closeMobileDrawer = () => {
     setMobileDrawerOpen(false);
     if (extractOrderKeyFromPath(currentPath)) {
-      navigate(`/admin/orders${routeSearch || ''}`, { replace: true, scroll: false });
+      navigate(`${ordersBasePath}${routeSearch || ''}`, { replace: true, scroll: false });
     }
   };
 
@@ -1134,6 +1156,18 @@ export const AdminOrders: React.FC = () => {
     const historyItems = Array.isArray(order.statusHistory) ? [...order.statusHistory].reverse() : [];
     const showPickupAddress =
       !isRM && (order.orderType === 'custom_own_fabric' || designSummary.isSampleMeasurement);
+    const contactHidden = Boolean(order.contactRedacted) || (!canViewCustomerContact && isStaffPortal);
+    const canEditThisOrder = canFollowUp && (!isWorkshopStaff || order.isAssignedToMe === true);
+    const canCollectCodHere = canFollowUp && !isWorkshopStaff;
+    const workshopAllowedTargets = new Set([
+      'fabric_received',
+      'cutting',
+      'sewing',
+      'quality_check',
+      'ready',
+    ]);
+    const nextStageAllowedForUser =
+      nextStage && (!isWorkshopStaff || workshopAllowedTargets.has(normalizeStageKey(nextStage.key)));
 
     return (
       <div className="space-y-4">
@@ -1154,7 +1188,7 @@ export const AdminOrders: React.FC = () => {
         )}
 
         {/* 1-Tap Quick Stage Advance Banner (Always Opens Confirmation Modal) */}
-        {canFollowUp && nextStage && !orderIsTerminal && (
+        {canEditThisOrder && nextStageAllowedForUser && nextStage && !orderIsTerminal && (
           <button
             type="button"
             disabled={updatingStatus}
@@ -1518,7 +1552,7 @@ export const AdminOrders: React.FC = () => {
           {/* Admin Finance Actions (Disabled for Cancelled / Returned Orders) */}
           {!orderIsCancelled && !isRefunded && (
             <div className="space-y-2">
-              {!settled && canFollowUp && codAllowedNow && paySummary.due > 0 && (
+              {!settled && canCollectCodHere && codAllowedNow && paySummary.due > 0 && (
                 <button
                   type="button"
                   disabled={markingPaid}
@@ -1580,7 +1614,7 @@ export const AdminOrders: React.FC = () => {
                 </>
               )}
 
-              {(canManageFinance || canFollowUp) && paySummary.paid > 0 && (
+              {canReversePayment && paySummary.paid > 0 && (
                 <button
                   type="button"
                   disabled={markingPaid}
@@ -1601,7 +1635,7 @@ export const AdminOrders: React.FC = () => {
           )}
         </div>
 
-        {/* Customer Info with Click-to-Call */}
+        {/* Customer Info with Click-to-Call (Redacted for roles without customer contact permission) */}
         <div className="p-3.5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-2 text-xs">
           <span className="text-[11px] text-[#475569] font-semibold block">
             {t('Customer Contact', 'গ্রাহকের যোগাযোগ')}
@@ -1609,21 +1643,29 @@ export const AdminOrders: React.FC = () => {
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="font-bold text-[#0F172A] text-sm truncate">{order.customerName}</p>
+              {!contactHidden && order.customerPhone ? (
+                <a
+                  href={`tel:${order.customerPhone}`}
+                  className="text-[#1E293B] font-mono font-semibold flex items-center gap-1 mt-0.5 hover:underline"
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                  <span>{order.customerPhone}</span>
+                </a>
+              ) : (
+                <p className="text-[11px] text-[#64748B] mt-0.5">
+                  {t('Phone & street address hidden for your role', 'আপনার ভূমিকার জন্য ফোন ও ঠিকানা গোপন রাখা হয়েছে')}
+                </p>
+              )}
+            </div>
+            {!contactHidden && order.customerPhone && (
               <a
                 href={`tel:${order.customerPhone}`}
-                className="text-[#1E293B] font-mono font-semibold flex items-center gap-1 mt-0.5 hover:underline"
+                className="min-h-[40px] px-3.5 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] font-semibold text-xs rounded-xl flex items-center gap-1.5 shrink-0 transition-colors"
               >
                 <Phone className="w-3.5 h-3.5" />
-                <span>{order.customerPhone}</span>
+                <span>{t('Call', 'কল করুন')}</span>
               </a>
-            </div>
-            <a
-              href={`tel:${order.customerPhone}`}
-              className="min-h-[40px] px-3.5 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] font-semibold text-xs rounded-xl flex items-center gap-1.5 shrink-0 transition-colors"
-            >
-              <Phone className="w-3.5 h-3.5" />
-              <span>{t('Call', 'কল করুন')}</span>
-            </a>
+            )}
           </div>
         </div>
 
@@ -1635,38 +1677,44 @@ export const AdminOrders: React.FC = () => {
                 <span className="text-[11px] text-[#475569] font-semibold">
                   {t('Pickup Address', 'পিকআপ ঠিকানা')}
                 </span>
-                <a
-                  href={
-                    typeof order.pickupAddress?.customerLat === 'number' &&
-                    typeof order.pickupAddress?.customerLng === 'number'
-                      ? `https://www.google.com/maps/search/?api=1&query=${order.pickupAddress.customerLat},${order.pickupAddress.customerLng}`
-                      : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                          [order.pickupAddress?.streetAddress, order.pickupAddress?.area, order.pickupAddress?.division]
-                            .filter(Boolean)
-                            .join(', ')
-                        )}`
-                  }
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[11px] text-[#1E293B] font-semibold hover:underline flex items-center gap-1"
-                >
-                  <MapPin className="w-3 h-3" />
-                  <span>{t('Map', 'ম্যাপ')}</span>
-                  <ExternalLink className="w-2.5 h-2.5" />
-                </a>
+                {!contactHidden && (
+                  <a
+                    href={
+                      typeof order.pickupAddress?.customerLat === 'number' &&
+                      typeof order.pickupAddress?.customerLng === 'number'
+                        ? `https://www.google.com/maps/search/?api=1&query=${order.pickupAddress.customerLat},${order.pickupAddress.customerLng}`
+                        : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                            [order.pickupAddress?.streetAddress, order.pickupAddress?.area, order.pickupAddress?.division]
+                              .filter(Boolean)
+                              .join(', ')
+                          )}`
+                    }
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[11px] text-[#1E293B] font-semibold hover:underline flex items-center gap-1"
+                  >
+                    <MapPin className="w-3 h-3" />
+                    <span>{t('Map', 'ম্যাপ')}</span>
+                    <ExternalLink className="w-2.5 h-2.5" />
+                  </a>
+                )}
               </div>
               <p className="text-[#0F172A] font-semibold">
-                {[
-                  order.pickupAddress?.streetAddress || t('Not specified', 'উল্লেখ নেই'),
-                  order.pickupAddress?.apartmentFloor,
-                  order.pickupAddress?.area,
-                  order.pickupAddress?.division,
-                ]
-                  .filter(Boolean)
-                  .join(', ')}
+                {contactHidden
+                  ? [order.pickupAddress?.area, order.pickupAddress?.division].filter(Boolean).join(', ') ||
+                    t('Area restricted', 'এলাকা সীমাবদ্ধ')
+                  : [
+                      order.pickupAddress?.streetAddress || t('Not specified', 'উল্লেখ নেই'),
+                      order.pickupAddress?.apartmentFloor,
+                      order.pickupAddress?.area,
+                      order.pickupAddress?.division,
+                    ]
+                      .filter(Boolean)
+                      .join(', ')}
               </p>
-              {((order as any).pinQuality === 'needs_review' ||
-                (order as any).pinQuality === 'approximate') && (
+              {!contactHidden &&
+                ((order as any).pinQuality === 'needs_review' ||
+                  (order as any).pinQuality === 'approximate') && (
                 <p className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-1">
                   {t(
                     'Approximate / off-road map pin — call customer to verify exact spot before dispatch.',
@@ -1674,7 +1722,7 @@ export const AdminOrders: React.FC = () => {
                   )}
                 </p>
               )}
-              {order.pickupAddress?.fullName && (
+              {!contactHidden && order.pickupAddress?.fullName && (
                 <p className="text-[11px] text-[#475569] font-mono tabular-nums">
                   {order.pickupAddress.fullName} · {order.pickupAddress.phone}
                 </p>
@@ -1694,34 +1742,39 @@ export const AdminOrders: React.FC = () => {
                       <> · {isSeparate ? t('Separate', 'আলাদা') : t('Same as Pickup', 'পিকআপের মতোই')}</>
                     )}
                   </span>
-                  <a
-                    href={
-                      typeof deliv?.customerLat === 'number' && typeof deliv?.customerLng === 'number'
-                        ? `https://www.google.com/maps/search/?api=1&query=${deliv.customerLat},${deliv.customerLng}`
-                        : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                            [deliv?.streetAddress, deliv?.area, deliv?.division].filter(Boolean).join(', ')
-                          )}`
-                    }
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-[11px] text-[#1E293B] font-semibold hover:underline flex items-center gap-1"
-                  >
-                    <MapPin className="w-3 h-3" />
-                    <span>{t('Map', 'ম্যাপ')}</span>
-                    <ExternalLink className="w-2.5 h-2.5" />
-                  </a>
+                  {!contactHidden && (
+                    <a
+                      href={
+                        typeof deliv?.customerLat === 'number' && typeof deliv?.customerLng === 'number'
+                          ? `https://www.google.com/maps/search/?api=1&query=${deliv.customerLat},${deliv.customerLng}`
+                          : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                              [deliv?.streetAddress, deliv?.area, deliv?.division].filter(Boolean).join(', ')
+                            )}`
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[11px] text-[#1E293B] font-semibold hover:underline flex items-center gap-1"
+                    >
+                      <MapPin className="w-3 h-3" />
+                      <span>{t('Map', 'ম্যাপ')}</span>
+                      <ExternalLink className="w-2.5 h-2.5" />
+                    </a>
+                  )}
                 </div>
                 <p className="text-[#0F172A] font-semibold">
-                  {[
-                    deliv?.streetAddress || t('Doorstep Address', 'বাসার ঠিকানা'),
-                    deliv?.apartmentFloor,
-                    deliv?.area,
-                    deliv?.division,
-                  ]
-                    .filter(Boolean)
-                    .join(', ')}
+                  {contactHidden
+                    ? [deliv?.area, deliv?.division].filter(Boolean).join(', ') ||
+                      t('Area restricted', 'এলাকা সীমাবদ্ধ')
+                    : [
+                        deliv?.streetAddress || t('Doorstep Address', 'বাসার ঠিকানা'),
+                        deliv?.apartmentFloor,
+                        deliv?.area,
+                        deliv?.division,
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
                 </p>
-                {deliv?.fullName && (
+                {!contactHidden && deliv?.fullName && (
                   <p className="text-[11px] text-[#475569] font-mono tabular-nums">
                     {deliv.fullName} · {deliv.phone}
                   </p>
@@ -1730,7 +1783,8 @@ export const AdminOrders: React.FC = () => {
             );
           })()}
 
-          {/* Collapsible Route Map & Logistics Status */}
+          {/* Collapsible Route Map & Logistics Status (Hidden when customer address is redacted) */}
+          {!contactHidden && (
           <div className="bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] overflow-hidden">
             <button
               type="button"
@@ -1762,42 +1816,51 @@ export const AdminOrders: React.FC = () => {
                       : 'delivery';
 
                   return (
-                    <OrderRouteMap
-                      key={`admin-route-${order.id}`}
-                      defaultLeg={activeDefaultLeg}
-                      workshop={{
-                        lat: shopSettings?.shopLat,
-                        lng: shopSettings?.shopLng,
-                        radiusKm: shopSettings?.pickupServiceRadiusKm,
-                        name: shopSettings?.shopName || 'Digital Dorji Workshop',
-                      }}
-                      pickup={{
-                        lat: pickupSource?.customerLat,
-                        lng: pickupSource?.customerLng,
-                        label: t('Pickup Location', 'পিকআপ লোকেশন'),
-                        formattedAddress:
-                          pickupSource?.formattedAddress ||
-                          [pickupSource?.streetAddress, pickupSource?.area, pickupSource?.division]
-                            .filter(Boolean)
-                            .join(', '),
-                        streetAddress: pickupSource?.streetAddress,
-                        routeSummary: order.pickupRouteSummary || pickupSource?.routeSummary,
-                      }}
-                      delivery={{
-                        lat: deliverySource?.customerLat,
-                        lng: deliverySource?.customerLng,
-                        label: t('Delivery Location', 'ডেলিভারি লোকেশন'),
-                        formattedAddress:
-                          deliverySource?.formattedAddress ||
-                          [deliverySource?.streetAddress, deliverySource?.area, deliverySource?.division]
-                            .filter(Boolean)
-                            .join(', '),
-                        streetAddress: deliverySource?.streetAddress,
-                        routeSummary: order.deliveryRouteSummary || deliverySource?.routeSummary,
-                      }}
-                      heightClass="h-[200px]"
-                      onRoutesComputed={(metrics) => handlePersistOrderRoutes(order.id, metrics)}
-                    />
+                    <ErrorBoundary
+                      resetKey={order.id}
+                      fallbackTitle={t('Location not available', 'লোকেশন পাওয়া যায়নি')}
+                      fallbackMessage={t(
+                        'No map pin or coordinates are saved for this order.',
+                        'এই অর্ডারের জন্য কোনো ম্যাপ পিন বা লোকেশন সংরক্ষিত নেই।'
+                      )}
+                    >
+                      <OrderRouteMap
+                        key={`admin-route-${order.id}`}
+                        defaultLeg={activeDefaultLeg}
+                        workshop={{
+                          lat: shopSettings?.shopLat,
+                          lng: shopSettings?.shopLng,
+                          radiusKm: shopSettings?.pickupServiceRadiusKm,
+                          name: shopSettings?.shopName || 'Digital Dorji Workshop',
+                        }}
+                        pickup={{
+                          lat: pickupSource?.customerLat,
+                          lng: pickupSource?.customerLng,
+                          label: t('Pickup Location', 'পিকআপ লোকেশন'),
+                          formattedAddress:
+                            pickupSource?.formattedAddress ||
+                            [pickupSource?.streetAddress, pickupSource?.area, pickupSource?.division]
+                              .filter(Boolean)
+                              .join(', '),
+                          streetAddress: pickupSource?.streetAddress,
+                          routeSummary: order.pickupRouteSummary || pickupSource?.routeSummary,
+                        }}
+                        delivery={{
+                          lat: deliverySource?.customerLat,
+                          lng: deliverySource?.customerLng,
+                          label: t('Delivery Location', 'ডেলিভারি লোকেশন'),
+                          formattedAddress:
+                            deliverySource?.formattedAddress ||
+                            [deliverySource?.streetAddress, deliverySource?.area, deliverySource?.division]
+                              .filter(Boolean)
+                              .join(', '),
+                          streetAddress: deliverySource?.streetAddress,
+                          routeSummary: order.deliveryRouteSummary || deliverySource?.routeSummary,
+                        }}
+                        heightClass="h-[200px]"
+                        onRoutesComputed={(metrics) => handlePersistOrderRoutes(order.id, metrics)}
+                      />
+                    </ErrorBoundary>
                   );
                 })()}
 
@@ -1823,7 +1886,7 @@ export const AdminOrders: React.FC = () => {
                             <button
                               key={step.value}
                               type="button"
-                              disabled={updatingLogistics || !canFollowUp}
+                              disabled={updatingLogistics || !canEditThisOrder || isWorkshopStaff}
                               onClick={() => handleLogisticsStatusChange(order.id, step.value)}
                               className={`min-h-[40px] px-2.5 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
                                 isActive
@@ -1850,6 +1913,7 @@ export const AdminOrders: React.FC = () => {
               </div>
             )}
           </div>
+          )}
         </div>
 
         {/* Stage Change Selector (Staged Locally — Never Commits on Change/Arrow Keys) */}
@@ -1871,13 +1935,16 @@ export const AdminOrders: React.FC = () => {
               <div className="space-y-2">
                 <select
                   value={effectiveStaged}
-                  disabled={updatingStatus || !canFollowUp || orderIsTerminal}
+                  disabled={updatingStatus || !canEditThisOrder || orderIsTerminal}
                   onChange={(e) => setStagedStage(e.target.value)}
                   className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-xs font-semibold text-[#0F172A] focus:outline-none focus:border-[#1E293B] disabled:opacity-50"
                 >
                   {availableStages.map((s) => {
                     const isCurrent = s.key === currentDropdownValue;
-                    const isAllowed = isCurrent || allowedTargets.has(s.key);
+                    const isAllowed =
+                      isCurrent ||
+                      (allowedTargets.has(s.key) &&
+                        (!isWorkshopStaff || workshopAllowedTargets.has(s.key)));
                     return (
                       <option key={s.key} value={s.key} disabled={!isAllowed}>
                         {t(s.labelEn, s.labelBn)}
@@ -1886,6 +1953,15 @@ export const AdminOrders: React.FC = () => {
                     );
                   })}
                 </select>
+
+                {isWorkshopStaff && !order.isAssignedToMe && !orderIsTerminal && (
+                  <p className="text-[11px] text-[#64748B]">
+                    {t(
+                      'Read-only: this job is assigned to another tailor.',
+                      'শুধুমাত্র দেখার জন্য: এই কাজটি অন্য কারিগরের নামে বরাদ্দ।'
+                    )}
+                  </p>
+                )}
 
                 {orderIsTerminal && (
                   <p className="text-[11px] text-[#64748B]">
@@ -1896,7 +1972,7 @@ export const AdminOrders: React.FC = () => {
                   </p>
                 )}
 
-                {!orderIsTerminal && canFollowUp && stageDirty && targetStageObj && (
+                {!orderIsTerminal && canEditThisOrder && stageDirty && targetStageObj && (
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -1929,8 +2005,8 @@ export const AdminOrders: React.FC = () => {
             );
           })()}
 
-          {/* 1-Click Customer Update via WhatsApp or Copy (Uses Shop Setup Custom Templates) */}
-          {(() => {
+          {/* 1-Click Customer Update via WhatsApp or Copy (Hidden when customer contact is restricted) */}
+          {!contactHidden && (() => {
             const currentStageMeta = availableStages.find((s) => s.key === normalizedCurrentStage);
             const renderedUpdateMessage = renderCustomerOrderMessage(
               messageTemplates,
@@ -2009,7 +2085,7 @@ export const AdminOrders: React.FC = () => {
           })()}
         </div>
 
-        {/* Staff Assignments (Hide Tailor for Ready-Made) */}
+        {/* Staff Assignments (Hide Tailor for Ready-Made; gated by canAssignStaff) */}
         <div className={`grid grid-cols-1 ${isRM ? '' : 'sm:grid-cols-2'} gap-2.5 text-xs pt-2 border-t border-[#DCE0E6]`}>
           {!isRM && (
             <div>
@@ -2018,7 +2094,7 @@ export const AdminOrders: React.FC = () => {
               </label>
               <select
                 value={order.assignedTailor || ''}
-                disabled={assigningStaff || !canFollowUp}
+                disabled={assigningStaff || !canAssignStaff}
                 onChange={(e) => handleAssignStaff(order.id, e.target.value, order.assignedRider)}
                 className="w-full min-h-[42px] px-2.5 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-xs text-[#0F172A] font-medium disabled:opacity-50"
               >
@@ -2038,7 +2114,7 @@ export const AdminOrders: React.FC = () => {
             </label>
             <select
               value={order.assignedRider || ''}
-              disabled={assigningStaff || !canFollowUp}
+              disabled={assigningStaff || !canAssignStaff}
               onChange={(e) => handleAssignStaff(order.id, order.assignedTailor, e.target.value)}
               className="w-full min-h-[42px] px-2.5 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-xs text-[#0F172A] font-medium disabled:opacity-50"
             >
@@ -2060,7 +2136,7 @@ export const AdminOrders: React.FC = () => {
                 <ImageIcon className="w-3.5 h-3.5 text-[#334155]" />
                 <span>{t('Attached Proof Photo', 'যুক্ত প্রুফ ছবি')}</span>
               </span>
-              {canFollowUp && (
+              {canEditThisOrder && (
                 <button
                   type="button"
                   onClick={() => {
@@ -2083,9 +2159,9 @@ export const AdminOrders: React.FC = () => {
         )}
 
         {/* Proof Photo & Refund Actions */}
-        {(canFollowUp || canManageFinance) && (
+        {(canEditThisOrder || canManageFinance) && (
           <div className="flex items-center gap-2 pt-2 border-t border-[#DCE0E6]">
-            {canFollowUp && (
+            {canEditThisOrder && (
               <button
                 type="button"
                 onClick={() => {
@@ -2123,7 +2199,7 @@ export const AdminOrders: React.FC = () => {
             <span className="font-bold text-[#0F172A]">
               {isRM ? t('Internal Order Notes', 'অভ্যন্তরীণ অর্ডার নোট') : t('Internal Tailor Notes', 'দর্জির অভ্যন্তরীণ নোট')}
             </span>
-            {canFollowUp && (
+            {canEditThisOrder && (
               <button
                 type="button"
                 onClick={() => {
@@ -2257,14 +2333,16 @@ export const AdminOrders: React.FC = () => {
               <span>{t('New Walk-In Order', 'নতুন ওয়াক-ইন অর্ডার')}</span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={handleExportOrdersCsv}
-            className="min-h-[44px] lg:min-h-[38px] px-3.5 py-2 lg:py-1.5 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] cursor-pointer flex items-center gap-1.5 text-xs lg:text-[13px] font-semibold transition-colors whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">{t('Export CSV', 'CSV ডাউনলোড')}</span>
-          </button>
+          {canExportOrders && (
+            <button
+              type="button"
+              onClick={handleExportOrdersCsv}
+              className="min-h-[44px] lg:min-h-[38px] px-3.5 py-2 lg:py-1.5 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] cursor-pointer flex items-center gap-1.5 text-xs lg:text-[13px] font-semibold transition-colors whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{t('Export CSV', 'CSV ডাউনলোড')}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => fetchOrders()}
@@ -2432,7 +2510,7 @@ export const AdminOrders: React.FC = () => {
       </div>
 
       {/* Bulk Actions Bar (appears when 1+ orders selected) */}
-      {canFollowUp && selectedOrderIds.length > 0 && (
+      {canBulkUpdate && selectedOrderIds.length > 0 && (
         <div className="bg-[#1E293B] text-[#FCFBF8] rounded-2xl p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-md">
           <div className="flex items-center justify-between lg:justify-start gap-2 text-xs font-semibold">
             <div className="flex items-center gap-2">
@@ -2464,30 +2542,34 @@ export const AdminOrders: React.FC = () => {
                   </option>
                 ))}
             </select>
-            <select
-              value={bulkTailor}
-              onChange={(e) => setBulkTailor(e.target.value)}
-              className="min-h-[44px] lg:min-h-[38px] px-2.5 py-2 rounded-xl bg-[#FCFBF8] text-[#0F172A] font-medium"
-            >
-              <option value="">{t('Assign Tailor...', 'কারিগর নিয়োগ...')}</option>
-              {tailorsList.map((st) => (
-                <option key={st.id} value={st.name}>
-                  {st.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={bulkRider}
-              onChange={(e) => setBulkRider(e.target.value)}
-              className="min-h-[44px] lg:min-h-[38px] px-2.5 py-2 rounded-xl bg-[#FCFBF8] text-[#0F172A] font-medium"
-            >
-              <option value="">{t('Assign Rider...', 'রাইডার নিয়োগ...')}</option>
-              {ridersList.map((st) => (
-                <option key={st.id} value={st.name}>
-                  {st.name}
-                </option>
-              ))}
-            </select>
+            {canAssignStaff && (
+              <>
+                <select
+                  value={bulkTailor}
+                  onChange={(e) => setBulkTailor(e.target.value)}
+                  className="min-h-[44px] lg:min-h-[38px] px-2.5 py-2 rounded-xl bg-[#FCFBF8] text-[#0F172A] font-medium"
+                >
+                  <option value="">{t('Assign Tailor...', 'কারিগর নিয়োগ...')}</option>
+                  {tailorsList.map((st) => (
+                    <option key={st.id} value={st.name}>
+                      {st.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={bulkRider}
+                  onChange={(e) => setBulkRider(e.target.value)}
+                  className="min-h-[44px] lg:min-h-[38px] px-2.5 py-2 rounded-xl bg-[#FCFBF8] text-[#0F172A] font-medium"
+                >
+                  <option value="">{t('Assign Rider...', 'রাইডার নিয়োগ...')}</option>
+                  {ridersList.map((st) => (
+                    <option key={st.id} value={st.name}>
+                      {st.name}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
             <button
               type="button"
               disabled={applyingBulk}
@@ -2505,7 +2587,7 @@ export const AdminOrders: React.FC = () => {
         <div className="lg:col-span-7 xl:col-span-8 bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] overflow-hidden min-w-0">
           <div className="px-4 py-3 border-b border-[#DCE0E6] flex items-center justify-between text-xs lg:text-[13px] font-semibold text-[#334155] bg-[#F6F4EF]">
             <div className="flex items-center gap-2.5">
-              {canFollowUp && orders.length > 0 && (
+              {canBulkUpdate && orders.length > 0 && (
                 <input
                   type="checkbox"
                   checked={orders.length > 0 && orders.every((o) => selectedOrderIds.includes(o.id))}
@@ -2557,6 +2639,8 @@ export const AdminOrders: React.FC = () => {
                   ? order.garment?.nameBn || order.garment?.nameEn || 'কাস্টম পোশাক'
                   : order.garment?.nameEn || 'Custom Garment';
                 const settled = isPaymentSettled(order.paymentStatus);
+                const rowContactHidden =
+                  Boolean(order.contactRedacted) || (!canViewCustomerContact && isStaffPortal);
 
                 return (
                   <div
@@ -2568,7 +2652,7 @@ export const AdminOrders: React.FC = () => {
                   >
                     <div className="space-y-1 min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap text-xs">
-                        {canFollowUp && (
+                        {canBulkUpdate && (
                           <input
                             type="checkbox"
                             checked={isChecked}
@@ -2581,20 +2665,29 @@ export const AdminOrders: React.FC = () => {
                         <span className="font-mono font-bold text-[#1E293B]">{order.orderNumber}</span>
                         <span className="text-[#94A3B8]">·</span>
                         <span className="text-[#475569] font-medium">{getOrderTypeLabel(order.orderType)}</span>
+                        {isWorkshopStaff && order.isAssignedToMe && (
+                          <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold">
+                            {t('Assigned to me', 'আমার কাজ')}
+                          </span>
+                        )}
                       </div>
 
                       <div className="text-sm font-bold text-[#0F172A] truncate">{garmentName}</div>
 
                       <div className="text-xs text-[#475569] flex items-center gap-2 flex-wrap">
                         <span className="font-semibold text-[#1E293B]">{order.customerName}</span>
-                        <span>·</span>
-                        <a
-                          href={`tel:${order.customerPhone}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="font-mono hover:underline text-[#1E293B] font-semibold"
-                        >
-                          {order.customerPhone}
-                        </a>
+                        {!rowContactHidden && order.customerPhone && (
+                          <>
+                            <span>·</span>
+                            <a
+                              href={`tel:${order.customerPhone}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="font-mono hover:underline text-[#1E293B] font-semibold"
+                            >
+                              {order.customerPhone}
+                            </a>
+                          </>
+                        )}
                       </div>
 
                       <div className="text-[11px] font-semibold text-[#334155] pt-0.5">
@@ -2948,18 +3041,23 @@ export const AdminOrders: React.FC = () => {
               <div>
                 <div className="font-bold uppercase mb-1">{t('Customer', 'গ্রাহক')}</div>
                 <div className="font-semibold">{selectedOrder.customerName}</div>
-                <div>{selectedOrder.customerPhone}</div>
+                {!(selectedOrder.contactRedacted || (!canViewCustomerContact && isStaffPortal)) &&
+                  selectedOrder.customerPhone && <div>{selectedOrder.customerPhone}</div>}
               </div>
               <div>
                 <div className="font-bold uppercase mb-1">{t('Delivery Address', 'ডেলিভারি ঠিকানা')}</div>
                 <div>
                   {(() => {
                     const addr = selectedOrder.deliveryAddress || selectedOrder.pickupAddress || {};
-                    const parts = [
-                      addr.streetAddress || addr.street || addr.formattedAddress,
-                      addr.area,
-                      addr.division || addr.district,
-                    ].filter(Boolean);
+                    const hideAddr =
+                      Boolean(selectedOrder.contactRedacted) || (!canViewCustomerContact && isStaffPortal);
+                    const parts = hideAddr
+                      ? [addr.area, addr.division || addr.district].filter(Boolean)
+                      : [
+                          addr.streetAddress || addr.street || addr.formattedAddress,
+                          addr.area,
+                          addr.division || addr.district,
+                        ].filter(Boolean);
                     return parts.length > 0 ? parts.join(', ') : shopSettings?.address || t('Shop Counter', 'দোকানের কাউন্টার');
                   })()}
                 </div>

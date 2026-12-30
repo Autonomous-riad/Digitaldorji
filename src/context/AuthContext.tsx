@@ -41,14 +41,40 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       return;
     }
 
-    try {
+    const attemptFetch = async () => {
       const res = await authApi.getMe();
       setUser(res.user);
       setToken(currentToken);
-    } catch {
-      setStoredToken(null);
-      setToken(null);
-      setUser(null);
+    };
+
+    try {
+      await attemptFetch();
+    } catch (err: any) {
+      const status = Number(err?.status || 0);
+      const code = String(err?.code || '');
+      const isAuthFailure = status === 401 || code === 'ACCOUNT_DEACTIVATED';
+      if (isAuthFailure) {
+        setStoredToken(null);
+        setToken(null);
+        setUser(null);
+      } else {
+        // Transient network/5xx/504 timeout: retry once after short backoff and NEVER wipe token
+        try {
+          await new Promise((resolve) => setTimeout(resolve, 1200));
+          await attemptFetch();
+        } catch (retryErr: any) {
+          const retryStatus = Number(retryErr?.status || 0);
+          const retryCode = String(retryErr?.code || '');
+          if (retryStatus === 401 || retryCode === 'ACCOUNT_DEACTIVATED') {
+            setStoredToken(null);
+            setToken(null);
+            setUser(null);
+          } else {
+            // Preserve token so user stays signed in when connectivity recovers
+            setToken(currentToken);
+          }
+        }
+      }
     } finally {
       setIsLoading(false);
     }

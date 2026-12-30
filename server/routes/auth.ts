@@ -12,8 +12,12 @@ import {
   verifyPassword,
 } from '../auth';
 import { phonesMatchStrict, normalizePhoneDigits, generateId } from '../lib/security';
+import { sanitizeUserForClient } from '../lib/staffScope';
+import { appendAuditLog } from '../lib/audit';
 
 export const authRouter = Router();
+
+const staffForgotRateMap = new Map<string, { count: number; resetAt: number }>();
 
 const SERVER_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const SERVER_BD_MOBILE_REGEX = /^01[3-9]\d{8}$/;
@@ -251,7 +255,7 @@ export const handleStaffLogin = (req: Request, res: Response) => {
   }
 
   const token = createSession(user);
-  const { password: _, ...safeUser } = user;
+  const safeUser = sanitizeUserForClient(user, db.getData());
 
   res.json({
     message: 'Workshop & Delivery Staff authenticated successfully',
@@ -351,7 +355,7 @@ authRouter.get('/me', requireAuth, (req: AuthenticatedRequest, res: Response) =>
   if (!req.user) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
-  const { password: _, ...safeUser } = req.user;
+  const safeUser = sanitizeUserForClient(req.user, db.getData());
   res.json({
     user: safeUser,
     role: safeUser.role,
@@ -488,14 +492,94 @@ authRouter.put('/password', requireAuth, (req: AuthenticatedRequest, res: Respon
     return res.status(400).json({ error: 'Current password is incorrect.' });
   }
 
+  let updatedUser: User | undefined;
+  const nowIso = new Date().toISOString();
   db.mutate((data) => {
     const target = data.users.find((u) => u.id === req.user!.id);
     if (target) {
       target.password = hashPassword(rawNew);
+      target.mustChangePassword = false;
+      target.passwordChangedAt = nowIso;
+      updatedUser = target;
+      appendAuditLog(data, {
+        category: 'security',
+        action: 'password_changed',
+        targetId: target.id,
+        targetLabel: target.email,
+        summary: `User ${target.name} updated their password`,
+        actorId: target.id,
+        actorName: target.name,
+        actorRole: target.role,
+      });
     }
   });
 
-  res.json({ message: 'Password updated successfully' });
+  const safeUser = updatedUser ? sanitizeUserForClient(updatedUser, db.getData()) : undefined;
+  res.json({ message: 'Password updated successfully', user: safeUser });
+});
+
+// Staff Forgot Password Request (never reveals whether the email exists)
+authRouter.post('/staff-forgot-password', (req: Request, res: Response) => {
+  const ip = String(req.ip || req.socket?.remoteAddress || 'unknown');
+  const now = Date.now();
+  const bucket = staffForgotRateMap.get(ip);
+  if (bucket && now < bucket.resetAt) {
+    if (bucket.count >= 10) {
+      return res.status(429).json({
+        error: 'Too many password reset requests. Please wait a few minutes before trying again.',
+        code: 'RATE_LIMITED',
+      });
+    }
+    bucket.count += 1;
+  } else {
+    staffForgotRateMap.set(ip, { count: 1, resetAt: now + 15 * 60 * 1000 });
+  }
+
+  const rawEmail = String(req.body?.email || '').trim().toLowerCase();
+  if (!rawEmail || !SERVER_EMAIL_REGEX.test(rawEmail)) {
+    return res.status(400).json({
+      error: 'Please enter a valid work email address.',
+      code: 'INVALID_EMAIL',
+    });
+  }
+
+  // Match active staff account silently; NEVER disclose match result in HTTP response
+  const matchedStaff = db
+    .getData()
+    .users.find((u) => u.role === 'staff' && u.active !== false && u.email.toLowerCase() === rawEmail);
+
+  if (matchedStaff) {
+    db.mutate((data) => {
+      const nowIso = new Date().toISOString();
+      appendAuditLog(data, {
+        category: 'security',
+        action: 'staff_password_reset_requested',
+        targetId: matchedStaff.id,
+        targetLabel: matchedStaff.email,
+        summary: `Staff member ${matchedStaff.name} (${matchedStaff.email}) requested a password reset from the Staff Portal`,
+        actorName: matchedStaff.name,
+        actorRole: 'staff',
+      });
+      if (!Array.isArray(data.notifications)) data.notifications = [];
+      data.notifications.unshift({
+        id: `notif-${Date.now().toString(36)}`,
+        order_id: 'STAFF-SECURITY',
+        channel: 'system',
+        recipient: 'Shop Admin',
+        template: `Password reset requested by staff member ${matchedStaff.name} (${matchedStaff.email}). Reset their password in Admin → Team & Artisans.`,
+        status: 'sent',
+        sent_at: nowIso,
+      });
+    });
+  }
+
+  return res.status(200).json({
+    success: true,
+    message:
+      'If an active staff account is registered with that email, a password reset request has been sent to the Shop Administrator.',
+    messageBn:
+      'এই ইমেইলে কোনো সক্রিয় স্টাফ অ্যাকাউন্ট থাকলে পাসওয়ার্ড রিসেটের অনুরোধ শপ অ্যাডমিনের কাছে পাঠানো হয়েছে।',
+  });
 });
 
 // Verify Master Admin Session strictly on the server side
@@ -524,7 +608,7 @@ authRouter.get('/verify-staff', requireAuth, (req: AuthenticatedRequest, res: Re
       error: 'Not authorized: Requires active Staff account privileges'
     });
   }
-  const { password: _, ...safeUser } = req.user;
+  const safeUser = sanitizeUserForClient(req.user, db.getData());
   res.json({
     authorized: true,
     user: safeUser,

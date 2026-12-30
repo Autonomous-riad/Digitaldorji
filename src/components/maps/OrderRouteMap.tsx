@@ -51,14 +51,12 @@ export interface OrderRouteMapProps {
   }) => void;
 }
 
+function isFiniteNumber(val: unknown): val is number {
+  return typeof val === 'number' && Number.isFinite(val);
+}
+
 function hasValidPoint(pt?: RouteStopPoint | null): pt is RouteStopPoint & { lat: number; lng: number } {
-  return Boolean(
-    pt &&
-      typeof pt.lat === 'number' &&
-      typeof pt.lng === 'number' &&
-      Number.isFinite(pt.lat) &&
-      Number.isFinite(pt.lng)
-  );
+  return Boolean(pt && isFiniteNumber(pt.lat) && isFiniteNumber(pt.lng));
 }
 
 function isSamePoint(a?: RouteStopPoint | null, b?: RouteStopPoint | null): boolean {
@@ -75,14 +73,9 @@ export const OrderRouteMap: React.FC<OrderRouteMapProps> = ({
   compact = false,
   isBn = false,
 }) => {
-  const workshopLat =
-    typeof workshop?.lat === 'number' && Number.isFinite(workshop.lat) ? workshop.lat : DEFAULT_SHOP_LAT;
-  const workshopLng =
-    typeof workshop?.lng === 'number' && Number.isFinite(workshop.lng) ? workshop.lng : DEFAULT_SHOP_LNG;
-  const radiusKm =
-    typeof workshop?.radiusKm === 'number' && Number.isFinite(workshop.radiusKm)
-      ? workshop.radiusKm
-      : DEFAULT_SERVICE_RADIUS_KM;
+  const workshopLat = isFiniteNumber(workshop?.lat) ? workshop!.lat : DEFAULT_SHOP_LAT;
+  const workshopLng = isFiniteNumber(workshop?.lng) ? workshop!.lng : DEFAULT_SHOP_LNG;
+  const radiusKm = isFiniteNumber(workshop?.radiusKm) ? workshop!.radiusKm : DEFAULT_SERVICE_RADIUS_KM;
 
   const fmtDigits = (val: string) => (isBn ? toBengaliNumerals(val) : val);
 
@@ -119,19 +112,32 @@ export const OrderRouteMap: React.FC<OrderRouteMapProps> = ({
   ) => {
     const hasPin = hasValidPoint(stop);
     const route = stop.routeSummary || null;
-    const directNavUrl = buildGoogleMapsNavigationUrl({
-      lat: stop.lat,
-      lng: stop.lng,
-      address: stop.formattedAddress || stop.streetAddress,
-    });
-    const workshopNavUrl = buildGoogleMapsNavigationUrl(
-      {
-        lat: stop.lat,
-        lng: stop.lng,
-        address: stop.formattedAddress || stop.streetAddress,
-      },
-      { lat: workshopLat, lng: workshopLng }
+    const routeDistanceKm = isFiniteNumber(route?.distanceKm) ? route!.distanceKm : null;
+    const routeDurationMin = isFiniteNumber(route?.durationMinutes) ? route!.durationMinutes : null;
+    const zoneDistanceKm = isFiniteNumber(zoneEval?.distanceKm) ? zoneEval.distanceKm : null;
+    const hasAddressText = Boolean(
+      (stop.streetAddress && stop.streetAddress.trim()) ||
+        (stop.formattedAddress && stop.formattedAddress.trim())
     );
+    const canNavigate = hasPin || hasAddressText;
+
+    const directNavUrl = canNavigate
+      ? buildGoogleMapsNavigationUrl({
+          lat: hasPin ? stop.lat : undefined,
+          lng: hasPin ? stop.lng : undefined,
+          address: stop.formattedAddress || stop.streetAddress,
+        })
+      : '';
+    const workshopNavUrl = canNavigate
+      ? buildGoogleMapsNavigationUrl(
+          {
+            lat: hasPin ? stop.lat : undefined,
+            lng: hasPin ? stop.lng : undefined,
+            address: stop.formattedAddress || stop.streetAddress,
+          },
+          { lat: workshopLat, lng: workshopLng }
+        )
+      : '';
 
     const legHeading = sameLocation
       ? isBn
@@ -146,9 +152,13 @@ export const OrderRouteMap: React.FC<OrderRouteMapProps> = ({
       : 'Delivery Address';
 
     const primaryAddress =
-      stop.streetAddress || stop.formattedAddress || (isBn ? 'চট্টগ্রাম' : 'Chattogram');
+      (stop.streetAddress && stop.streetAddress.trim()) ||
+      (stop.formattedAddress && stop.formattedAddress.trim()) ||
+      (isBn ? 'অবস্থান পাওয়া যায়নি (ওয়াক-ইন / পিন নেই)' : 'Location not available (walk-in / no map pin)');
     const secondaryAddress =
-      stop.formattedAddress && stop.formattedAddress !== primaryAddress ? stop.formattedAddress : '';
+      stop.formattedAddress && stop.formattedAddress.trim() && stop.formattedAddress !== primaryAddress
+        ? stop.formattedAddress
+        : '';
 
     return (
       <div key={kind} className={compact ? 'p-3.5 space-y-2.5 bg-[#FCFBF8]' : 'p-4 space-y-3 bg-[#FCFBF8]'}>
@@ -163,26 +173,37 @@ export const OrderRouteMap: React.FC<OrderRouteMapProps> = ({
             <span>{legHeading}</span>
           </span>
 
-          {route ? (
+          {routeDistanceKm !== null ? (
             <>
               <span className="text-[#94A3B8]" aria-hidden="true">·</span>
               <span className="inline-flex items-center gap-1 font-mono tabular-nums font-semibold text-[#334155]">
-                <span>{fmtDigits(route.distanceKm.toFixed(1))} {isBn ? 'কিমি' : 'km'}</span>
-                <span className="text-[#94A3B8]" aria-hidden="true">·</span>
-                <Clock className="w-3 h-3 text-[#64748B]" />
-                <span>{formatRouteDuration(route.durationMinutes, isBn)}</span>
+                <span>{fmtDigits(routeDistanceKm.toFixed(1))} {isBn ? 'কিমি' : 'km'}</span>
+                {routeDurationMin !== null && (
+                  <>
+                    <span className="text-[#94A3B8]" aria-hidden="true">·</span>
+                    <Clock className="w-3 h-3 text-[#64748B]" />
+                    <span>{formatRouteDuration(routeDurationMin, isBn)}</span>
+                  </>
+                )}
               </span>
             </>
-          ) : zoneEval.distanceKm !== undefined ? (
+          ) : zoneDistanceKm !== null ? (
             <>
               <span className="text-[#94A3B8]" aria-hidden="true">·</span>
               <span className="font-mono tabular-nums font-semibold text-[#475569]">
-                {fmtDigits(zoneEval.distanceKm.toFixed(1))} {isBn ? 'কিমি (সরাসরি)' : 'km direct'}
+                {fmtDigits(zoneDistanceKm.toFixed(1))} {isBn ? 'কিমি (সরাসরি)' : 'km direct'}
               </span>
             </>
-          ) : null}
+          ) : (
+            <>
+              <span className="text-[#94A3B8]" aria-hidden="true">·</span>
+              <span className="text-[#64748B]">
+                {isBn ? 'অবস্থান পাওয়া যায়নি' : 'Location not available'}
+              </span>
+            </>
+          )}
 
-          {zoneEval.hasCoordinates && (
+          {zoneEval?.hasCoordinates && (
             <>
               <span className="text-[#94A3B8]" aria-hidden="true">·</span>
               <span
@@ -223,28 +244,36 @@ export const OrderRouteMap: React.FC<OrderRouteMapProps> = ({
           )}
         </div>
 
-        {/* Single pair of Free Google Maps navigation links */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
-          <a
-            href={directNavUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] font-semibold text-xs transition-colors"
-          >
-            <Navigation className="w-3.5 h-3.5 shrink-0" />
-            <span>{isBn ? 'গুগল ম্যাপস নেভিগেশন' : 'Navigate'}</span>
-          </a>
-          <a
-            href={workshopNavUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={isBn ? 'ওয়ার্কশপ থেকে রুট দেখুন' : 'View route from Workshop in Google Maps'}
-            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-[#C5CBD4] bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] font-semibold text-xs transition-colors"
-          >
-            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-            <span>{isBn ? 'ওয়ার্কশপ থেকে রুট' : 'Workshop Route'}</span>
-          </a>
-        </div>
+        {/* Single pair of Free Google Maps navigation links when location exists */}
+        {canNavigate ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
+            <a
+              href={directNavUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] font-semibold text-xs transition-colors"
+            >
+              <Navigation className="w-3.5 h-3.5 shrink-0" />
+              <span>{isBn ? 'গুগল ম্যাপস নেভিগেশন' : 'Navigate'}</span>
+            </a>
+            <a
+              href={workshopNavUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={isBn ? 'ওয়ার্কশপ থেকে রুট দেখুন' : 'View route from Workshop in Google Maps'}
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-[#C5CBD4] bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] font-semibold text-xs transition-colors"
+            >
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+              <span>{isBn ? 'ওয়ার্কশপ থেকে রুট' : 'Workshop Route'}</span>
+            </a>
+          </div>
+        ) : (
+          <div className="rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] px-3 py-2 text-xs text-[#64748B]">
+            {isBn
+              ? 'এই অর্ডারে কোনো ম্যাপ পিন বা ঠিকানা সংরক্ষিত নেই (ওয়াক-ইন অর্ডার)।'
+              : 'No map pin or street coordinates are saved for this order (walk-in order).'}
+          </div>
+        )}
       </div>
     );
   };
@@ -272,7 +301,9 @@ export const OrderRouteMap: React.FC<OrderRouteMapProps> = ({
         {showDelivery && delivery && renderLegRow('delivery', delivery, deliveryZoneEval)}
         {!showPickup && !showDelivery && (
           <div className="p-4 bg-[#FCFBF8] text-xs text-[#64748B]">
-            {isBn ? 'এই স্টপের ঠিকানা পাওয়া যায়নি।' : 'No route address available for this stop.'}
+            {isBn
+              ? 'অবস্থান পাওয়া যায়নি — এই অর্ডারে কোনো ঠিকানা বা ম্যাপ পিন নেই।'
+              : 'Location not available — no address or map pin is saved for this order.'}
           </div>
         )}
       </div>
