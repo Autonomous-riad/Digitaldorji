@@ -8,6 +8,7 @@ export const realtimeRouter = Router();
 
 interface ScopedSSEClient {
   res: Response;
+  clientKey: string;
   userId?: string;
   role?: 'admin' | 'staff' | 'customer';
   userPhone?: string;
@@ -24,6 +25,8 @@ interface SseTicketEntry {
 }
 
 const SSE_TICKET_TTL_MS = 60 * 1000; // 60 seconds, single-use
+const MAX_TOTAL_SSE_CLIENTS = 200;
+const MAX_SSE_CLIENTS_PER_KEY = 6;
 const sseTickets = new Map<string, SseTicketEntry>();
 
 function pruneExpiredSseTickets() {
@@ -35,6 +38,14 @@ function pruneExpiredSseTickets() {
 
 // Store active scoped Server-Sent Event client connections
 const clients: Set<ScopedSSEClient> = new Set();
+
+function countClientsForKey(key: string): number {
+  let count = 0;
+  clients.forEach((c) => {
+    if (c.clientKey === key) count += 1;
+  });
+  return count;
+}
 
 /**
  * POST /api/realtime/ticket
@@ -64,7 +75,15 @@ realtimeRouter.post('/ticket', requireAuth, (req: AuthenticatedRequest, res: Res
  * - Unauthenticated/unverified visitors receive heartbeats only (zero customer PII leaked).
  */
 realtimeRouter.get('/events', (req: Request, res: Response) => {
-  const client: ScopedSSEClient = { res };
+  if (clients.size >= MAX_TOTAL_SSE_CLIENTS) {
+    return res.status(503).json({
+      success: false,
+      code: 'SSE_CAPACITY_REACHED',
+      error: 'Live updates are temporarily busy. Retrying shortly.',
+    });
+  }
+  const clientIp = String(req.ip || req.socket.remoteAddress || 'anon').slice(0, 64);
+  const client: ScopedSSEClient = { res, clientKey: clientIp };
 
   // 1. Preferred: consume single-use opaque SSE ticket issued via POST /api/realtime/ticket
   const queryTicket = typeof req.query.ticket === 'string' ? req.query.ticket.trim() : '';
@@ -121,6 +140,24 @@ realtimeRouter.get('/events', (req: Request, res: Response) => {
     }
   }
 
+  if (client.userId) {
+    client.clientKey = `usr:${client.userId}`;
+  }
+  if (countClientsForKey(client.clientKey) >= MAX_SSE_CLIENTS_PER_KEY) {
+    // Evict oldest connection for this same user/IP so tabs stay responsive without piling up
+    for (const existing of clients) {
+      if (existing.clientKey === client.clientKey) {
+        clients.delete(existing);
+        try {
+          if (!existing.res.writableEnded) existing.res.end();
+        } catch {
+          // ignore
+        }
+        break;
+      }
+    }
+  }
+
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache, no-transform',
@@ -139,17 +176,30 @@ realtimeRouter.get('/events', (req: Request, res: Response) => {
 
   clients.add(client);
 
-  // Keep-alive heartbeat every 20s
+  let closed = false;
   const heartbeat = setInterval(() => {
-    if (!res.writableEnded) {
+    if (closed || res.writableEnded || res.destroyed) {
+      cleanup();
+      return;
+    }
+    try {
       res.write(': keepalive\n\n');
+    } catch {
+      cleanup();
     }
   }, 20000);
 
-  req.on('close', () => {
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
     clearInterval(heartbeat);
     clients.delete(client);
-  });
+  };
+
+  req.once('close', cleanup);
+  req.once('error', cleanup);
+  res.once('close', cleanup);
+  res.once('error', cleanup);
 });
 
 /**

@@ -1,4 +1,5 @@
 import { Router, Response } from 'express';
+import { paginateArray, parsePaginationParams } from '../lib/catalogCache';
 import { db, restoreBespokeOrderInventory, restoreReadyMadeOrderInventory } from '../db';
 import { requireAdmin, requireStaffOrAdmin, AuthenticatedRequest, hashPassword, revokeAllSessionsForUser } from '../auth';
 import {
@@ -675,7 +676,12 @@ adminRouter.get('/orders', requirePermission('orders', 'view'), (req: Authentica
     return enriched;
   });
 
-  res.json({ orders: scopedOrders });
+  const { page, limit } = parsePaginationParams(req.query as Record<string, any>, {
+    defaultLimit: 100,
+    maxLimit: 100,
+  });
+  const pagedOrders = paginateArray(scopedOrders, page, limit);
+  res.json({ orders: pagedOrders.items, meta: pagedOrders.meta });
 });
 
 // GET /api/admin/orders/:id - Order details by ID
@@ -1495,7 +1501,13 @@ adminRouter.get('/customers', requirePermission('customers', 'view'), (req: Auth
     };
   });
 
-  res.json({ customers: [...registeredCustomers, ...guestCustomers] });
+  const combinedCustomers = [...registeredCustomers, ...guestCustomers];
+  const { page, limit } = parsePaginationParams(req.query as Record<string, any>, {
+    defaultLimit: 100,
+    maxLimit: 100,
+  });
+  const pagedCustomers = paginateArray(combinedCustomers, page, limit);
+  res.json({ customers: pagedCustomers.items, meta: pagedCustomers.meta });
 });
 
 // GET /api/admin/customers/:id - Detailed Customer Profile (registered OR guest_<digits> walk-in profile)
@@ -6079,7 +6091,12 @@ adminRouter.get(
       })
     ].sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
 
-    res.json({ payments });
+    const { page, limit } = parsePaginationParams(req.query as Record<string, any>, {
+      defaultLimit: 100,
+      maxLimit: 100,
+    });
+    const pagedPayments = paginateArray(payments, page, limit);
+    res.json({ payments: pagedPayments.items, meta: pagedPayments.meta });
   }
 );
 

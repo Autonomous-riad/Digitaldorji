@@ -675,13 +675,15 @@ export const AdminPickups: React.FC<{
 
                     {(typeof p.customerLat === 'number' && typeof p.customerLng === 'number') && (
                       <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-emerald-800">
-                        {p.pickupRouteSummary ? (
+                        {p.pickupRouteSummary && Number.isFinite(Number(p.pickupRouteSummary.distanceKm)) ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 tabular-nums">
                             <RouteIcon className="w-3 h-3 text-emerald-700" />
-                            {fmtNum(p.pickupRouteSummary.distanceKm.toFixed(1))} km · ~
-                            {formatRouteDuration(p.pickupRouteSummary.durationMinutes)}
+                            {fmtNum(Number(p.pickupRouteSummary.distanceKm).toFixed(1))} km
+                            {Number.isFinite(Number(p.pickupRouteSummary.durationMinutes))
+                              ? ` · ~${formatRouteDuration(Number(p.pickupRouteSummary.durationMinutes))}`
+                              : ''}
                           </span>
-                        ) : typeof p.distanceFromShopKm === 'number' ? (
+                        ) : typeof p.distanceFromShopKm === 'number' && Number.isFinite(p.distanceFromShopKm) ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 tabular-nums">
                             <Navigation className="w-3 h-3 text-emerald-700" />
                             {fmtNum(p.distanceFromShopKm.toFixed(2))} km

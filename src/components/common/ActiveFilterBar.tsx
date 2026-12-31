@@ -37,7 +37,7 @@ export const ActiveFilterBar: React.FC<ActiveFilterBarProps> = ({
       </span>
 
       {pills.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
           {pills.map((pill) => {
             const styleClass =
               pill.variant === 'accent'
@@ -51,7 +51,8 @@ export const ActiveFilterBar: React.FC<ActiveFilterBarProps> = ({
                 key={pill.key}
                 type="button"
                 onClick={pill.onRemove}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold border transition-colors cursor-pointer ${styleClass}`}
+                title={pill.label}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold border transition-colors cursor-pointer min-w-0 max-w-full ${styleClass}`}
               >
                 {pill.colorHex && (
                   <span
@@ -59,7 +60,7 @@ export const ActiveFilterBar: React.FC<ActiveFilterBarProps> = ({
                     style={{ backgroundColor: pill.colorHex }}
                   />
                 )}
-                <span>{pill.label}</span>
+                <span className="truncate max-w-[190px] sm:max-w-[280px]">{pill.label}</span>
                 <X className="w-3 h-3 shrink-0" />
               </button>
             );

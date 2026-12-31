@@ -3,7 +3,7 @@ import { useTailor } from '../context/TailorContext';
 import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../context/RouterContext';
 import { OrderStage, TailorOrder } from '../types/tailor';
-import { customerApi, getStoredToken, ordersApi, alterationsApi } from '../services/api';
+import { customerApi, getStoredToken, ordersApi, alterationsApi, fetchWithTimeout } from '../services/api';
 import { realtimeNotificationService } from '../services/realtimeNotifications';
 import { normalizeCanonicalStage, getStageMeta } from '../utils/orderStageMeta';
 import { getLogisticsStatusMeta } from '../utils/googleMapsLinks';
@@ -547,7 +547,7 @@ export const OrderTracker: React.FC = () => {
           ? methodStr
           : 'bkash';
 
-      const res = await fetch('/api/payment/initiate', {
+      const res = await fetchWithTimeout('/api/payment/initiate', {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -557,6 +557,7 @@ export const OrderTracker: React.FC = () => {
           advance_type: currentOrder.advanceOption === 'advance' ? 'advance' : 'full',
           phone,
         }),
+        timeoutMs: 15000,
       });
       const data = await res.json();
       if (res.ok && data.status === 'SUCCESS' && data.GatewayPageURL) {

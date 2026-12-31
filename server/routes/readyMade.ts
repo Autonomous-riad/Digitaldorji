@@ -3,6 +3,7 @@ import { db, restoreReadyMadeOrderInventory } from '../db';
 import { requirePermission, getStaffRoleTier } from '../lib/permissions';
 import { AuthenticatedRequest, optionalAuth } from '../auth';
 import { phonesMatchStrict, generateId, signOrderTrackToken, validatePickupDateNotPast } from '../lib/security';
+import { paginateArray, parsePaginationParams } from '../lib/catalogCache';
 import {
   ProductDepartment,
   ReadyMadeProduct,
@@ -394,10 +395,18 @@ router.get('/products', (req: Request, res: Response) => {
         break;
     }
 
+    const { page, limit } = parsePaginationParams(req.query as Record<string, any>, {
+      defaultLimit: 100,
+      maxLimit: 100,
+    });
+    const paged = paginateArray(hydrated, page, limit);
+
+    res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=45');
     res.json({
       success: true,
-      total: hydrated.length,
-      data: hydrated
+      total: paged.meta.total,
+      meta: paged.meta,
+      data: paged.items,
     });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message || 'Failed to fetch products' });

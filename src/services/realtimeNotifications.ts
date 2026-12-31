@@ -1,8 +1,11 @@
 import { OrderNotification } from '../types/notifications';
-import { getStoredToken } from './api';
+import { getStoredToken, fetchWithTimeout } from './api';
 
 type NotificationListener = (notification: OrderNotification, order?: any) => void;
 type ConnectionStatusListener = (connected: boolean, source: 'server_sse' | 'local_broadcast') => void;
+
+const INITIAL_RECONNECT_MS = 2_000;
+const MAX_RECONNECT_MS = 30_000;
 
 class RealtimeNotificationService {
   private localBroadcastChannel: BroadcastChannel | null = null;
@@ -13,10 +16,86 @@ class RealtimeNotificationService {
   private isConnected: boolean = false;
   private connectionSource: 'server_sse' | 'local_broadcast' = 'local_broadcast';
   private trackedOrder: { orderNumber: string; phone: string } | null = null;
+  private reconnectAttempt = 0;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private lifecycleBound = false;
 
   constructor() {
     this.initLocalBroadcast();
+    this.bindLifecycleListeners();
     this.initServerEvents();
+  }
+
+  private bindLifecycleListeners() {
+    if (this.lifecycleBound || typeof window === 'undefined') return;
+    this.lifecycleBound = true;
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        this.closeEventSource();
+      } else {
+        this.reconnectAttempt = 0;
+        this.initServerEvents();
+      }
+    };
+
+    const handleOnline = () => {
+      this.reconnectAttempt = 0;
+      this.initServerEvents();
+    };
+
+    const handleOffline = () => {
+      this.closeEventSource();
+      this.isConnected = false;
+      this.connectionSource = 'local_broadcast';
+      this.notifyStatus(false, 'local_broadcast');
+    };
+
+    const handleBeforeUnload = () => {
+      this.closeEventSource();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+  }
+
+  private clearReconnectTimer() {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+  }
+
+  private closeEventSource() {
+    this.clearReconnectTimer();
+    this.connectionSeq += 1;
+    if (this.eventSource) {
+      try {
+        this.eventSource.close();
+      } catch {
+        // ignore
+      }
+      this.eventSource = null;
+    }
+  }
+
+  private scheduleReconnect() {
+    if (typeof window === 'undefined') return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if (this.reconnectTimer) return;
+
+    const exp = Math.min(MAX_RECONNECT_MS, INITIAL_RECONNECT_MS * Math.pow(2, this.reconnectAttempt));
+    const jitter = Math.floor(Math.random() * 1000);
+    const delay = exp + jitter;
+    this.reconnectAttempt = Math.min(this.reconnectAttempt + 1, 6);
+
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.initServerEvents();
+    }, delay);
   }
 
   /**
@@ -29,7 +108,6 @@ class RealtimeNotificationService {
         this.localBroadcastChannel.onmessage = (event) => {
           const data = event.data;
           if (data && data.type === 'order_status_update' && data.notification) {
-            // Never accept admin-only or customer-inquiry PII events via unscoped BroadcastChannel
             if (data.notification.adminOnly || data.notification.type === 'customer_inquiry') {
               return;
             }
@@ -48,9 +126,10 @@ class RealtimeNotificationService {
     const token = getStoredToken();
     if (!token) return null;
     try {
-      const res = await fetch('/api/realtime/ticket', {
+      const res = await fetchWithTimeout('/api/realtime/ticket', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
+        timeoutMs: 8000,
       });
       if (!res.ok) return null;
       const json = await res.json();
@@ -74,26 +153,35 @@ class RealtimeNotificationService {
   }
 
   /**
-   * Connect to server-sent events (SSE) for scoped server-side push
+   * Connect to server-sent events (SSE) with exponential backoff and visibility pausing
    */
   private initServerEvents() {
     if (typeof window === 'undefined') return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+
+    this.clearReconnectTimer();
     const seq = ++this.connectionSeq;
 
     if (this.eventSource) {
-      this.eventSource.close();
+      try {
+        this.eventSource.close();
+      } catch {
+        // ignore
+      }
       this.eventSource = null;
     }
 
     void this.fetchSseTicket().then((ticket) => {
-      // Abort if a newer reconnect() or setTrackedOrder() superseded this attempt
       if (seq !== this.connectionSeq) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       try {
         const es = new EventSource(this.buildEventsUrl(ticket));
         this.eventSource = es;
 
         es.onopen = () => {
           if (seq !== this.connectionSeq) return;
+          this.reconnectAttempt = 0;
           this.isConnected = true;
           this.connectionSource = 'server_sse';
           this.notifyStatus(true, 'server_sse');
@@ -112,38 +200,41 @@ class RealtimeNotificationService {
 
         es.onerror = () => {
           if (seq !== this.connectionSeq) return;
+          // Close immediately so the browser stops tight native retries and we refresh single-use tickets with backoff
+          try {
+            es.close();
+          } catch {
+            // ignore
+          }
+          if (this.eventSource === es) {
+            this.eventSource = null;
+          }
           this.isConnected = true;
           this.connectionSource = 'local_broadcast';
           this.notifyStatus(true, 'local_broadcast');
+          this.scheduleReconnect();
         };
       } catch {
-        // Fallback
+        this.scheduleReconnect();
       }
     });
   }
 
-  /**
-   * Re-establish SSE stream after login/logout so server applies updated auth scope
-   */
   public reconnect() {
+    this.reconnectAttempt = 0;
     this.initServerEvents();
   }
 
-  /**
-   * Scope guest SSE stream to a verified tracked order
-   */
   public setTrackedOrder(orderNumber?: string, phone?: string) {
     if (orderNumber && phone) {
       this.trackedOrder = { orderNumber: orderNumber.trim(), phone: phone.trim() };
     } else {
       this.trackedOrder = null;
     }
+    this.reconnectAttempt = 0;
     this.initServerEvents();
   }
 
-  /**
-   * Handle incoming notification with de-duplication
-   */
   private handleIncoming(
     notification: OrderNotification,
     order?: any,
@@ -173,9 +264,6 @@ class RealtimeNotificationService {
     });
   }
 
-  /**
-   * Broadcast an order status update to authorized connected clients & tabs
-   */
   public async broadcast(notification: OrderNotification, order?: any): Promise<void> {
     this.processedIds.add(notification.id);
 
@@ -195,13 +283,14 @@ class RealtimeNotificationService {
     const token = getStoredToken();
     if (token) {
       try {
-        fetch('/api/realtime/broadcast', {
+        void fetchWithTimeout('/api/realtime/broadcast', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${token}`
           },
-          body: JSON.stringify({ notification, order })
+          body: JSON.stringify({ notification, order }),
+          timeoutMs: 8000,
         }).catch(() => {});
       } catch {
         // Offline fallback

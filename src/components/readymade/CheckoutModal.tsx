@@ -49,7 +49,7 @@ import {
   formatDistrictThanaLabel,
 } from '../../utils/bangladeshGeoResolver';
 import { useRouter } from '../../context/RouterContext';
-import { getStoredToken, paymentApi } from '../../services/api';
+import { getStoredToken, paymentApi, fetchWithTimeout } from '../../services/api';
 import {
   ManualAdvanceFallbackPanel,
   type ManualAdvanceConfig,
@@ -190,6 +190,7 @@ export const CheckoutModal: React.FC = () => {
     couponError,
     applyCoupon,
     removeCoupon,
+    clearCouponError,
     getDeliveryFee,
     hasReadyMadeItems,
     hasTailoredItems,
@@ -779,13 +780,18 @@ export const CheckoutModal: React.FC = () => {
     pickupZonesList,
   ]);
 
-  // Sync user profile
+  // Sync user profile ONCE per signed-in user so clearing a prefilled name/phone stays cleared
+  const profilePrefilledUserRef = useRef<string | null>(null);
   useEffect(() => {
-    if (user) {
-      if (!customerName) setCustomerName(user.name || '');
-      if (!customerPhone) setCustomerPhone(user.phone || '');
+    if (!user?.id) {
+      profilePrefilledUserRef.current = null;
+      return;
     }
-  }, [user, customerName, customerPhone]);
+    if (profilePrefilledUserRef.current === user.id) return;
+    profilePrefilledUserRef.current = user.id;
+    setCustomerName((prev) => prev || user.name || '');
+    setCustomerPhone((prev) => prev || user.phone || '');
+  }, [user?.id, user?.name, user?.phone]);
 
   // Sync preferred district selected in Cart Drawer when opening Checkout (never pre-fills thana or map pin)
   useEffect(() => {
@@ -810,8 +816,9 @@ export const CheckoutModal: React.FC = () => {
     const token = getStoredToken();
     if (!token) return;
     let active = true;
-    fetch('/api/customer/addresses', {
-      headers: { Authorization: `Bearer ${token}` }
+    fetchWithTimeout('/api/customer/addresses', {
+      headers: { Authorization: `Bearer ${token}` },
+      timeoutMs: 12000,
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -1450,10 +1457,11 @@ export const CheckoutModal: React.FC = () => {
       let createdRmOrder = pendingReadyMadeOrderRef.current;
 
       if (!createdRmOrder) {
-        const res = await fetch('/api/ready-made/orders', {
+        const res = await fetchWithTimeout('/api/ready-made/orders', {
           method: 'POST',
           headers,
-          body: JSON.stringify(payload)
+          body: JSON.stringify(payload),
+          timeoutMs: 15000,
         });
 
         const data = await res.json();
@@ -1495,7 +1503,7 @@ export const CheckoutModal: React.FC = () => {
           return;
         }
 
-        const initRes = await fetch('/api/payment/initiate', {
+        const initRes = await fetchWithTimeout('/api/payment/initiate', {
           method: 'POST',
           headers,
           body: JSON.stringify({
@@ -1504,7 +1512,8 @@ export const CheckoutModal: React.FC = () => {
             payment_method: submitPaymentMethod,
             advance_type: activeAdvanceType,
             phone: cleanPhone
-          })
+          }),
+          timeoutMs: 15000,
         });
 
         const initData = await initRes.json();
@@ -2814,11 +2823,17 @@ export const CheckoutModal: React.FC = () => {
 
                     {isCouponOpen && (
                       <div className="px-3.5 pb-3.5 pt-1 space-y-2 border-t border-[#DCE0E6]">
-                        <div className="flex gap-2">
+                        <div className="flex gap-2 min-w-0">
                           <input
                             type="text"
                             value={couponCodeInput}
-                            onChange={(e) => setCouponCodeInput(e.target.value.toUpperCase())}
+                            onChange={(e) => {
+                              const nextVal = e.target.value.toUpperCase();
+                              setCouponCodeInput(nextVal);
+                              if (!nextVal.trim()) {
+                                clearCouponError();
+                              }
+                            }}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') {
                                 e.preventDefault();
@@ -2826,7 +2841,7 @@ export const CheckoutModal: React.FC = () => {
                               }
                             }}
                             placeholder={t('Enter coupon code (e.g. EID2026)', 'কুপন কোড লিখুন (যেমন EID2026)')}
-                            className="flex-1 min-h-[42px] px-3 text-sm font-mono uppercase rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                            className="flex-1 min-w-0 min-h-[42px] px-3 text-sm font-mono uppercase rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                           />
                           <button
                             type="button"
@@ -2838,7 +2853,9 @@ export const CheckoutModal: React.FC = () => {
                           </button>
                         </div>
                         {couponError && (
-                          <p className="text-xs text-[#991B1B] font-medium">{couponError}</p>
+                          <p className="text-xs text-[#991B1B] font-medium min-w-0 max-w-full break-words [overflow-wrap:anywhere]">
+                            {couponError}
+                          </p>
                         )}
                       </div>
                     )}

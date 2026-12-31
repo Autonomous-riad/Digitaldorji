@@ -451,7 +451,11 @@ const AppRouterContent: React.FC = () => {
     return (
       <Suspense fallback={<AdminLoadingFallback />}>
         <SEOHead {...seo} lang={lang} />
-        <StaffLayout>{renderStaffPage()}</StaffLayout>
+        <StaffLayout>
+          <ErrorBoundary surface={`staff:${staffPath}`} resetKey={staffPath} onBack={() => navigate('/staff/dashboard')}>
+            {renderStaffPage()}
+          </ErrorBoundary>
+        </StaffLayout>
       </Suspense>
     );
   }
@@ -500,7 +504,11 @@ const AppRouterContent: React.FC = () => {
     return (
       <Suspense fallback={<AdminLoadingFallback />}>
         <SEOHead {...seo} lang={lang} />
-        <AdminLayout>{renderAdminPage()}</AdminLayout>
+        <AdminLayout>
+          <ErrorBoundary surface={`admin:${adminPath}`} resetKey={adminPath} onBack={() => navigate('/admin/dashboard')}>
+            {renderAdminPage()}
+          </ErrorBoundary>
+        </AdminLayout>
       </Suspense>
     );
   }
@@ -571,9 +579,11 @@ const AppRouterContent: React.FC = () => {
           />
           <Header />
           <main className="flex-1 w-full pb-20 lg:pb-14">
-            <Suspense fallback={<PageLoadingFallback />}>
-              <AccountPage />
-            </Suspense>
+            <ErrorBoundary surface="account" resetKey={normalizedPath} onBack={() => navigate('/')}>
+              <Suspense fallback={<PageLoadingFallback />}>
+                <AccountPage />
+              </Suspense>
+            </ErrorBoundary>
           </main>
           <MobileBottomNav />
         </div>
@@ -797,18 +807,24 @@ const AppRouterContent: React.FC = () => {
 
   return (
     <>
-      {renderCustomerPage()}
+      <ErrorBoundary surface={`storefront:${normalizedPath}`} resetKey={normalizedPath} onBack={() => navigate('/')}>
+        {renderCustomerPage()}
+      </ErrorBoundary>
 
-      {/* Global Unified Cart Drawer & Checkout Modal across all public & customer pages */}
+      {/* Global Unified Cart Drawer & Checkout Modal isolated in independent boundaries */}
       {hasLoadedCart && (
-        <Suspense fallback={null}>
-          <CartDrawer />
-        </Suspense>
+        <ErrorBoundary surface="cart" compact>
+          <Suspense fallback={null}>
+            <CartDrawer />
+          </Suspense>
+        </ErrorBoundary>
       )}
       {hasLoadedCheckout && (
-        <Suspense fallback={null}>
-          <CheckoutModal />
-        </Suspense>
+        <ErrorBoundary surface="checkout" compact>
+          <Suspense fallback={null}>
+            <CheckoutModal />
+          </Suspense>
+        </ErrorBoundary>
       )}
     </>
   );

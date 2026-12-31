@@ -779,9 +779,13 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
             <span className="text-xs text-[#475569] font-semibold block">
               {t('Collected (Paid + Advance)', 'মোট আদায় (পরিশোধ + অগ্রিম)')}
             </span>
-            <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-emerald-700 block mt-1">
-              {fmtMoney(metrics.totalCollected)}
-            </span>
+            {loading && payments.length === 0 ? (
+              <span className="mt-2 block h-7 w-28 rounded-lg bg-[#E2E8F0] animate-pulse" aria-hidden="true" />
+            ) : (
+              <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-emerald-700 block mt-1">
+                {fmtMoney(metrics.totalCollected)}
+              </span>
+            )}
           </div>
           <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
             <CheckCircle2 className="w-5 h-5" />
@@ -799,15 +803,24 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
             <span className="text-xs text-[#475569] font-semibold block">
               {t('Balance Due / Pending', 'বকেয়া / অপেক্ষমাণ')}
             </span>
-            <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#B45309] block mt-1">
-              {fmtMoney(metrics.totalDue)}
-            </span>
-            <span className="text-[11px] text-[#475569] block mt-0.5">
-              {fmtNum(metrics.pendingCount)} {t('pending', 'টি অপেক্ষমাণ')}
-              {metrics.partialCount > 0 && (
-                <> · {fmtNum(metrics.partialCount)} {t('partial', 'টি আংশিক')}</>
-              )}
-            </span>
+            {loading && payments.length === 0 ? (
+              <>
+                <span className="mt-2 block h-7 w-28 rounded-lg bg-[#E2E8F0] animate-pulse" aria-hidden="true" />
+                <span className="mt-1.5 block h-3.5 w-20 rounded bg-[#E2E8F0]/80 animate-pulse" aria-hidden="true" />
+              </>
+            ) : (
+              <>
+                <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#B45309] block mt-1">
+                  {fmtMoney(metrics.totalDue)}
+                </span>
+                <span className="text-[11px] text-[#475569] block mt-0.5">
+                  {fmtNum(metrics.pendingCount)} {t('pending', 'টি অপেক্ষমাণ')}
+                  {metrics.partialCount > 0 && (
+                    <> · {fmtNum(metrics.partialCount)} {t('partial', 'টি আংশিক')}</>
+                  )}
+                </span>
+              </>
+            )}
           </div>
           <div className="w-10 h-10 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[#B45309] flex items-center justify-center shrink-0">
             <Clock className="w-5 h-5" />
@@ -825,13 +838,22 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
             <span className="text-xs text-[#475569] font-semibold block">
               {t('Refunded / Cancelled', 'রিফান্ড ও বাতিল')}
             </span>
-            <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#0F172A] block mt-1">
-              {fmtMoney(metrics.refundedAmount)}
-            </span>
-            <span className="text-[11px] text-[#475569] block mt-0.5">
-              {fmtNum(metrics.refundedCount)} {t('refunded', 'টি রিফান্ড')} · {fmtNum(metrics.cancelledCount)}{' '}
-              {t('cancelled', 'টি বাতিল')}
-            </span>
+            {loading && payments.length === 0 ? (
+              <>
+                <span className="mt-2 block h-7 w-24 rounded-lg bg-[#E2E8F0] animate-pulse" aria-hidden="true" />
+                <span className="mt-1.5 block h-3.5 w-28 rounded bg-[#E2E8F0]/80 animate-pulse" aria-hidden="true" />
+              </>
+            ) : (
+              <>
+                <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#0F172A] block mt-1">
+                  {fmtMoney(metrics.refundedAmount)}
+                </span>
+                <span className="text-[11px] text-[#475569] block mt-0.5">
+                  {fmtNum(metrics.refundedCount)} {t('refunded', 'টি রিফান্ড')} · {fmtNum(metrics.cancelledCount)}{' '}
+                  {t('cancelled', 'টি বাতিল')}
+                </span>
+              </>
+            )}
           </div>
           <div className="w-10 h-10 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-[#475569] flex items-center justify-center shrink-0">
             <RotateCcw className="w-5 h-5" />

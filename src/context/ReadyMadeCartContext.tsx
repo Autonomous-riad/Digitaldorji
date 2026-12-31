@@ -20,6 +20,9 @@ import {
 } from '../types/tailor';
 import { useTailor } from './TailorContext';
 import { resolveDeliveryPricing } from '../utils/geoDistance';
+import { fetchWithTimeout } from '../services/api';
+
+const MAX_UNTRACKED_ITEM_QTY = 10;
 
 export interface TailoredCartInput {
   garment: GarmentItem;
@@ -73,6 +76,7 @@ interface ReadyMadeCartContextType {
   couponError: string | null;
   applyCoupon: (code: string) => Promise<boolean>;
   removeCoupon: () => void;
+  clearCouponError: () => void;
   subtotal: number;
   customizationSubtotal: number;
   getDeliveryFee: (
@@ -130,8 +134,11 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   });
   const [couponError, setCouponError] = useState<string | null>(null);
+  const cartRef = React.useRef<ReadyMadeCartItem[]>(cart);
+  cartRef.current = cart;
 
   useEffect(() => {
+    cartRef.current = cart;
     try {
       localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
     } catch (e) {
@@ -614,8 +621,14 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
       return { success: true };
     }
 
-    const item = cart.find(i => i.id === cartItemId);
-    if (!item) return { success: false, message: 'Item not found in cart.' };
+    const currentCart = cartRef.current;
+    const item = currentCart.find(i => i.id === cartItemId);
+    if (!item) return { success: false, message: lang === 'bn' ? 'পণ্যটি কার্টে পাওয়া যায়নি।' : 'Item not found in cart.' };
+
+    const effectiveMaxStock =
+      typeof item.stock_available === 'number' && Number.isFinite(item.stock_available) && item.stock_available > 0
+        ? item.stock_available
+        : MAX_UNTRACKED_ITEM_QTY;
 
     // Aggregated stock check for store-fabric tailored items
     if (item.item_type === 'tailored' && item.tailor_details?.fabricSource === 'shop_fabric') {
@@ -623,12 +636,22 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
       if (fabId) {
         const fab = fabrics.find(f => f.id === fabId);
         if (fab && typeof fab.stockGaz === 'number') {
-          const otherUsed = getCartUsedFabricGaz(fabId, item.id);
+          const otherUsed = currentCart.reduce((sum, ci) => {
+            if (ci.id === item.id) return sum;
+            const td = ci.tailor_details;
+            const itemFabId = td?.selectedShopFabricId || td?.fabricId;
+            if (td?.fabricSource === 'shop_fabric' && itemFabId === fabId) {
+              return sum + (Number(td.lengthGaz) || 2.5) * (Number(ci.quantity) || 1);
+            }
+            return sum;
+          }, 0);
           const nextNeeded = (Number(item.tailor_details.lengthGaz) || 2.5) * newQuantity;
           if (otherUsed + nextNeeded > fab.stockGaz) {
             return {
               success: false,
-              message: `Not enough ${fab.nameEn} fabric in stock for ${newQuantity} pieces.`
+              message: lang === 'bn'
+                ? `${fab.nameBn || fab.nameEn} কাপড় ${newQuantity} পিসের জন্য পর্যাপ্ত স্টকে নেই।`
+                : `Not enough ${fab.nameEn} fabric in stock for ${newQuantity} pieces.`
             };
           }
         }
@@ -637,46 +660,54 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
 
     // Aggregated stock check across all ready-made cart rows sharing the same variant_id
     if (item.item_type !== 'tailored' && !item.tailor_details) {
-      const otherSameVariantQty = cart.reduce((sum, i) => {
+      const otherSameVariantQty = currentCart.reduce((sum, i) => {
         if (i.id !== item.id && i.item_type !== 'tailored' && !i.tailor_details && i.variant_id === item.variant_id) {
           return sum + i.quantity;
         }
         return sum;
       }, 0);
 
-      if (otherSameVariantQty + newQuantity > item.stock_available) {
-        const remainingForRow = Math.max(0, item.stock_available - otherSameVariantQty);
+      if (otherSameVariantQty + newQuantity > effectiveMaxStock) {
+        const remainingForRow = Math.max(0, effectiveMaxStock - otherSameVariantQty);
         return {
           success: false,
           message:
             otherSameVariantQty > 0
-              ? `Only ${remainingForRow} more available for this size/color (counting other customized items in your cart).`
-              : 'Requested quantity exceeds current availability.'
+              ? lang === 'bn'
+                ? `এই সাইজ/রঙের আর মাত্র ${remainingForRow}টি পাওয়া যাবে।`
+                : `Only ${remainingForRow} more available for this size/color (counting other customized items in your cart).`
+              : lang === 'bn'
+                ? `সর্বোচ্চ ${effectiveMaxStock}টি নেওয়া যাবে (বর্তমান স্টক সীমা)।`
+                : `Maximum ${effectiveMaxStock} available for this item.`
         };
       }
-    } else if (newQuantity > item.stock_available) {
+    } else if (newQuantity > effectiveMaxStock) {
       return {
         success: false,
-        message: 'Requested quantity exceeds current availability.'
+        message: lang === 'bn'
+          ? `সর্বোচ্চ ${effectiveMaxStock}টি অর্ডার করা যাবে।`
+          : `Maximum ${effectiveMaxStock} pieces allowed per item.`
       };
     }
 
-    setCart(prev =>
-      prev.map(i => {
-        if (i.id === cartItemId) {
-          const total_price = (i.unit_price + i.customization_total) * newQuantity;
-          return { ...i, quantity: newQuantity, total_price };
-        }
-        return i;
-      })
-    );
+    const nextCart = currentCart.map(i => {
+      if (i.id === cartItemId) {
+        const total_price = (i.unit_price + i.customization_total) * newQuantity;
+        return { ...i, quantity: newQuantity, total_price };
+      }
+      return i;
+    });
+    cartRef.current = nextCart;
+    setCart(nextCart);
 
     return { success: true };
   };
 
   const clearCart = () => {
+    cartRef.current = [];
     setCart([]);
     setAppliedCoupon(null);
+    setCouponError(null);
   };
 
   const applyCoupon = async (code: string): Promise<boolean> => {
@@ -688,10 +719,11 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
     }
     try {
       const currentTotal = subtotal + customizationSubtotal;
-      const res = await fetch('/api/ready-made/coupons/validate', {
+      const res = await fetchWithTimeout('/api/ready-made/coupons/validate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code: trimmed, amount: currentTotal, subtotal: currentTotal }),
+        timeoutMs: 12000,
       });
       const data = await res.json();
 
@@ -730,6 +762,10 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
     setCouponError(null);
   };
 
+  const clearCouponError = () => {
+    setCouponError(null);
+  };
+
   const contextValue = useMemo(
     () => ({
       cart,
@@ -751,6 +787,7 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
       couponError,
       applyCoupon,
       removeCoupon,
+      clearCouponError,
       subtotal,
       customizationSubtotal,
       getDeliveryFee,

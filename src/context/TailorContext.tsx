@@ -27,7 +27,7 @@ import {
 } from '../utils/geoDistance';
 import { DELIVERY_FEE_CONFIG } from '../config/deliveryFees';
 import { CONTACT_INFO_CONFIG } from '../config/contactInfo';
-import { ordersApi, adminApi } from '../services/api';
+import { ordersApi, adminApi, fetchWithTimeout } from '../services/api';
 import {
   createMeasurementsSnapshot,
   resolveGarmentMeasurementFields,
@@ -749,10 +749,10 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     const run = (async () => {
       try {
         const [gRes, fRes, sRes, lRes] = await Promise.all([
-          fetch('/api/catalog/garments'),
-          fetch('/api/catalog/fabrics'),
-          fetch('/api/catalog/settings'),
-          fetch('/api/catalog/libraries')
+          fetchWithTimeout('/api/catalog/garments', { timeoutMs: 12000 }),
+          fetchWithTimeout('/api/catalog/fabrics', { timeoutMs: 12000 }),
+          fetchWithTimeout('/api/catalog/settings', { timeoutMs: 12000 }),
+          fetchWithTimeout('/api/catalog/libraries', { timeoutMs: 12000 })
         ]);
         if (gRes.ok) {
           const gData = await gRes.json();

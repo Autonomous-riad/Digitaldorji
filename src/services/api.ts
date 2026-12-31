@@ -58,23 +58,43 @@ export function notifySessionExpired() {
   }
 }
 
-const DEFAULT_REQUEST_TIMEOUT_MS = 30000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 
-export async function apiRequest<T = any>(
-  endpoint: string,
+function isBanglaActive(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem('digitaldorji_lang') === 'bn';
+  } catch {
+    return false;
+  }
+}
+
+export function getFriendlyNetworkErrorMessage(status: number, serverMessage?: string): string {
+  const bn = isBanglaActive();
+  if (status === 408 || status === 504) {
+    return bn
+      ? 'অনুরোধটি সম্পন্ন হতে বেশি সময় লাগছে — আবার চেষ্টা করুন।'
+      : 'Taking longer than usual — tap to retry.';
+  }
+  if (status === 502 || status === 503) {
+    return bn
+      ? 'সার্ভার এই মুহূর্তে ব্যস্ত আছে — একটু পরে আবার চেষ্টা করুন।'
+      : 'Service is temporarily busy — please tap to retry.';
+  }
+  if (serverMessage && !/<!doctype|<html|gateway time-?out|sslcommerz_|env\b/i.test(serverMessage)) {
+    return serverMessage;
+  }
+  return bn
+    ? 'সংযোগে সমস্যা হয়েছে — অনুগ্রহ করে আবার চেষ্টা করুন।'
+    : 'Connection issue — please tap to retry.';
+}
+
+/**
+ * Drop-in fetch wrapper with AbortController timeout so no storefront/cart request hangs indefinitely.
+ */
+export async function fetchWithTimeout(
+  input: RequestInfo | URL,
   options: RequestInit & { timeoutMs?: number } = {}
-): Promise<T> {
-  const token = getStoredToken();
-  const headers = new Headers(options.headers || {});
-
-  if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
-    headers.set('Content-Type', 'application/json');
-  }
-
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
-
+): Promise<Response> {
   const { timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, signal: externalSignal, ...fetchOptions } = options;
   const controller = new AbortController();
   let timedOut = false;
@@ -94,46 +114,88 @@ export async function apiRequest<T = any>(
         }, timeoutMs)
       : null;
 
-  let response: Response;
   try {
-    response = await fetch(endpoint, {
+    return await fetch(input, {
       ...fetchOptions,
-      headers,
       signal: controller.signal,
     });
   } catch (err: any) {
     if (timedOut) {
-      const timeoutErr = new Error('Request timed out. Please check your connection and try again.') as any;
+      const timeoutErr = new Error(getFriendlyNetworkErrorMessage(408)) as any;
       timeoutErr.status = 408;
       timeoutErr.code = 'REQUEST_TIMEOUT';
+      timeoutErr.isRetryable = true;
       throw timeoutErr;
     }
-    throw err;
+    if (err?.name === 'AbortError') throw err;
+    const netErr = new Error(getFriendlyNetworkErrorMessage(0)) as any;
+    netErr.status = 0;
+    netErr.code = 'NETWORK_ERROR';
+    netErr.isRetryable = true;
+    throw netErr;
   } finally {
     if (timer) clearTimeout(timer);
     if (externalSignal) {
       externalSignal.removeEventListener('abort', onExternalAbort);
     }
   }
+}
+
+export async function apiRequest<T = any>(
+  endpoint: string,
+  options: RequestInit & { timeoutMs?: number } = {}
+): Promise<T> {
+  const token = getStoredToken();
+  const headers = new Headers(options.headers || {});
+
+  if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  const response = await fetchWithTimeout(endpoint, {
+    ...options,
+    headers,
+  });
 
   if (!response.ok) {
-    let errorMessage = `Request failed (${response.status})`;
+    let errorMessage = '';
     let errorJson: any = null;
     try {
-      errorJson = await response.json();
-      if (errorJson?.error) errorMessage = errorJson.error;
-      else if (errorJson?.message) errorMessage = errorJson.message;
+      const contentType = response.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        errorJson = await response.json();
+        const bn = isBanglaActive();
+        if (bn && errorJson?.errorBn) errorMessage = errorJson.errorBn;
+        else if (errorJson?.error) errorMessage = errorJson.error;
+        else if (errorJson?.message) errorMessage = errorJson.message;
+      }
     } catch {
-      // fallback to status text
+      // ignore non-JSON gateway HTML bodies
     }
 
     const basePath = endpoint.split('?')[0];
+    // ONLY a real 401 drops the signed-in session — never 408/502/503/504/network timeouts
     if (response.status === 401 && token && !AUTH_CREDENTIAL_ENDPOINTS.has(basePath)) {
       notifySessionExpired();
     }
 
-    const err = new Error(errorMessage) as any;
+    const friendly =
+      response.status === 408 ||
+      response.status === 502 ||
+      response.status === 503 ||
+      response.status === 504
+        ? getFriendlyNetworkErrorMessage(response.status)
+        : errorMessage
+          ? getFriendlyNetworkErrorMessage(response.status, errorMessage)
+          : `Request failed (${response.status})`;
+
+    const err = new Error(friendly) as any;
     err.status = response.status;
+    err.isRetryable = [408, 502, 503, 504].includes(response.status);
     if (errorJson && typeof errorJson === 'object') {
       err.code = errorJson.code;
       err.data = errorJson;
@@ -143,7 +205,7 @@ export async function apiRequest<T = any>(
 
   const payload = await response.json();
 
-  const method = String(fetchOptions.method || 'GET').toUpperCase();
+  const method = String(options.method || 'GET').toUpperCase();
   const basePath = endpoint.split('?')[0];
   if (
     method !== 'GET' &&
@@ -1396,6 +1458,52 @@ export const alterationsApi = {
       body: JSON.stringify(payload),
     }),
 };
+
+export function reportClientError(payload: {
+  surface: string;
+  page: string;
+  error: string;
+}): void {
+  try {
+    const token = getStoredToken();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    void fetchWithTimeout(
+      '/api/logs/client-error',
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+        timeoutMs: 5000,
+      }
+    ).catch(() => {
+      // Never throw from error reporter
+    });
+  } catch {
+    // Ignore
+  }
+}
+
+export const clientErrorAdminApi = {
+  list: (limit = 50) =>
+    apiRequest<{
+      success: boolean;
+      total: number;
+      errors: Array<{
+        id: string;
+        timestamp: string;
+        surface: string;
+        page: string;
+        error: string;
+        userRole: string;
+      }>;
+    }>(`/api/admin/client-errors?limit=${encodeURIComponent(String(limit))}`),
+  clear: () =>
+    apiRequest<{ success: boolean; total: number }>('/api/admin/client-errors', {
+      method: 'DELETE',
+    }),
+};
+
 
 
 

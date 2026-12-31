@@ -235,8 +235,11 @@ export const AccountPage: React.FC = () => {
     ) || BANGLADESH_64_DISTRICTS.find((d) => d.id === 'chattogram');
   const availableThanas = selectedDistrictObj?.thanas || [];
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const loadData = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [res, altRes, inqRes] = await Promise.all([
         customerApi.getDashboard(),
@@ -253,8 +256,14 @@ export const AccountPage: React.FC = () => {
       if (Array.isArray(inqRes?.inquiries)) {
         setInquiries(inqRes.inquiries);
       }
-    } catch (err) {
-      console.warn('Customer data load error:', err);
+    } catch (err: any) {
+      setLoadError(
+        err?.message ||
+          t(
+            'Taking longer than usual — tap to retry.',
+            'তথ্য লোড হতে বেশি সময় লাগছে — আবার চেষ্টা করুন।'
+          )
+      );
     } finally {
       setLoading(false);
     }
@@ -907,7 +916,10 @@ export const AccountPage: React.FC = () => {
           }`}
         >
           <ShoppingBag className="w-4 h-4 shrink-0" />
-          <span className="truncate">{t('Orders', 'অর্ডার')} ({allOrders.length})</span>
+          <span className="truncate">
+            {t('Orders', 'অর্ডার')}
+            {dashboardData ? ` (${allOrders.length})` : ''}
+          </span>
         </button>
 
         <button
@@ -920,7 +932,10 @@ export const AccountPage: React.FC = () => {
           }`}
         >
           <Ruler className="w-4 h-4 shrink-0" />
-          <span className="truncate">{t('Measurements', 'মাপ')} ({measurementProfiles.length})</span>
+          <span className="truncate">
+            {t('Measurements', 'মাপ')}
+            {dashboardData ? ` (${measurementProfiles.length})` : ''}
+          </span>
         </button>
 
         <button
@@ -933,7 +948,10 @@ export const AccountPage: React.FC = () => {
           }`}
         >
           <MapPin className="w-4 h-4 shrink-0" />
-          <span className="truncate">{t('Addresses', 'ঠিকানা')} ({addresses.length})</span>
+          <span className="truncate">
+            {t('Addresses', 'ঠিকানা')}
+            {dashboardData ? ` (${addresses.length})` : ''}
+          </span>
         </button>
 
         <button
@@ -950,6 +968,19 @@ export const AccountPage: React.FC = () => {
         </button>
       </div>
 
+      {loadError && !dashboardData && (
+        <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs sm:text-sm text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <span className="break-words">{loadError}</span>
+          <button
+            type="button"
+            onClick={loadData}
+            className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] text-white text-xs font-bold cursor-pointer shrink-0"
+          >
+            {t('Tap to Retry', 'আবার চেষ্টা করুন')}
+          </button>
+        </div>
+      )}
+
       {/* TAB 1: ORDERS */}
       {activeTab === 'orders' && (
         <div className="space-y-4">
@@ -965,7 +996,7 @@ export const AccountPage: React.FC = () => {
               <Loader2 className="w-4 h-4 animate-spin text-[#0F172A]" />
               <span>{t('Loading your orders...', 'আপনার অর্ডার লোড হচ্ছে...')}</span>
             </div>
-          ) : allOrders.length === 0 ? (
+          ) : loadError && !dashboardData ? null : allOrders.length === 0 ? (
             <div className="bg-cream-50 rounded-2xl border border-dashed border-cream-300 p-8 sm:p-10 text-center space-y-4">
               <ShoppingBag className="w-10 h-10 text-[#475569] mx-auto" />
               <div className="space-y-1">

@@ -31,6 +31,7 @@ import { useTailor } from '../context/TailorContext';
 import { useRouter } from '../context/RouterContext';
 import { resolveFontFamilyCss } from '../utils/surfaceStyles';
 import { tr } from '../i18n/translations';
+import { fetchWithTimeout, getFriendlyNetworkErrorMessage } from '../services/api';
 
 type ReadyMadeGender = 'all' | 'men' | 'women' | 'kids';
 
@@ -305,12 +306,12 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
       if (!readyMadeInFlightByDept[department]) {
         const deptParam = encodeURIComponent(department);
         readyMadeInFlightByDept[department] = Promise.all([
-          fetch(`/api/ready-made/categories?department=${deptParam}`).then(async (r) => {
-            if (!r.ok) throw new Error(`Categories service returned status ${r.status}`);
+          fetchWithTimeout(`/api/ready-made/categories?department=${deptParam}`, { timeoutMs: 15000 }).then(async (r) => {
+            if (!r.ok) throw new Error(getFriendlyNetworkErrorMessage(r.status));
             return r.json();
           }),
-          fetch(`/api/ready-made/products?department=${deptParam}`).then(async (r) => {
-            if (!r.ok) throw new Error(`Products service returned status ${r.status}`);
+          fetchWithTimeout(`/api/ready-made/products?department=${deptParam}`, { timeoutMs: 15000 }).then(async (r) => {
+            if (!r.ok) throw new Error(getFriendlyNetworkErrorMessage(r.status));
             return r.json();
           }),
         ]).finally(() => {
@@ -321,10 +322,10 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
       const [catData, prodData] = await readyMadeInFlightByDept[department]!;
 
       if (!catData.success || !Array.isArray(catData.data)) {
-        throw new Error(catData.message || 'Invalid categories data payload');
+        throw new Error(getFriendlyNetworkErrorMessage(503));
       }
       if (!prodData.success || !Array.isArray(prodData.data)) {
-        throw new Error(prodData.message || 'Invalid products data payload');
+        throw new Error(getFriendlyNetworkErrorMessage(503));
       }
 
       readyMadeCatalogCacheByDept[department] = {
@@ -335,9 +336,8 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
       setCategories(catData.data);
       setProducts(prodData.data);
     } catch (err: any) {
-      console.error('Failed to load catalog', err);
       if (!readyMadeCatalogCacheByDept[department]) {
-        setError(err.message || 'Network connection error. Failed to reach catalog API.');
+        setError(err?.message || getFriendlyNetworkErrorMessage(0));
       }
     } finally {
       setLoading(false);
@@ -795,7 +795,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
                 {t('Others', 'অন্যান্য')}
               </span>
               <span className="text-[12.5px] px-1.5 py-0.5 rounded-full font-bold bg-purple-950 text-cream-50 tabular-nums leading-none">
-                {products.length}
+                {loading && products.length === 0 ? '…' : products.length}
               </span>
             </div>
           ) : (
@@ -804,6 +804,14 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
               role="tablist"
               aria-label={tr(lang, 'catalog.filterReadyMadeCategory')}
             >
+              {loading && products.length === 0 ? (
+                <div className="flex items-center gap-1.5 px-2 py-1" aria-busy="true">
+                  <span className="h-6 lg:h-8 w-16 rounded-md bg-cream-300 animate-pulse" />
+                  <span className="h-6 lg:h-8 w-20 rounded-md bg-cream-300/80 animate-pulse" />
+                  <span className="h-6 lg:h-8 w-20 rounded-md bg-cream-300/70 animate-pulse" />
+                </div>
+              ) : (
+                <>
               <button
                 onClick={() => handleSelectGender('all')}
                 role="tab"
@@ -890,6 +898,8 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
                     {genderCounts.kids}
                   </span>
                 </button>
+              )}
+                </>
               )}
             </div>
           )}

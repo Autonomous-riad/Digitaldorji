@@ -20,6 +20,7 @@ import {
   formatRouteDuration,
 } from '../../utils/googleMapsLinks';
 import { toBengaliNumerals } from '../../utils/currency';
+import { safeFixed, isFiniteNumber } from '../../utils/safeNumber';
 
 export interface RouteStopPoint {
   lat?: number;
@@ -49,10 +50,6 @@ export interface OrderRouteMapProps {
     pickupRoute?: RouteMetricsSummary;
     deliveryRoute?: RouteMetricsSummary;
   }) => void;
-}
-
-function isFiniteNumber(val: unknown): val is number {
-  return typeof val === 'number' && Number.isFinite(val);
 }
 
 function hasValidPoint(pt?: RouteStopPoint | null): pt is RouteStopPoint & { lat: number; lng: number } {
@@ -177,7 +174,7 @@ export const OrderRouteMap: React.FC<OrderRouteMapProps> = ({
             <>
               <span className="text-[#94A3B8]" aria-hidden="true">·</span>
               <span className="inline-flex items-center gap-1 font-mono tabular-nums font-semibold text-[#334155]">
-                <span>{fmtDigits(routeDistanceKm.toFixed(1))} {isBn ? 'কিমি' : 'km'}</span>
+                <span>{fmtDigits(safeFixed(routeDistanceKm, 1, '0.0'))} {isBn ? 'কিমি' : 'km'}</span>
                 {routeDurationMin !== null && (
                   <>
                     <span className="text-[#94A3B8]" aria-hidden="true">·</span>
@@ -191,7 +188,7 @@ export const OrderRouteMap: React.FC<OrderRouteMapProps> = ({
             <>
               <span className="text-[#94A3B8]" aria-hidden="true">·</span>
               <span className="font-mono tabular-nums font-semibold text-[#475569]">
-                {fmtDigits(zoneDistanceKm.toFixed(1))} {isBn ? 'কিমি (সরাসরি)' : 'km direct'}
+                {fmtDigits(safeFixed(zoneDistanceKm, 1, '0.0'))} {isBn ? 'কিমি (সরাসরি)' : 'km direct'}
               </span>
             </>
           ) : (
@@ -239,7 +236,7 @@ export const OrderRouteMap: React.FC<OrderRouteMapProps> = ({
           )}
           {hasPin && (
             <p className="text-[11px] text-[#64748B] font-mono tabular-nums pt-0.5">
-              {stop.lat.toFixed(5)}, {stop.lng.toFixed(5)}
+              {safeFixed(stop.lat, 5, '—')}, {safeFixed(stop.lng, 5, '—')}
             </p>
           )}
         </div>

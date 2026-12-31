@@ -846,15 +846,21 @@ export const AdminDelivery: React.FC<{
                       </div>
                     )}
 
-                    {(order.deliveryRouteSummary || deliv?.routeSummary) && (
-                      <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FCFBF8] border border-[#DCE0E6] text-[11px] font-semibold text-[#334155] tabular-nums">
-                        <RouteIcon className="w-3 h-3 text-[#1E293B]" />
-                        <span>
-                          {fmtNum((order.deliveryRouteSummary || deliv?.routeSummary).distanceKm.toFixed(1))} km · ~
-                          {formatRouteDuration((order.deliveryRouteSummary || deliv?.routeSummary).durationMinutes)}
-                        </span>
-                      </div>
-                    )}
+                    {(() => {
+                      const rs = order.deliveryRouteSummary || deliv?.routeSummary;
+                      if (!rs || !Number.isFinite(Number(rs.distanceKm))) return null;
+                      return (
+                        <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FCFBF8] border border-[#DCE0E6] text-[11px] font-semibold text-[#334155] tabular-nums">
+                          <RouteIcon className="w-3 h-3 text-[#1E293B]" />
+                          <span>
+                            {fmtNum(Number(rs.distanceKm).toFixed(1))} km
+                            {Number.isFinite(Number(rs.durationMinutes))
+                              ? ` · ~${formatRouteDuration(Number(rs.durationMinutes))}`
+                              : ''}
+                          </span>
+                        </div>
+                      );
+                    })()}
 
                     {renderPaymentBar(order, true)}
 

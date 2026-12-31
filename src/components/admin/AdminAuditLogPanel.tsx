@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { adminApi } from '../../services/api';
+import { adminApi, clientErrorAdminApi } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
 import { toBengaliNumerals } from '../../utils/currency';
 import { toast } from 'sonner';
@@ -9,7 +10,9 @@ import {
   Search,
   UserCheck,
   Clock,
-  Layers
+  Layers,
+  AlertTriangle,
+  Trash2
 } from 'lucide-react';
 
 interface AuditEntry {
@@ -66,6 +69,8 @@ function formatAuditValue(val: Record<string, any> | string | null | undefined):
 }
 
 export const AdminAuditLogPanel: React.FC = () => {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const { lang, t } = useTailor();
   const isBn = lang === 'bn';
   const fmtNum = (val: number | string) => (isBn ? toBengaliNumerals(val) : String(val));
@@ -75,6 +80,28 @@ export const AdminAuditLogPanel: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [category, setCategory] = useState('all');
   const [search, setSearch] = useState('');
+  const [clientErrors, setClientErrors] = useState<Array<{
+    id: string;
+    timestamp: string;
+    surface: string;
+    page: string;
+    error: string;
+    userRole: string;
+  }>>([]);
+  const [loadingErrors, setLoadingErrors] = useState(false);
+
+  const fetchClientErrors = async () => {
+    if (!isAdmin) return;
+    setLoadingErrors(true);
+    try {
+      const res = await clientErrorAdminApi.list(50);
+      setClientErrors(Array.isArray(res?.errors) ? res.errors : []);
+    } catch {
+      // non-blocking
+    } finally {
+      setLoadingErrors(false);
+    }
+  };
 
   const fetchLogs = async (nextCategory = category, nextSearch = search) => {
     setLoading(true);
@@ -95,7 +122,10 @@ export const AdminAuditLogPanel: React.FC = () => {
 
   useEffect(() => {
     fetchLogs(category, search);
-  }, [category]);
+    if (isAdmin) {
+      fetchClientErrors();
+    }
+  }, [category, isAdmin]);
 
   const formatTime = (iso: string) => {
     const dt = new Date(iso);
@@ -255,6 +285,74 @@ export const AdminAuditLogPanel: React.FC = () => {
           </div>
         )}
       </div>
+
+      {isAdmin && (
+        <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 sm:p-5 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-700" />
+                <span>{t('Client Error Logs', 'ক্লায়েন্ট ত্রুটির লগ')}</span>
+                <span className="text-xs font-mono text-[#64748B]">({fmtNum(clientErrors.length)})</span>
+              </h3>
+              <p className="text-xs text-[#475569]">
+                {t('Sanitized browser rendering errors reported by error boundaries.', 'ব্রাউজারের ত্রুটি বা ক্র্যাশ সংক্রান্ত নিরাপদ লগ।')}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={fetchClientErrors}
+                className="min-h-[36px] px-3 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F6F4EF] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingErrors ? 'animate-spin' : ''}`} />
+                <span>{t('Refresh', 'রিফ্রেশ')}</span>
+              </button>
+              {clientErrors.length > 0 && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await clientErrorAdminApi.clear();
+                      setClientErrors([]);
+                    } catch {
+                      toast.error(t('Could not clear logs', 'লগ মুছে ফেলা যায়নি'));
+                    }
+                  }}
+                  className="min-h-[36px] px-3 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{t('Clear', 'মুছুন')}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {clientErrors.length === 0 ? (
+            <p className="text-xs text-[#64748B] py-3">
+              {loadingErrors
+                ? t('Loading client errors...', 'ত্রুটির লগ লোড হচ্ছে...')
+                : t('No client errors recorded.', 'কোনো ক্লায়েন্ট ত্রুটি নথিভুক্ত হয়নি।')}
+            </p>
+          ) : (
+            <div className="divide-y divide-[#E2E8F0] rounded-xl border border-[#E2E8F0] bg-white overflow-hidden">
+              {clientErrors.map((item) => (
+                <div key={item.id} className="p-3 text-xs space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono font-bold text-[#0F172A] break-all">
+                      {item.surface} · {item.page}
+                    </span>
+                    <span className="text-[11px] text-[#64748B] font-mono shrink-0">
+                      {item.userRole} · {formatTime(item.timestamp)}
+                    </span>
+                  </div>
+                  <p className="text-[#334155] break-words [overflow-wrap:anywhere]">{item.error}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

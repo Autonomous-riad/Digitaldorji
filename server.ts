@@ -29,6 +29,8 @@ import {
 } from './server/lib/security';
 import { getPublicShopSettings } from './server/lib/smsTemplates';
 import { stripPublicFabricCosts } from './server/lib/costAccounting';
+import { sendCachedJson, invalidateCatalogCache } from './server/lib/catalogCache';
+import { clientErrorsRouter, adminClientErrorsRouter } from './server/routes/clientErrors';
 
 loadEnvFileIfPresent();
 
@@ -69,6 +71,60 @@ async function startServer() {
   // Input Sanitization (XSS and script injection defense)
   app.use(sanitizationMiddleware);
 
+  // Server-side API request timeout guard so slow handlers never hang into proxy 504s
+  const API_TIMEOUT_MS = 15_000;
+  app.use('/api', (req, res, next) => {
+    if (
+      req.path === '/realtime/events' ||
+      req.path.startsWith('/upload') ||
+      req.headers.accept === 'text/event-stream'
+    ) {
+      return next();
+    }
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled || res.headersSent || res.writableEnded) return;
+      settled = true;
+      res.status(504).json({
+        success: false,
+        code: 'GATEWAY_TIMEOUT',
+        error: 'Taking longer than usual — please tap to retry.',
+        errorBn: 'অনুরোধটি সম্পন্ন হতে বেশি সময় লাগছে — আবার চেষ্টা করুন।',
+      });
+    }, API_TIMEOUT_MS);
+
+    const cleanup = () => {
+      settled = true;
+      clearTimeout(timer);
+    };
+    res.once('finish', cleanup);
+    res.once('close', cleanup);
+    next();
+  });
+
+  // Automatically invalidate catalog cache after successful catalog/settings mutations
+  app.use('/api', (req, res, next) => {
+    const method = req.method.toUpperCase();
+    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return next();
+    res.once('finish', () => {
+      if (res.statusCode >= 200 && res.statusCode < 400) {
+        const p = req.path || '';
+        if (
+          p.startsWith('/admin/garments') ||
+          p.startsWith('/admin/fabrics') ||
+          p.startsWith('/admin/settings') ||
+          p.startsWith('/admin/locations') ||
+          p.startsWith('/admin/zones') ||
+          p.startsWith('/catalog/libraries') ||
+          p.startsWith('/ready-made/admin')
+        ) {
+          invalidateCatalogCache();
+        }
+      }
+    });
+    next();
+  });
+
   // Health check endpoint
   app.get('/api/health', (req, res) => {
     const storage = db.getStorageStatus();
@@ -83,22 +139,28 @@ async function startServer() {
 
   // Public Catalog Endpoints (Dynamic databases unified with Admin dashboard saves; excludes drafts/inactive)
   app.get('/api/catalog/garments', (req, res) => {
-    const publicGarments = db
-      .getGarmentsCatalog()
-      .filter((g: any) => g && g.active !== false && g.status !== 'draft' && g.status !== 'archived');
-    res.json({ garments: publicGarments });
+    sendCachedJson(req, res, 'catalog:garments', () => {
+      const publicGarments = db
+        .getGarmentsCatalog()
+        .filter((g: any) => g && g.active !== false && g.status !== 'draft' && g.status !== 'archived');
+      return { garments: publicGarments };
+    });
   });
 
   app.get('/api/catalog/fabrics', (req, res) => {
-    const publicFabrics = db
-      .getFabricsCatalog()
-      .filter((f: any) => f && f.active !== false && f.status !== 'draft' && f.status !== 'archived')
-      .map((f: any) => stripPublicFabricCosts(f));
-    res.json({ fabrics: publicFabrics });
+    sendCachedJson(req, res, 'catalog:fabrics', () => {
+      const publicFabrics = db
+        .getFabricsCatalog()
+        .filter((f: any) => f && f.active !== false && f.status !== 'draft' && f.status !== 'archived')
+        .map((f: any) => stripPublicFabricCosts(f));
+      return { fabrics: publicFabrics };
+    });
   });
 
   app.get('/api/catalog/settings', (req, res) => {
-    res.json({ settings: getPublicShopSettings(db.getData().settings) });
+    sendCachedJson(req, res, 'catalog:settings', () => ({
+      settings: getPublicShopSettings(db.getData().settings),
+    }));
   });
 
   app.use('/api/catalog/libraries', productLibrariesRouter);
@@ -135,6 +197,8 @@ async function startServer() {
   app.post('/api/coupons/validate', handleCouponValidation);
   app.use('/api/maps', mapsRouter);
   app.use('/api/contact', contactRouter);
+  app.use('/api/logs', clientErrorsRouter);
+  app.use('/api/admin/client-errors', adminClientErrorsRouter);
 
   // Auto-expire stale unpaid gateway orders every 5 minutes (45-min TTL)
   setInterval(() => {

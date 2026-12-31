@@ -233,10 +233,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
           {/* Category & Rating Subheader (rating shown only when verified reviews exist) */}
           <div className="flex items-center justify-between text-[11px] lg:text-[13px] leading-tight font-semibold text-[#3B4454] tracking-wide line-clamp-1">
             <span className="truncate">{localizedCategory}</span>
-            {product.review_count > 0 && product.rating > 0 && (
+            {product.review_count > 0 && Number.isFinite(Number(product.rating)) && Number(product.rating) > 0 && (
               <div className="flex items-center gap-0.5 text-purple-950 font-sans font-bold shrink-0 ml-1 tabular-nums">
                 <Star className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-amber-500 fill-amber-500" />
-                <span>{product.rating.toFixed(1)}</span>
+                <span>{Number(product.rating).toFixed(1)}</span>
                 <span className="text-[11px] lg:text-[13px] text-[#4B5565] hidden xs:inline">({product.review_count})</span>
               </div>
             )}

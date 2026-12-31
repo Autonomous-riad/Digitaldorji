@@ -39,7 +39,7 @@ import {
   formatDeliveryTimelineLine,
   resolveEffectiveDeliveryConfig,
 } from '../config/deliveryFees';
-import { getStoredToken } from '../services/api';
+import { getStoredToken, fetchWithTimeout } from '../services/api';
 
 const CATEGORY_BN_MAP: Record<string, string> = {
   'panjabi-kurta': 'পাঞ্জাবি / কুর্তা',
@@ -138,8 +138,9 @@ export const ReadyMadeDetailPage: React.FC = () => {
         const authHeaders: HeadersInit | undefined = token
           ? { Authorization: `Bearer ${token}` }
           : undefined;
-        const res = await fetch(`/api/ready-made/products/${slug}`, {
+        const res = await fetchWithTimeout(`/api/ready-made/products/${slug}`, {
           headers: authHeaders,
+          timeoutMs: 15000,
         });
         const data = await res.json();
 
@@ -190,8 +191,9 @@ export const ReadyMadeDetailPage: React.FC = () => {
         setShowReferencePhoto(false);
 
         // Fetch related
-        const relRes = await fetch(`/api/ready-made/products/${slug}/related`, {
+        const relRes = await fetchWithTimeout(`/api/ready-made/products/${slug}/related`, {
           headers: authHeaders,
+          timeoutMs: 12000,
         });
         const relData = await relRes.json();
         if (relData.success) {
@@ -892,12 +894,12 @@ export const ReadyMadeDetailPage: React.FC = () => {
                   {localizedCategory}
                 </span>
 
-                {product.review_count > 0 && product.rating > 0 && (
+                {product.review_count > 0 && Number.isFinite(Number(product.rating)) && Number(product.rating) > 0 && (
                   <div className="flex items-center gap-1.5 text-purple-950 tabular-nums">
                     <div className="flex items-center text-amber-500">
                       <Star className="w-4 h-4 fill-amber-500" />
                       <span className="font-bold ml-1 text-purple-950">
-                        {product.rating.toFixed(1)}
+                        {Number(product.rating).toFixed(1)}
                       </span>
                     </div>
                     <span className="text-purple-950/40">·</span>
