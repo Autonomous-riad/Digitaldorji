@@ -64,6 +64,15 @@ export const MobileBottomNav: React.FC = () => {
           };
         }
       }
+      if ((tab.targetType === 'login' || tab.targetType === 'account') && user) {
+        if (user.role === 'admin') {
+          return { ...tab, labelEn: 'Admin', labelBn: 'অ্যাডমিন' };
+        }
+        if (user.role === 'staff') {
+          return { ...tab, labelEn: 'Staff', labelBn: 'স্টাফ' };
+        }
+        return { ...tab, labelEn: 'Account', labelBn: 'অ্যাকাউন্ট' };
+      }
       return tab;
     });
 
@@ -180,7 +189,13 @@ export const MobileBottomNav: React.FC = () => {
         break;
       case 'account':
       case 'login': {
-        const dest = user && user.role === 'customer' ? '/account' : '/login';
+        const dest = user
+          ? user.role === 'admin'
+            ? '/admin/dashboard'
+            : user.role === 'staff'
+              ? '/staff/dashboard'
+              : '/account'
+          : '/login';
         if (cleanPath === dest) {
           scrollToTop();
         } else {

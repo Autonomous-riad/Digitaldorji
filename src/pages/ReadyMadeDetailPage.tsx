@@ -39,7 +39,7 @@ import {
   formatDeliveryTimelineLine,
   resolveEffectiveDeliveryConfig,
 } from '../config/deliveryFees';
-import { getStoredToken, fetchWithTimeout } from '../services/api';
+import { fetchWithTimeout } from '../services/api';
 
 const CATEGORY_BN_MAP: Record<string, string> = {
   'panjabi-kurta': 'পাঞ্জাবি / কুর্তা',
@@ -134,12 +134,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
       setQuantity(1);
       setAddNotice(null);
       try {
-        const token = getStoredToken();
-        const authHeaders: HeadersInit | undefined = token
-          ? { Authorization: `Bearer ${token}` }
-          : undefined;
         const res = await fetchWithTimeout(`/api/ready-made/products/${slug}`, {
-          headers: authHeaders,
           timeoutMs: 15000,
         });
         const data = await res.json();
@@ -192,7 +187,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
 
         // Fetch related
         const relRes = await fetchWithTimeout(`/api/ready-made/products/${slug}/related`, {
-          headers: authHeaders,
+          credentials: 'include',
           timeoutMs: 12000,
         });
         const relData = await relRes.json();

@@ -9,12 +9,12 @@ export const ADVANCE_RULE_DIVISIONS: readonly AdvanceRuleDivision[] = [
 
 export const DEFAULT_SHOP_FABRIC_ADVANCE_ENABLED = true;
 export const DEFAULT_SHOP_FABRIC_ADVANCE_PERCENT = 50;
-export const MIN_SHOP_FABRIC_ADVANCE_PERCENT = 10;
+export const MIN_SHOP_FABRIC_ADVANCE_PERCENT = 0;
 export const MAX_SHOP_FABRIC_ADVANCE_PERCENT = 100;
 export const SHOP_FABRIC_ADVANCE_PRESETS = [30, 50, 75, 100] as const;
 
 export const DEFAULT_ADVANCE_FIXED_AMOUNT = 150;
-export const MIN_ADVANCE_FIXED_AMOUNT = 10;
+export const MIN_ADVANCE_FIXED_AMOUNT = 0;
 export const MAX_ADVANCE_FIXED_AMOUNT = 100000;
 export const ADVANCE_FIXED_PRESETS = [100, 150, 200, 300, 500] as const;
 

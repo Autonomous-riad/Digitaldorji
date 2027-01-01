@@ -11,6 +11,7 @@ import { AdminStaff } from './AdminStaff';
 import { AdminBrandPoliciesSettings } from './AdminBrandPoliciesSettings';
 import { AdminAuditLogPanel } from './AdminAuditLogPanel';
 import { AdminSSLCommerzStatusCard } from './AdminSSLCommerzStatusCard';
+import { MfaSecurityCard } from '../common/MfaSecurityCard';
 import { HomepageCustomizationConfig } from '../../data/defaultHomepageConfig';
 import { toast } from 'sonner';
 import {
@@ -139,7 +140,7 @@ const buildSafeWhatsAppTestHref = (raw: string, shopName?: string): string => {
 };
 
 export const AdminSettings: React.FC = () => {
-  const { t, updateShopSettingsState } = useTailor();
+  const { t, lang, updateShopSettingsState } = useTailor();
   const { user } = useAuth();
   const { currentPath, search, navigate } = useRouter();
 
@@ -1140,6 +1141,10 @@ export const AdminSettings: React.FC = () => {
 
           {activeSetupTab === 'operations' && settings && canManageOrderFinance(user) && (
             <AdminSSLCommerzStatusCard />
+          )}
+
+          {activeSetupTab === 'operations' && (user?.role === 'admin' || user?.role === 'staff') && (
+            <MfaSecurityCard language={lang} />
           )}
 
           {/* TAB 1B: BRAND LOGO, SOCIAL LINKS & POLICY PAGES */}

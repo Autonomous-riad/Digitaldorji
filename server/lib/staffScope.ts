@@ -60,20 +60,48 @@ export function resolveStaffLinkedIdentifiers(
 }
 
 /**
- * Strip password and enrich User with live linkedArtisanId / linkedArtisanName
+ * Strip password, MFA secrets, recovery hashes, and setup token hashes,
+ * and enrich User with live linkedArtisanId / linkedArtisanName + safe MFA flags
  */
 export function sanitizeUserForClient(
   user: User,
   data: { staff?: AdminStaff[] }
-): Omit<User, 'password'> & { linkedArtisanId: string | null; linkedArtisanName: string | null } {
-  const { password: _password, ...safe } = user;
+): Omit<
+  User,
+  | 'password'
+  | 'mfaSecret'
+  | 'mfaPendingSecret'
+  | 'mfaRecoveryCodeHashes'
+  | 'mfaLastUsedStep'
+  | 'passwordSetupTokenHash'
+  | 'passwordSetupTokenExpiresAt'
+> & {
+  linkedArtisanId: string | null;
+  linkedArtisanName: string | null;
+  mfaEnabled: boolean;
+  mfaEnrolledAt: string | null;
+  hasMfaRecoveryCodes: boolean;
+} {
+  const {
+    password: _password,
+    mfaSecret: _mfaSecret,
+    mfaPendingSecret: _mfaPendingSecret,
+    mfaRecoveryCodeHashes,
+    mfaLastUsedStep: _mfaLastUsedStep,
+    passwordSetupTokenHash: _passwordSetupTokenHash,
+    passwordSetupTokenExpiresAt: _passwordSetupTokenExpiresAt,
+    ...safe
+  } = user;
   const linked = resolveStaffLinkedIdentifiers(user, data);
   return {
     ...safe,
     linkedArtisanId: linked.linkedArtisanId,
     linkedArtisanName: linked.linkedArtisanName,
     mustChangePassword: Boolean(user.mustChangePassword),
-    passwordChangedAt: user.passwordChangedAt || null
+    passwordChangedAt: user.passwordChangedAt || null,
+    mfaEnabled: Boolean(user.mfaEnabled && user.mfaSecret),
+    mfaEnrolledAt: user.mfaEnrolledAt || null,
+    hasMfaRecoveryCodes: Array.isArray(mfaRecoveryCodeHashes) && mfaRecoveryCodeHashes.length > 0
   };
 }
 

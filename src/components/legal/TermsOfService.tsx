@@ -90,8 +90,8 @@ export const TermsOfService: React.FC = () => {
             </h2>
             <p>
               {t(
-                `Payments are accepted via Cash on Delivery (in eligible districts) and online payment (bKash, Nagad, cards) or verified manual bKash/Nagad advance when enabled. Shop-Fabric orders require a ${f.advancePercent}% advance (or full online payment outside COD zones) to begin cutting. `,
-                `নির্ধারিত জেলায় ক্যাশ অন ডেলিভারি (COD), অনলাইন পেমেন্ট (বিকাশ, নগদ, কার্ড) এবং চালু থাকলে যাচাইকৃত ম্যানুয়াল বিকাশ/নগদ অগ্রিমের মাধ্যমে বিল পরিশোধ করা যায়। শপ ফ্যাব্রিক অর্ডারে কাটিং শুরুর জন্য ${toBanglaNumber(f.advancePercent)}% অগ্রিম পেমেন্ট প্রযোজ্য। `
+                `Payments are accepted via Cash on Delivery (in eligible districts) and online payment (bKash, Nagad, cards) or verified manual bKash/Nagad advance when enabled. ${f.shopFabricAdvanceSentenceEn} `,
+                `নির্ধারিত জেলায় ক্যাশ অন ডেলিভারি (COD), অনলাইন পেমেন্ট (বিকাশ, নগদ, কার্ড) এবং চালু থাকলে যাচাইকৃত ম্যানুয়াল বিকাশ/নগদ অগ্রিমের মাধ্যমে বিল পরিশোধ করা যায়। ${f.shopFabricAdvanceSentenceBn} `
               )}
               {unifiedPolicy.cancellationFull} {unifiedPolicy.prepaidRefundFull} {unifiedPolicy.customAlterationShort}. {unifiedPolicy.readyMadeExchangeShort}.{' '}
               {t('Support: ', 'সহায়তা: ')}

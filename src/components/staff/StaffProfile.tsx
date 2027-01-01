@@ -21,9 +21,11 @@ import {
   EyeOff,
 } from 'lucide-react';
 
+import { MfaSecurityCard } from '../common/MfaSecurityCard';
+
 export const StaffProfile: React.FC = () => {
   const { user, refreshUser } = useAuth();
-  const { t } = useTailor();
+  const { t, lang } = useTailor();
 
   const roleTier = getStaffRoleTier(user);
   const isDelivery = isDeliveryStaffUser(user);
@@ -268,6 +270,9 @@ export const StaffProfile: React.FC = () => {
           </button>
         </form>
       </div>
+
+      {/* Two-Factor Authentication (TOTP MFA) */}
+      <MfaSecurityCard language={lang} />
     </div>
   );
 };

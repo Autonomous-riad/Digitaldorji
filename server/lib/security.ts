@@ -124,8 +124,20 @@ export const registerRateLimiter = createRateLimiter({
 
 export const orderTrackRateLimiter = createRateLimiter({
   windowMs: 5 * 60 * 1000, // 5 mins
-  max: 30,
+  max: 20,
   message: 'অর্ডার ট্র্যাকিংয়ের সীমা অতিক্রম হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর চেষ্টা করুন। (Too many order lookup attempts)',
+});
+
+export const contactRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000, // 15 mins
+  max: 5,
+  message: 'অনেকবার বার্তা পাঠানো হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন। (Too many contact submissions)',
+});
+
+export const couponRateLimiter = createRateLimiter({
+  windowMs: 5 * 60 * 1000, // 5 mins
+  max: 10,
+  message: 'অনেকবার কুপন যাচাইয়ের চেষ্টা করা হয়েছে। কিছুক্ষণ পর চেষ্টা করুন। (Too many coupon verification attempts)',
 });
 
 export const restoreRateLimiter = createRateLimiter({
@@ -174,6 +186,13 @@ export function sanitizeObject<T>(obj: T): T {
     'newPassword',
     'currentPassword',
     'token',
+    'trackToken',
+    'trackingToken',
+    'challengeToken',
+    'mfaChallengeToken',
+    'setupToken',
+    'totpCode',
+    'recoveryCode',
     'avatar',
     'image',
     'dataUrl',
@@ -221,37 +240,65 @@ export function sanitizationMiddleware(req: Request, _res: Response, next: NextF
 // ==========================================
 // 3. SECURITY HEADERS MIDDLEWARE
 // ==========================================
-export function securityHeadersMiddleware(_req: Request, res: Response, next: NextFunction) {
+export function securityHeadersMiddleware(req: Request, res: Response, next: NextFunction) {
   // Prevent MIME type sniffing
   res.setHeader('X-Content-Type-Options', 'nosniff');
   // Clickjacking defense
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   // Referrer Policy
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  // Permissions Policy
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), payment=(), usb=(), geolocation=(self)');
   // Chrome DNS Prefetching Control
   res.setHeader('X-DNS-Prefetch-Control', 'on');
   // Chrome Cross-Origin Opener Policy (allows Google sign-in popups safely)
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
-  // Content Security Policy (permits Google Sign-In, Google Fonts, and Google Maps JS / Places API)
+  // Strict Content Security Policy: NO 'unsafe-inline' or 'unsafe-eval' in script-src
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://accounts.google.com https://maps.googleapis.com https://maps.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://maps.googleapis.com https://maps.gstatic.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: https: blob:; connect-src 'self' https: wss: data: blob:; worker-src 'self' blob:; frame-src 'self' https:;"
+    [
+      "default-src 'self'",
+      "script-src 'self' https://apis.google.com https://accounts.google.com https://maps.googleapis.com https://maps.gstatic.com",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://maps.googleapis.com https://maps.gstatic.com",
+      "font-src 'self' data: https://fonts.gstatic.com",
+      "img-src 'self' data: https: blob:",
+      "connect-src 'self' https: wss: data: blob:",
+      "worker-src 'self' blob:",
+      "frame-src 'self' https:",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self' https:",
+      "frame-ancestors 'self' https://aistudio.google.com https://*.aistudio.google.com"
+    ].join('; ')
   );
-  // HSTS in production
-  if (process.env.NODE_ENV === 'production') {
+  // HSTS on HTTPS or production (1 year + subdomains)
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  if (process.env.NODE_ENV === 'production' || req.secure || forwardedProto === 'https') {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
   }
   next();
 }
 
 // ==========================================
-// 4. HMAC-SIGNED ORDER TRACKING TOKENS
-// Replaces raw phone numbers in tracking & redirect URLs
+// 4. OPAQUE RANDOM & HMAC ORDER TRACKING TOKENS
+// Non-derivable per-order tokens; never contain customer phone numbers
 // ==========================================
 const TRACK_TOKEN_SECRET =
-  process.env.ORDER_TRACK_SECRET ||
-  process.env.JWT_SECRET ||
-  'digital_dorji_track_token_hmac_v1_secret_2026';
+  (process.env.ORDER_TRACK_SECRET || process.env.JWT_SECRET || '').trim() ||
+  crypto.randomBytes(32).toString('hex');
+
+/**
+ * Generates a long, cryptographically random, non-derivable tracking token
+ * persisted per order (192 bits of entropy, zero phone or order-ID derivation).
+ */
+export function generateOpaqueTrackingToken(): string {
+  return `trk_${crypto.randomBytes(24).toString('base64url')}`;
+}
+
+export function isValidOpaqueTrackingTokenFormat(token?: string | null): boolean {
+  const s = String(token || '').trim();
+  return /^trk_[A-Za-z0-9_-]{24,64}$/.test(s);
+}
 
 export function signOrderTrackToken(
   orderNumber: string,
@@ -272,10 +319,31 @@ export function signOrderTrackToken(
 export function verifyOrderTrackToken(
   token: string,
   expectedOrderNumber?: string,
-  _expectedPhone?: string
-): { valid: boolean; orderNumber?: string; phone?: string } {
+  storedOrderToken?: string | null
+): { valid: boolean; orderNumber?: string; matchedOpaque?: boolean } {
   if (!token || typeof token !== 'string') return { valid: false };
-  const parts = token.trim().split('.');
+  const trimmed = token.trim();
+  if (!trimmed) return { valid: false };
+
+  // 1. Primary path: constant-time verification against the order's persisted random opaque token
+  if (storedOrderToken && typeof storedOrderToken === 'string' && storedOrderToken.trim()) {
+    try {
+      const a = Buffer.from(trimmed);
+      const b = Buffer.from(storedOrderToken.trim());
+      if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+        return {
+          valid: true,
+          orderNumber: String(expectedOrderNumber || '').trim().toUpperCase() || undefined,
+          matchedOpaque: true,
+        };
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  // 2. Secondary path: short-lived HMAC v2 token (e.g. payment return redirects)
+  const parts = trimmed.split('.');
   if (parts.length !== 4 || parts[0] !== 'v2') return { valid: false };
   const [, nonce, expRaw, sig] = parts;
   if (!nonce || !expRaw || !sig) return { valid: false };

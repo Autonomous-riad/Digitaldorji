@@ -1023,7 +1023,13 @@ function finalizeValidatedOrderPayment(params: {
       });
 
       // Synchronize any linked child workshop tailoring orders created from a Mixed Cart
-      const advancePct = Number(matchedReadyMadeOrder.advance_percent || 50);
+      const rawAdvancePct = matchedReadyMadeOrder.advance_percent;
+      const advancePct =
+        rawAdvancePct !== undefined &&
+        rawAdvancePct !== null &&
+        Number.isFinite(Number(rawAdvancePct))
+          ? Math.max(0, Math.min(100, Number(rawAdvancePct)))
+          : 50;
       for (const childOrder of d.orders) {
         if (childOrder.parentCartOrderNumber === matchedReadyMadeOrder.order_number) {
           const isChildShopFab =
@@ -1043,11 +1049,13 @@ function finalizeValidatedOrderPayment(params: {
             childOrder.paymentRiskTitle = riskTitle;
           }
           if (isPartialAdvance) {
-            if (isChildShopFab) {
-              const childAdv = Math.min(
-                Number(childOrder.grandTotal || 0),
-                Math.round((Number(childOrder.grandTotal || 0) * advancePct) / 100)
-              );
+            const childAdv = isChildShopFab
+              ? Math.min(
+                  Number(childOrder.grandTotal || 0),
+                  Math.round((Number(childOrder.grandTotal || 0) * advancePct) / 100)
+                )
+              : 0;
+            if (isChildShopFab && childAdv > 0) {
               childOrder.paymentStatus = 'advance_paid';
               childOrder.paymentMethod = 'sslcommerz';
               childOrder.paymentTrxId = effectiveTrxId;

@@ -9,9 +9,18 @@ import {
   ProductLibrarySize
 } from '../types/productStudio';
 
-const TOKEN_STORAGE_KEY = 'digitaldorji_auth_token_v2';
+const LEGACY_TOKEN_STORAGE_KEY = 'digitaldorji_auth_token_v2';
 export const AUTH_SESSION_EXPIRED_EVENT = 'digitaldorji:session-expired';
 export const ADMIN_COUNTS_CHANGED_EVENT = 'digitaldorji:admin_counts_changed';
+
+// Immediately purge any legacy localStorage auth token so no credentials ever remain in Web Storage
+try {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    window.localStorage.removeItem(LEGACY_TOKEN_STORAGE_KEY);
+  }
+} catch {
+  // ignore storage access errors
+}
 
 export function notifyAdminDataChanged() {
   if (typeof window !== 'undefined') {
@@ -23,7 +32,10 @@ const AUTH_CREDENTIAL_ENDPOINTS = new Set([
   '/api/auth/login',
   '/api/auth/admin-login',
   '/api/auth/staff-login',
+  '/api/auth/mfa/verify-login',
+  '/api/auth/staff-setup-password',
   '/api/auth/register',
+  '/api/auth/refresh',
   '/api/auth/password-reset/send',
   '/api/auth/password-reset/verify',
   '/api/auth/send-otp',
@@ -31,30 +43,28 @@ const AUTH_CREDENTIAL_ENDPOINTS = new Set([
   '/api/admin/login'
 ]);
 
+/**
+ * Auth tokens are stored exclusively in HttpOnly cookies (never in localStorage).
+ * Kept as a safe no-op export for backwards compatibility.
+ */
 export function getStoredToken(): string | null {
-  try {
-    return localStorage.getItem(TOKEN_STORAGE_KEY);
-  } catch {
-    return null;
-  }
+  return null;
 }
 
-export function setStoredToken(token: string | null) {
+export function setStoredToken(_token: string | null) {
   try {
-    if (token) {
-      localStorage.setItem(TOKEN_STORAGE_KEY, token);
-    } else {
-      localStorage.removeItem(TOKEN_STORAGE_KEY);
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(LEGACY_TOKEN_STORAGE_KEY);
     }
-  } catch (err) {
-    console.error('Error saving auth token:', err);
+  } catch {
+    // ignore
   }
 }
 
-export function notifySessionExpired() {
+export function notifySessionExpired(reason?: string) {
   setStoredToken(null);
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(AUTH_SESSION_EXPIRED_EVENT));
+    window.dispatchEvent(new CustomEvent(AUTH_SESSION_EXPIRED_EVENT, { detail: { reason } }));
   }
 }
 
@@ -115,8 +125,16 @@ export async function fetchWithTimeout(
       : null;
 
   try {
+    const mergedHeaders = new Headers(fetchOptions.headers || {});
+    const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : '';
+    const isSameOriginApi = urlStr.startsWith('/api/') || urlStr.startsWith('/api?');
+    if (isSameOriginApi && !mergedHeaders.has('X-Requested-With')) {
+      mergedHeaders.set('X-Requested-With', 'XMLHttpRequest');
+    }
     return await fetch(input, {
       ...fetchOptions,
+      headers: mergedHeaders,
+      credentials: fetchOptions.credentials ?? (isSameOriginApi ? 'include' : undefined),
       signal: controller.signal,
     });
   } catch (err: any) {
@@ -141,23 +159,46 @@ export async function fetchWithTimeout(
   }
 }
 
+let inFlightRefreshPromise: Promise<boolean> | null = null;
+
+async function attemptCookieSessionRefresh(): Promise<boolean> {
+  if (!inFlightRefreshPromise) {
+    inFlightRefreshPromise = (async () => {
+      try {
+        const res = await fetchWithTimeout('/api/auth/refresh', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+          credentials: 'include',
+          timeoutMs: 10_000,
+        });
+        return res.ok;
+      } catch {
+        return false;
+      } finally {
+        inFlightRefreshPromise = null;
+      }
+    })();
+  }
+  return inFlightRefreshPromise;
+}
+
 export async function apiRequest<T = any>(
   endpoint: string,
-  options: RequestInit & { timeoutMs?: number } = {}
+  options: RequestInit & { timeoutMs?: number; _retriedRefresh?: boolean } = {}
 ): Promise<T> {
-  const token = getStoredToken();
-  const headers = new Headers(options.headers || {});
+  const { _retriedRefresh, ...requestOptions } = options;
+  const headers = new Headers(requestOptions.headers || {});
 
-  if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
+  if (!headers.has('Content-Type') && !(requestOptions.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
-
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
+  if (!headers.has('X-Requested-With')) {
+    headers.set('X-Requested-With', 'XMLHttpRequest');
   }
 
   const response = await fetchWithTimeout(endpoint, {
-    ...options,
+    ...requestOptions,
+    credentials: 'include',
     headers,
   });
 
@@ -178,9 +219,32 @@ export async function apiRequest<T = any>(
     }
 
     const basePath = endpoint.split('?')[0];
+
+    // Seamless rotating refresh when the short-lived HttpOnly access cookie expires
+    if (
+      response.status === 401 &&
+      !_retriedRefresh &&
+      !AUTH_CREDENTIAL_ENDPOINTS.has(basePath) &&
+      errorJson?.code === 'ACCESS_TOKEN_EXPIRED'
+    ) {
+      const refreshed = await attemptCookieSessionRefresh();
+      if (refreshed) {
+        return apiRequest<T>(endpoint, { ...requestOptions, _retriedRefresh: true });
+      }
+    }
+
     // ONLY a real 401 drops the signed-in session — never 408/502/503/504/network timeouts
-    if (response.status === 401 && token && !AUTH_CREDENTIAL_ENDPOINTS.has(basePath)) {
-      notifySessionExpired();
+    if (
+      response.status === 401 &&
+      !AUTH_CREDENTIAL_ENDPOINTS.has(basePath) &&
+      basePath !== '/api/auth/me' &&
+      (errorJson?.code === 'IDLE_TIMEOUT' ||
+        errorJson?.code === 'ABSOLUTE_TIMEOUT' ||
+        errorJson?.code === 'ACCOUNT_DEACTIVATED' ||
+        errorJson?.code === 'SESSION_INVALID' ||
+        errorJson?.code === 'ACCESS_TOKEN_EXPIRED')
+    ) {
+      notifySessionExpired(errorJson?.code);
     }
 
     const friendly =
@@ -205,7 +269,7 @@ export async function apiRequest<T = any>(
 
   const payload = await response.json();
 
-  const method = String(options.method || 'GET').toUpperCase();
+  const method = String(requestOptions.method || 'GET').toUpperCase();
   const basePath = endpoint.split('?')[0];
   if (
     method !== 'GET' &&
@@ -224,34 +288,122 @@ export async function apiRequest<T = any>(
   return payload;
 }
 
+export interface SecurityChallengePayload {
+  challengeToken: string;
+  questionEn: string;
+  questionBn: string;
+  expiresAt: number;
+}
+
+export interface LoginExtraPayload {
+  challengeToken?: string;
+  captchaAnswer?: string;
+  website?: string;
+}
+
 // Authentication API
 export const authApi = {
-  login: (identifier: string, password: string) =>
-    apiRequest<{ token: string; user: UserProfile; message: string }>('/api/auth/login', {
+  getChallenge: (scope: 'login' | 'contact' | 'track') =>
+    apiRequest<SecurityChallengePayload>(`/api/auth/challenge?scope=${encodeURIComponent(scope)}`),
+
+  login: (identifier: string, password: string, extra?: LoginExtraPayload) =>
+    apiRequest<{ user: UserProfile; message: string; session?: any }>('/api/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ identifier, password })
+      body: JSON.stringify({ identifier, password, ...(extra || {}) })
     }),
 
-  adminLogin: (email: string, password: string) =>
-    apiRequest<{ token: string; user: UserProfile; message: string }>('/api/auth/admin-login', {
+  adminLogin: (email: string, password: string, extra?: LoginExtraPayload) =>
+    apiRequest<{
+      user?: UserProfile;
+      message?: string;
+      mfaRequired?: boolean;
+      mfaChallengeToken?: string;
+      session?: any;
+    }>('/api/auth/admin-login', {
       method: 'POST',
-      body: JSON.stringify({ email, password })
+      body: JSON.stringify({ email, password, ...(extra || {}) })
     }),
 
-  staffLogin: (email: string, password: string) =>
-    apiRequest<{ token: string; user: UserProfile; message: string }>('/api/auth/staff-login', {
+  staffLogin: (email: string, password: string, extra?: LoginExtraPayload) =>
+    apiRequest<{
+      user?: UserProfile;
+      message?: string;
+      mfaRequired?: boolean;
+      mfaChallengeToken?: string;
+      session?: any;
+    }>('/api/auth/staff-login', {
       method: 'POST',
-      body: JSON.stringify({ email, password })
+      body: JSON.stringify({ email, password, ...(extra || {}) })
+    }),
+
+  verifyMfaLogin: (mfaChallengeToken: string, code: string) =>
+    apiRequest<{ user: UserProfile; message: string; usedRecoveryCode?: boolean; session?: any }>(
+      '/api/auth/mfa/verify-login',
+      {
+        method: 'POST',
+        body: JSON.stringify({ mfaChallengeToken, code })
+      }
+    ),
+
+  getMfaStatus: () =>
+    apiRequest<{
+      mfaEnabled: boolean;
+      mfaEnrolledAt: string | null;
+      remainingRecoveryCodes: number;
+    }>('/api/auth/mfa/status'),
+
+  startMfaSetup: () =>
+    apiRequest<{
+      secret: string;
+      formattedSecret: string;
+      otpauthUri: string;
+      issuer: string;
+      accountName: string;
+    }>('/api/auth/mfa/setup', { method: 'POST' }),
+
+  verifyMfaSetup: (code: string) =>
+    apiRequest<{
+      success: boolean;
+      message: string;
+      mfaEnabled: boolean;
+      recoveryCodes: string[];
+      user?: UserProfile;
+    }>('/api/auth/mfa/verify-setup', {
+      method: 'POST',
+      body: JSON.stringify({ code })
+    }),
+
+  disableMfa: (currentPassword: string, code: string) =>
+    apiRequest<{ success: boolean; message: string; mfaEnabled: boolean; user?: UserProfile }>(
+      '/api/auth/mfa/disable',
+      {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword, code })
+      }
+    ),
+
+  completeStaffPasswordSetup: (setupToken: string, newPassword: string) =>
+    apiRequest<{ success: boolean; message: string; messageBn?: string }>(
+      '/api/auth/staff-setup-password',
+      {
+        method: 'POST',
+        body: JSON.stringify({ setupToken, newPassword })
+      }
+    ),
+
+  refreshSession: () =>
+    apiRequest<{ refreshed: boolean; user: UserProfile; session?: any }>('/api/auth/refresh', {
+      method: 'POST'
     }),
 
   register: (payload: { name: string; email: string; password: string; phone?: string; address?: string; gender?: string }) =>
-    apiRequest<{ token: string; user: UserProfile; message: string }>('/api/auth/register', {
+    apiRequest<{ user: UserProfile; message: string }>('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify(payload)
     }),
 
   getMe: () =>
-    apiRequest<{ user: UserProfile; role: UserRole; isAdmin: boolean; isStaff: boolean; isStaffOrAdmin: boolean }>('/api/auth/me'),
+    apiRequest<{ user: UserProfile; role: UserRole; isAdmin: boolean; isStaff: boolean; isStaffOrAdmin: boolean; session?: any }>('/api/auth/me'),
 
   updateProfile: (data: { name?: string; email?: string; phone?: string; address?: string; city?: string; gender?: string }) =>
     apiRequest<{ message: string; user: UserProfile; profile: UserProfile }>('/api/auth/profile', {
@@ -312,13 +464,19 @@ export const ordersApi = {
       body: JSON.stringify(orderData)
     }),
 
-  trackOrder: (orderId: string, phone?: string, trackToken?: string) =>
+  trackOrder: (
+    orderId: string,
+    phone?: string,
+    trackToken?: string,
+    extra?: { challengeToken?: string; captchaAnswer?: string; website?: string }
+  ) =>
     apiRequest<{ found: boolean; order: any; trackToken?: string }>('/api/orders/track', {
       method: 'POST',
       body: JSON.stringify({
         orderId,
         ...(phone ? { phone } : {}),
         ...(trackToken ? { trackToken } : {}),
+        ...(extra || {}),
       }),
     }),
 
@@ -355,6 +513,9 @@ export const contactApi = {
     email?: string;
     subject: string;
     message: string;
+    challengeToken?: string;
+    captchaAnswer?: string;
+    website?: string;
   }) =>
     apiRequest<{ success: boolean; ticketNumber: string; message: string; inquiry: any }>('/api/contact', {
       method: 'POST',
@@ -811,7 +972,13 @@ export const adminApi = {
     };
     active?: boolean;
   }) =>
-    apiRequest<{ message: string; user: any; temporaryPassword?: string; mustChangePassword?: boolean }>('/api/admin/users', {
+    apiRequest<{
+      message: string;
+      user: any;
+      setupPath?: string;
+      setupExpiresAt?: string;
+      mustChangePassword?: boolean;
+    }>('/api/admin/users', {
       method: 'POST',
       body: JSON.stringify(data)
     }),
@@ -840,7 +1007,13 @@ export const adminApi = {
     };
   }) => apiRequest<{ message: string; user: any }>(`/api/admin/users/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   resetUserPassword: (id: string, payload?: { password?: string; autoGenerate?: boolean }) =>
-    apiRequest<{ success: boolean; message: string; temporaryPassword?: string; mustChangePassword?: boolean }>(
+    apiRequest<{
+      success: boolean;
+      message: string;
+      setupPath?: string;
+      setupExpiresAt?: string;
+      mustChangePassword?: boolean;
+    }>(
       `/api/admin/users/${id}/reset-password`,
       { method: 'POST', body: JSON.stringify(payload || { autoGenerate: true }) }
     ),
@@ -1465,14 +1638,11 @@ export function reportClientError(payload: {
   error: string;
 }): void {
   try {
-    const token = getStoredToken();
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (token) headers.Authorization = `Bearer ${token}`;
     void fetchWithTimeout(
       '/api/logs/client-error',
       {
         method: 'POST',
-        headers,
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
         timeoutMs: 5000,
       }

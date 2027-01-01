@@ -3,11 +3,22 @@ import { db, RelationalOrder } from '../db';
 import { optionalAuth, AuthenticatedRequest } from '../auth';
 import {
   phonesMatchStrict,
+  normalizePhoneDigits,
   generateId,
+  generateOpaqueTrackingToken,
   signOrderTrackToken,
   verifyOrderTrackToken,
   validatePickupDateNotPast,
 } from '../lib/security';
+import {
+  issueSecurityChallenge,
+  verifySecurityChallenge,
+  isHoneypotTriggered,
+  checkFailureGuard,
+  recordFailureGuard,
+  clearFailureGuard,
+  getClientIp,
+} from '../lib/securityChallenge';
 import { resolveCanonicalOrderState } from '../lib/orderIntegrity';
 import {
   evaluateStoreFreeZone,
@@ -740,15 +751,20 @@ export async function handleCreateOrder(req: AuthenticatedRequest, res: Response
         routeSummary: separateDeliveryRouteSummary,
       };
 
-  // Authoritative server-side pricing & coupon recalculation (never trust client totals or paymentStatus)
+  // Authoritative server-side pricing & coupon recalculation (never trust client totals, basePrice, or paymentStatus)
   const catalogGarment = db.getGarmentsCatalog().find((g: any) => g.id === orderData.garment?.id);
+  if (!catalogGarment) {
+    return res.status(400).json({
+      error: 'Selected garment was not found in our catalog. Please refresh and choose a valid garment.',
+      errorBn: 'নির্বাচিত পোশাকটি আমাদের ক্যাটালগে পাওয়া যায়নি। অনুগ্রহ করে রিফ্রেশ করে আবার চেষ্টা করুন।',
+      code: 'GARMENT_NOT_FOUND',
+    });
+  }
   const catalogFabric = isShopFabric && selectedFabricId
     ? db.getFabricsCatalog().find((f: any) => f.id === selectedFabricId)
     : undefined;
 
-  const resolvedBasePrice = catalogGarment
-    ? Math.max(0, Number(catalogGarment.basePrice) || 0)
-    : Math.max(0, Number(orderData.garment?.basePrice) || 0);
+  const resolvedBasePrice = Math.max(0, Number(catalogGarment.basePrice) || 0);
 
   let resolvedCustomizationTotal = 0;
   const selectedCustoms = orderData.selectedCustomizations && typeof orderData.selectedCustomizations === 'object'
@@ -911,10 +927,12 @@ export async function handleCreateOrder(req: AuthenticatedRequest, res: Response
       ? buildFabricCostSnapshot(catalogFabric, requiredGaz, orderCreatedIso)
       : undefined;
 
-  // Create unified order record
+  // Create unified order record with a long random non-derivable tracking token
+  const persistedTrackingToken = generateOpaqueTrackingToken();
   const newOrder = {
     id: orderId,
     orderNumber,
+    trackingToken: persistedTrackingToken,
     orderType,
     userId,
     isGuest,
@@ -1235,7 +1253,7 @@ export async function handleCreateOrder(req: AuthenticatedRequest, res: Response
     }
   });
 
-  const trackToken = signOrderTrackToken(newOrder.orderNumber, newOrder.customerPhone);
+  const trackToken = newOrder.trackingToken;
   res.status(201).json({
     message: 'Tailoring order placed successfully',
     orderNumber: newOrder.orderNumber,
@@ -1250,57 +1268,161 @@ ordersRouter.post('/', optionalAuth, handleCreateOrder);
 
 /**
  * GET or POST /api/orders/track
- * Universal / Guest Order Tracking by Order ID + Customer Phone Number!
- * Does NOT require login or account creation.
+ * Hardened Order Tracking:
+ * - Requires a long random opaque tracking token (or authenticated order owner/admin/staff)
+ * - Sequential Order ID + phone alone is NOT sufficient to enumerate orders
+ * - Rate-limits failed lookups per IP + phone + order with progressive delay/CAPTCHA after 5 failures
+ * - Returns ONE identical generic error for wrong ID, wrong phone, or wrong/missing token
  */
-function handleTrackOrder(req: Request, res: Response) {
+const GENERIC_TRACK_FAILURE_PAYLOAD = {
+  error: 'We could not verify this order. Please check your Order ID and tracking token from your confirmation receipt.',
+  errorBn: 'প্রদত্ত তথ্যের সাথে কোনো অর্ডার মেলানো যায়নি। অনুগ্রহ করে অর্ডার নম্বর এবং ট্র্যাকিং টোকেন যাচাই করুন।',
+  code: 'ORDER_TRACK_FAILED',
+};
+
+function respondTrackFailure(res: Response, guardKeys: string[]) {
+  const rec = recordFailureGuard(guardKeys, {
+    lockoutThreshold: 5,
+    baseBackoffSeconds: 15,
+    maxBackoffSeconds: 300,
+  });
+  if (rec.captchaRequired || rec.retryAfterSeconds > 0) {
+    if (rec.retryAfterSeconds > 0) {
+      res.setHeader('Retry-After', String(rec.retryAfterSeconds));
+    }
+    return res.status(429).json({
+      error: `Too many failed order lookup attempts. Please wait ${rec.retryAfterSeconds || 15} seconds and complete the security check.`,
+      errorBn: `অনেকবার ভুল অর্ডার অনুসন্ধান করা হয়েছে। অনুগ্রহ করে ${rec.retryAfterSeconds || 15} সেকেন্ড অপেক্ষা করে নিরাপত্তা যাচাই সম্পন্ন করুন।`,
+      code: 'TRACK_RATE_LIMITED',
+      retryAfterSeconds: rec.retryAfterSeconds || 15,
+      captchaRequired: true,
+      challenge: issueSecurityChallenge('track'),
+    });
+  }
+  return res.status(404).json(GENERIC_TRACK_FAILURE_PAYLOAD);
+}
+
+function handleTrackOrder(req: AuthenticatedRequest, res: Response) {
+  if (isHoneypotTriggered(req.body)) {
+    return res.status(400).json({ error: 'Invalid submission.', code: 'INVALID_SUBMISSION' });
+  }
+
   const orderIdQuery = String(req.body?.orderId || req.body?.orderNumber || req.query.orderId || req.query.orderNumber || '').trim();
   const phoneQuery = String(req.body?.phone || req.body?.customerPhone || req.query.phone || req.query.customerPhone || '').trim();
-  const trackTokenQuery = String(req.body?.trackToken || req.body?.track_token || req.query.trackToken || req.query.track_token || '').trim();
+  const trackTokenQuery = String(
+    req.body?.trackToken ||
+      req.body?.track_token ||
+      req.body?.token ||
+      req.query.trackToken ||
+      req.query.track_token ||
+      req.query.token ||
+      ''
+  ).trim();
 
-  if (!orderIdQuery || (!phoneQuery && !trackTokenQuery)) {
+  if (!orderIdQuery && !trackTokenQuery) {
     return res.status(400).json({
-      error: 'Both Order ID / Number and Customer Phone Number are required to track an order.',
-      errorBn: 'অর্ডার ট্র্যাক করতে অর্ডার নম্বর এবং মোবাইল নম্বর উভয়ই প্রয়োজন।',
+      error: 'Please enter your tracking token or Order ID to look up an order.',
+      errorBn: 'অর্ডার ট্র্যাক করতে অনুগ্রহ করে ট্র্যাকিং টোকেন অথবা অর্ডার নম্বর দিন।',
       code: 'MISSING_TRACK_FIELDS',
     });
   }
 
+  const ip = getClientIp(req);
+  const normPhone = normalizePhoneDigits(phoneQuery);
   const cleanOrderId = orderIdQuery.toLowerCase();
+  const guardKeys = [
+    `track:ip:${ip}`,
+    normPhone ? `track:ip_phone:${ip}:${normPhone}` : '',
+    cleanOrderId ? `track:ip_order:${ip}:${cleanOrderId}` : '',
+  ].filter(Boolean);
+
+  // Enforce progressive delay + CAPTCHA after ~5 failures
+  const guard = checkFailureGuard(guardKeys, 5);
+  if (guard.blocked) {
+    res.setHeader('Retry-After', String(guard.retryAfterSeconds));
+    return res.status(429).json({
+      error: `Too many failed order lookup attempts. Please wait ${guard.retryAfterSeconds} seconds and complete the security check.`,
+      errorBn: `অনেকবার ভুল অর্ডার অনুসন্ধান করা হয়েছে। অনুগ্রহ করে ${guard.retryAfterSeconds} সেকেন্ড অপেক্ষা করে নিরাপত্তা যাচাই সম্পন্ন করুন।`,
+      code: 'TRACK_RATE_LIMITED',
+      retryAfterSeconds: guard.retryAfterSeconds,
+      captchaRequired: true,
+      challenge: issueSecurityChallenge('track'),
+    });
+  }
+
+  if (guard.captchaRequired) {
+    const captchaCheck = verifySecurityChallenge({
+      scope: 'track',
+      challengeToken: req.body?.challengeToken || req.query.challengeToken,
+      captchaAnswer: req.body?.captchaAnswer || req.query.captchaAnswer,
+    });
+    if (!captchaCheck.ok) {
+      return res.status(429).json({
+        error: captchaCheck.errorEn || 'Please complete the security check to continue.',
+        errorBn: captchaCheck.errorBn || 'চালিয়ে যেতে অনুগ্রহ করে নিরাপত্তা যাচাইটি সম্পন্ন করুন।',
+        code: captchaCheck.code || 'CAPTCHA_REQUIRED',
+        captchaRequired: true,
+        challenge: issueSecurityChallenge('track'),
+      });
+    }
+  }
 
   const orders = db.getData().orders;
   const readyMadeOrders = db.getReadyMadeOrders();
 
-  // Require exact orderNumber or ID match (no partial substring matching)
-  const exactRM = readyMadeOrders.find(ro => {
-    const num = (ro.order_number || '').toLowerCase();
-    const id = (ro.id || '').toLowerCase();
-    return num === cleanOrderId || id === cleanOrderId;
-  });
+  // Locate order either by exact Order ID/number OR directly by persisted opaque tracking token
+  let exactRM = cleanOrderId
+    ? readyMadeOrders.find(ro => {
+        const num = (ro.order_number || '').toLowerCase();
+        const id = (ro.id || '').toLowerCase();
+        return num === cleanOrderId || id === cleanOrderId;
+      })
+    : undefined;
 
   let matchedOrder: any = exactRM
     ? null
-    : orders.find(o => {
-        const num = (o.orderNumber || '').toLowerCase();
-        const id = (o.id || '').toLowerCase();
-        return num === cleanOrderId || id === cleanOrderId;
-      });
+    : cleanOrderId
+      ? orders.find(o => {
+          const num = (o.orderNumber || '').toLowerCase();
+          const id = (o.id || '').toLowerCase();
+          return num === cleanOrderId || id === cleanOrderId;
+        })
+      : undefined;
 
-  if (!matchedOrder) {
+  // Support opaque token-only lookup (without requiring sequential Order ID)
+  if (!exactRM && !matchedOrder && trackTokenQuery) {
+    exactRM = readyMadeOrders.find(
+      (ro) => (ro as any).tracking_token && verifyOrderTrackToken(trackTokenQuery, ro.order_number, (ro as any).tracking_token).valid
+    );
+    if (!exactRM) {
+      matchedOrder = orders.find(
+        (o) => o.trackingToken && verifyOrderTrackToken(trackTokenQuery, o.orderNumber, o.trackingToken).valid
+      );
+    }
+  }
+
+  // Determine authorization for matched ready-made or bespoke order
+  const isStaffOrAdmin = Boolean(req.user && (req.user.role === 'admin' || req.user.role === 'staff'));
+
+  if (!matchedOrder && exactRM) {
     const matchedRM = exactRM;
+    const storedRmToken = (matchedRM as any).tracking_token as string | undefined;
+    const tokenAuthorized = trackTokenQuery
+      ? verifyOrderTrackToken(trackTokenQuery, matchedRM.order_number, storedRmToken).valid
+      : false;
+    const ownerAuthorized = Boolean(
+      req.user &&
+        (isStaffOrAdmin ||
+          (matchedRM.customer_id && req.user.id === matchedRM.customer_id) ||
+          (req.user.phone && phonesMatchStrict(req.user.phone, matchedRM.customer_phone)))
+    );
+    // If phone was ALSO supplied alongside a valid token, ensure phone doesn't contradict the order
+    const optionalPhoneConsistent =
+      !phoneQuery || phonesMatchStrict(phoneQuery, matchedRM.customer_phone);
 
-    if (matchedRM) {
-      const tokenAuthorized = trackTokenQuery
-        ? verifyOrderTrackToken(trackTokenQuery, matchedRM.order_number, matchedRM.customer_phone).valid
-        : false;
-      const phoneMatches = tokenAuthorized || (phoneQuery ? phonesMatchStrict(phoneQuery, matchedRM.customer_phone) : false);
-      if (!phoneMatches) {
-        return res.status(403).json({
-          error: 'Security Verification Failed: The phone number entered does not match the contact number for this Order ID.',
-          errorBn: 'নিরাপত্তা যাচাই ব্যর্থ হয়েছে: প্রদত্ত মোবাইল নম্বরটি এই অর্ডারের সাথে মিলছে না।',
-          code: 'PHONE_MISMATCH'
-        });
-      }
+    if ((!tokenAuthorized && !ownerAuthorized) || !optionalPhoneConsistent) {
+      return respondTrackFailure(res, guardKeys);
+    }
 
       const productDeptMap = new Map<string, string>();
       for (const prod of db.getReadyMadeProducts()) {
@@ -1502,15 +1624,11 @@ function handleTrackOrder(req: Request, res: Response) {
           }
         ]
       };
+      matchedOrder.trackingToken = (matchedRM as any).tracking_token;
     }
-  }
 
   if (!matchedOrder) {
-    return res.status(404).json({
-      error: `No order found matching Order ID "${orderIdQuery}". Please verify your order number from your confirmation receipt or SMS.`,
-      errorBn: `"${orderIdQuery}" নম্বরের কোনো অর্ডার পাওয়া যায়নি। অনুগ্রহ করে রসিদ বা SMS থেকে অর্ডার নম্বরটি মিলিয়ে নিন।`,
-      code: 'ORDER_NOT_FOUND'
-    });
+    return respondTrackFailure(res, guardKeys);
   }
 
   if (!matchedOrder.orderType) {
@@ -1521,25 +1639,31 @@ function handleTrackOrder(req: Request, res: Response) {
       : 'custom_own_fabric';
   }
 
-  // Verify customer phone number strictly OR valid HMAC trackToken
-  const targetPhoneForAuth = matchedOrder.customerPhone || matchedOrder.pickupAddress?.phone || '';
-  const tokenMatches = trackTokenQuery
-    ? verifyOrderTrackToken(trackTokenQuery, matchedOrder.orderNumber, targetPhoneForAuth).valid
-    : false;
-  const phoneMatches =
-    tokenMatches ||
-    (phoneQuery
-      ? phonesMatchStrict(phoneQuery, matchedOrder.customerPhone) ||
-        phonesMatchStrict(phoneQuery, matchedOrder.pickupAddress?.phone)
-      : false);
+  // Verify bespoke order authorization (opaque tracking token OR authenticated owner/admin/staff)
+  if (!matchedOrder.isReadyMade) {
+    const targetPhoneForAuth = matchedOrder.customerPhone || matchedOrder.pickupAddress?.phone || '';
+    const storedBespokeToken = matchedOrder.trackingToken as string | undefined;
+    const tokenMatches = trackTokenQuery
+      ? verifyOrderTrackToken(trackTokenQuery, matchedOrder.orderNumber, storedBespokeToken).valid
+      : false;
+    const ownerMatches = Boolean(
+      req.user &&
+        (isStaffOrAdmin ||
+          (matchedOrder.userId && req.user.id === matchedOrder.userId) ||
+          (req.user.phone && phonesMatchStrict(req.user.phone, targetPhoneForAuth)))
+    );
+    const optionalPhoneConsistent =
+      !phoneQuery ||
+      phonesMatchStrict(phoneQuery, matchedOrder.customerPhone) ||
+      phonesMatchStrict(phoneQuery, matchedOrder.pickupAddress?.phone);
 
-  if (!phoneMatches) {
-    return res.status(403).json({
-      error: 'Security Verification Failed: The phone number entered does not match the contact number for this Order ID.',
-      errorBn: 'নিরাপত্তা যাচাই ব্যর্থ হয়েছে: প্রদত্ত মোবাইল নম্বরটি এই অর্ডারের সাথে মিলছে না।',
-      code: 'PHONE_MISMATCH'
-    });
+    if ((!tokenMatches && !ownerMatches) || !optionalPhoneConsistent) {
+      return respondTrackFailure(res, guardKeys);
+    }
   }
+
+  // Clear progressive failure counters on verified lookup
+  clearFailureGuard(guardKeys);
 
   // Enrich bespoke tailoring orders with canonical payment balance & estimated delivery labels
   if (!matchedOrder.isReadyMade) {
@@ -1591,24 +1715,22 @@ function handleTrackOrder(req: Request, res: Response) {
     };
   }
 
-  const freshTrackToken = targetPhoneForAuth
-    ? signOrderTrackToken(matchedOrder.orderNumber, targetPhoneForAuth)
-    : undefined;
+  const persistedToken = matchedOrder.trackingToken || signOrderTrackToken(matchedOrder.orderNumber);
 
   // Return tracked order details with current stage, milestone history, and concierge info
   res.json({
     found: true,
-    trackToken: freshTrackToken,
+    trackToken: persistedToken,
     order: stripPublicOrderCosts(matchedOrder)
   });
 }
 
-ordersRouter.get('/track', handleTrackOrder);
-ordersRouter.post('/track', handleTrackOrder);
+ordersRouter.get('/track', optionalAuth, handleTrackOrder);
+ordersRouter.post('/track', optionalAuth, handleTrackOrder);
 
 /**
  * POST /api/orders/track/cancel
- * Guest & Customer self-service order cancellation verified by Order ID + Phone Number or signed trackToken.
+ * Guest & Customer self-service order cancellation verified by opaque trackToken or authenticated account.
  */
 ordersRouter.post('/track/cancel', optionalAuth, (req: AuthenticatedRequest, res: Response) => {
   const orderIdQuery = String(req.body?.orderId || req.body?.orderNumber || '').trim();
@@ -1616,9 +1738,8 @@ ordersRouter.post('/track/cancel', optionalAuth, (req: AuthenticatedRequest, res
   const trackTokenQuery = String(req.body?.trackToken || req.body?.track_token || '').trim();
   const reason = req.body?.reason;
 
-  // If guest authenticated via signed opaque trackToken instead of typing phone, authorize via HMAC
   let verifiedByTrackToken = false;
-  if (!phoneQuery && trackTokenQuery && orderIdQuery) {
+  if (trackTokenQuery && orderIdQuery) {
     const cleanId = orderIdQuery.toLowerCase();
     const foundRM = db.getReadyMadeOrders().find(
       ro => (ro.order_number || '').toLowerCase() === cleanId || (ro.id || '').toLowerCase() === cleanId
@@ -1630,15 +1751,16 @@ ordersRouter.post('/track/cancel', optionalAuth, (req: AuthenticatedRequest, res
       : null;
     const candidatePhone = foundRM?.customer_phone || foundBespoke?.customerPhone || foundBespoke?.pickupAddress?.phone || '';
     const candidateNum = foundRM?.order_number || foundBespoke?.orderNumber || orderIdQuery;
-    if (verifyOrderTrackToken(trackTokenQuery, candidateNum).valid) {
+    const storedTok = (foundRM as any)?.tracking_token || foundBespoke?.trackingToken;
+    if (verifyOrderTrackToken(trackTokenQuery, candidateNum, storedTok).valid) {
       verifiedByTrackToken = true;
       if (candidatePhone) phoneQuery = candidatePhone;
     }
   }
 
-  if (!orderIdQuery || (!phoneQuery && !verifiedByTrackToken && !req.user)) {
+  if (!orderIdQuery || (!verifiedByTrackToken && !req.user)) {
     return res.status(400).json({
-      error: 'Both Order Number and matching Customer Phone Number are required to cancel this order.',
+      error: 'A valid tracking token or signed-in account is required to cancel this order.',
       code: 'MISSING_VERIFICATION',
     });
   }
@@ -1670,7 +1792,7 @@ ordersRouter.post('/track/cancel', optionalAuth, (req: AuthenticatedRequest, res
 });
 
 // GET /api/orders/:orderNumber
-// Strictly protected: Requires authentication (admin/staff or order owner) or signed track_token / phone verification for guests.
+// Strictly protected: Requires authentication (admin/staff or order owner) or opaque track_token verification for guests.
 ordersRouter.get('/:orderNumber', optionalAuth, (req: AuthenticatedRequest, res: Response, next) => {
   const { orderNumber } = req.params;
   if (!orderNumber || orderNumber === 'track') return next();
@@ -1689,7 +1811,7 @@ ordersRouter.get('/:orderNumber', optionalAuth, (req: AuthenticatedRequest, res:
   const targetOrder = order || rmOrder;
 
   if (!targetOrder) {
-    return res.status(404).json({ error: 'Order not found', code: 'ORDER_NOT_FOUND' });
+    return res.status(404).json(GENERIC_TRACK_FAILURE_PAYLOAD);
   }
 
   // 1. Isolated fictional demo orders are accessible for interactive simulation
@@ -1715,20 +1837,13 @@ ordersRouter.get('/:orderNumber', optionalAuth, (req: AuthenticatedRequest, res:
     return res.json({ success: true, order: stripPublicOrderCosts(targetOrder), isReadyMade: !!rmOrder });
   }
 
-  // 5. Signed track_token (no phone in URL) or phone header verification
+  // 5. Opaque per-order tracking token (or signed payment-return token)
+  const storedOrderToken = targetOrder.trackingToken || (targetOrder as any).tracking_token;
   const providedTrackToken = String(req.query.track_token || req.query.trackToken || req.headers['x-track-token'] || '');
-  if (providedTrackToken && verifyOrderTrackToken(providedTrackToken, targetOrderNum, targetPhone).valid) {
+  if (providedTrackToken && verifyOrderTrackToken(providedTrackToken, targetOrderNum, storedOrderToken).valid) {
     return res.json({ success: true, order: stripPublicOrderCosts(targetOrder), isReadyMade: !!rmOrder });
   }
 
-  const providedPhone = String(req.headers['x-order-phone'] || req.query.phone || '');
-  if (phonesMatchStrict(providedPhone, targetPhone)) {
-    return res.json({ success: true, order: stripPublicOrderCosts(targetOrder), isReadyMade: !!rmOrder });
-  }
-
-  // Privacy protection: Unauthenticated guest without valid matching token/phone is blocked!
-  return res.status(403).json({
-    error: 'Access Denied: Authentication or customer phone verification is required to view order details.',
-    code: 'UNAUTHORIZED_ACCESS'
-  });
+  // Privacy protection: Unauthenticated guest without valid opaque tracking token is blocked
+  return res.status(404).json(GENERIC_TRACK_FAILURE_PAYLOAD);
 });

@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { useTailor } from '../../context/TailorContext';
-import { authApi } from '../../services/api';
+import { authApi, SecurityChallengePayload } from '../../services/api';
+import { SecurityChallengeBox } from '../common/SecurityChallengeBox';
 import {
   bdPhoneRegex,
   convertBengaliDigitsToAscii,
@@ -62,6 +63,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [honeypot, setHoneypot] = useState('');
+  const [captchaRequired, setCaptchaRequired] = useState(false);
+  const [challenge, setChallenge] = useState<SecurityChallengePayload | null>(null);
+  const [captchaAnswer, setCaptchaAnswer] = useState('');
+  const [retryAfterSeconds, setRetryAfterSeconds] = useState(0);
 
   // Forgot Password via Phone OTP States
   const [isForgotMode, setIsForgotMode] = useState(false);
@@ -155,7 +161,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
 
     setSubmitting(true);
     try {
-      const loggedInUser = await login(trimmedIdentifier, password);
+      const loggedInUser = await login(trimmedIdentifier, password, {
+        website: honeypot || undefined,
+        challengeToken: captchaRequired && challenge ? challenge.challengeToken : undefined,
+        captchaAnswer: captchaRequired ? captchaAnswer.trim() : undefined,
+      });
       if (loggedInUser.role !== 'customer') {
         setErrorMsg(
           t(
@@ -167,8 +177,19 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
       }
       navigate(postLoginDestination, { replace: true });
     } catch (err: any) {
-      if (err?.status !== 400 && err?.status !== 401 && err?.status !== 403) {
+      if (err?.status !== 400 && err?.status !== 401 && err?.status !== 403 && err?.status !== 429) {
         console.error('Customer login error:', err);
+      }
+      const errData = err?.data || {};
+      if (errData.captchaRequired) {
+        setCaptchaRequired(true);
+        if (errData.challenge) {
+          setChallenge(errData.challenge);
+          setCaptchaAnswer('');
+        }
+      }
+      if (Number(errData.retryAfterSeconds) > 0) {
+        setRetryAfterSeconds(Number(errData.retryAfterSeconds));
       }
       setErrorMsg(
         err?.status === 401
@@ -519,6 +540,30 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
                         </button>
                       </div>
                     </div>
+
+                    {/* Off-screen honeypot */}
+                    <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden opacity-0 pointer-events-none">
+                      <input
+                        type="text"
+                        name="website"
+                        tabIndex={-1}
+                        autoComplete="off"
+                        value={honeypot}
+                        onChange={(e) => setHoneypot(e.target.value)}
+                      />
+                    </div>
+
+                    {captchaRequired && (
+                      <SecurityChallengeBox
+                        scope="login"
+                        language={lang}
+                        challenge={challenge}
+                        onChallengeChange={setChallenge}
+                        answer={captchaAnswer}
+                        onAnswerChange={setCaptchaAnswer}
+                        retryAfterSeconds={retryAfterSeconds}
+                      />
+                    )}
 
                     <button
                       type="submit"

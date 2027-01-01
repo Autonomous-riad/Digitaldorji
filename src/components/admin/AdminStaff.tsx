@@ -78,10 +78,11 @@ interface ManagedUser {
   workloadBreakdown?: WorkloadBreakdown;
 }
 
-interface OneTimeTempPassword {
+interface OneTimeSetupInvite {
   name: string;
   email: string;
-  temporaryPassword: string;
+  setupUrl: string;
+  expiresAt?: string;
   role: 'admin' | 'staff';
   isPasswordReset?: boolean;
 }
@@ -191,9 +192,8 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
   const [userFilter, setUserFilter] = useState<UserRoleFilter>('all');
   const [activeOnlyFilter, setActiveOnlyFilter] = useState(false);
 
-  // One-time temporary password reveal modal (never persisted, shown once only)
-  const [oneTimeTempPassword, setOneTimeTempPassword] = useState<OneTimeTempPassword | null>(null);
-  const [showTempPassword, setShowTempPassword] = useState(false);
+  // One-time password setup link modal (shown once only, never exposes plaintext passwords)
+  const [oneTimeSetupInvite, setOneTimeSetupInvite] = useState<OneTimeSetupInvite | null>(null);
 
   // User Add/Edit Modal State
   const [showUserModal, setShowUserModal] = useState(false);
@@ -392,8 +392,8 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
   const handleQuickPasswordReset = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!resetPasswordUser) return;
-    if (!resetAutoGenerate && resetPasswordValue.trim().length < 6) {
-      toast.error(t('Temporary password must be at least 6 characters.', 'অস্থায়ী পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।'));
+    if (!resetAutoGenerate && resetPasswordValue.trim().length < 8) {
+      toast.error(t('Password must be at least 8 characters.', 'পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।'));
       return;
     }
     setResettingPassword(true);
@@ -402,11 +402,13 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
         resetPasswordUser.id,
         resetAutoGenerate ? { autoGenerate: true } : { password: resetPasswordValue.trim() }
       );
-      if (res?.temporaryPassword) {
-        setOneTimeTempPassword({
+      if (res?.setupPath) {
+        const origin = typeof window !== 'undefined' ? window.location.origin : '';
+        setOneTimeSetupInvite({
           name: resetPasswordUser.name,
           email: resetPasswordUser.email,
-          temporaryPassword: res.temporaryPassword,
+          setupUrl: `${origin}${res.setupPath}`,
+          expiresAt: res.setupExpiresAt,
           role: resetPasswordUser.role === 'admin' ? 'admin' : 'staff',
           isPasswordReset: true,
         });
@@ -416,10 +418,15 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
       setResetAutoGenerate(true);
       fetchUsers();
       toast.success(
-        t(
-          'Password reset. Previous sessions signed out; staff must change password on next sign-in.',
-          'পাসওয়ার্ড রিসেট হয়েছে। আগের সব সেশন লগআউট হয়েছে এবং পরবর্তী লগইনে নতুন পাসওয়ার্ড দিতে হবে।'
-        )
+        res?.setupPath
+          ? t(
+              'Password locked and previous sessions signed out. Share the one-time setup link securely.',
+              'আগের সব সেশন লগআউট হয়েছে। ওয়ান-টাইম সেটআপ লিংকটি নিরাপদ মাধ্যমে শেয়ার করুন।'
+            )
+          : t(
+              'Password updated. Previous sessions signed out; staff must set a new password on next sign-in.',
+              'পাসওয়ার্ড আপডেট হয়েছে। আগের সব সেশন লগআউট হয়েছে এবং পরবর্তী লগইনে নতুন পাসওয়ার্ড দিতে হবে।'
+            )
       );
     } catch (err: any) {
       toast.error(err?.message || t('Failed to reset password.', 'পাসওয়ার্ড রিসেট করা যায়নি।'));
@@ -609,19 +616,21 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
           active: userFormData.active,
           permissions: payloadPermissions
         });
-        if (res?.temporaryPassword) {
-          setOneTimeTempPassword({
+        if (res?.setupPath) {
+          const origin = typeof window !== 'undefined' ? window.location.origin : '';
+          setOneTimeSetupInvite({
             name: userFormData.name.trim(),
             email: userFormData.email.trim().toLowerCase(),
-            temporaryPassword: res.temporaryPassword,
+            setupUrl: `${origin}${res.setupPath}`,
+            expiresAt: res.setupExpiresAt,
             role: userFormData.role,
             isPasswordReset: false,
           });
         }
         toast.success(
           t(
-            'Staff account created! Staff must set a personal password on first sign-in.',
-            'নতুন স্টাফ অ্যাকাউন্ট তৈরি হয়েছে! প্রথম লগইনে পাসওয়ার্ড পরিবর্তন করতে হবে।'
+            'Staff account created! Share the one-time setup link so the staff member can choose their own private password.',
+            'নতুন স্টাফ অ্যাকাউন্ট তৈরি হয়েছে! স্টাফ যেন নিজেই পাসওয়ার্ড সেট করতে পারেন সেজন্য ওয়ান-টাইম সেটআপ লিংকটি দিন।'
           )
         );
       }
@@ -638,13 +647,13 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
     }
   };
 
-  const handleCopyOneTimePassword = () => {
-    if (!oneTimeTempPassword) return;
-    navigator.clipboard?.writeText(oneTimeTempPassword.temporaryPassword);
+  const handleCopySetupLink = () => {
+    if (!oneTimeSetupInvite) return;
+    navigator.clipboard?.writeText(oneTimeSetupInvite.setupUrl);
     toast.success(
       t(
-        'Temporary password copied. Share securely — it will not be shown again.',
-        'অস্থায়ী পাসওয়ার্ড কপি হয়েছে। নিরাপদ মাধ্যমে দিন — এটি আর দেখানো হবে না।'
+        'One-time setup link copied. It expires in 24 hours and can only be used once.',
+        'ওয়ান-টাইম সেটআপ লিংক কপি হয়েছে। এটি ২৪ ঘণ্টা পর মেয়াদ শেষ হবে এবং মাত্র একবার ব্যবহার করা যাবে।'
       )
     );
   };
@@ -1385,12 +1394,12 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                           </a>
                         )}
 
-                        {canEditThisRow && (
+                        {isMasterAdmin && canEditThisRow && (
                           <button
                             type="button"
                             onClick={() => openQuickPasswordReset(u)}
                             className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#1E293B] border border-[#C5CBD4] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
-                            title={t('Quick Password Reset', 'দ্রুত পাসওয়ার্ড পরিবর্তন')}
+                            title={t('Reset Password / Issue Setup Link', 'পাসওয়ার্ড রিসেট / সেটআপ লিংক')}
                           >
                             <KeyRound className="w-3.5 h-3.5" />
                             <span>{t('Password', 'পাসওয়ার্ড')}</span>
@@ -1991,7 +2000,7 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                           disabled={Boolean(editingUserId)}
                           value={userFormData.email}
                           onChange={e => setUserFormData({ ...userFormData, email: e.target.value })}
-                          placeholder="staff@company.com"
+                          placeholder="you@example.com"
                           className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm sm:text-xs text-[#0F172A] font-mono placeholder:text-[#64748B] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B] disabled:opacity-60"
                         />
                       </div>
@@ -1999,8 +2008,8 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                       <div>
                         <label className="block text-[#0F172A] font-semibold mb-1.5">
                           {editingUserId
-                            ? t('Reset Temporary Password (optional)', 'অস্থায়ী পাসওয়ার্ড পরিবর্তন (ঐচ্ছিক)')
-                            : t('Temporary Password', 'অস্থায়ী পাসওয়ার্ড')}{' '}
+                            ? t('Change Password (optional)', 'পাসওয়ার্ড পরিবর্তন (ঐচ্ছিক)')
+                            : t('Password Setup Method', 'পাসওয়ার্ড সেটআপ পদ্ধতি')}{' '}
                           {!editingUserId && <span className="text-rose-600">*</span>}
                         </label>
                         {!editingUserId && (
@@ -2019,7 +2028,7 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                                 }
                                 className="accent-[#1E293B]"
                               />
-                              <span>{t('Auto-generate one-time (Recommended)', 'অটো-জেনারেট ওয়ান-টাইম (প্রস্তাবিত)')}</span>
+                              <span>{t('One-time setup link (Recommended)', 'ওয়ান-টাইম সেটআপ লিংক (প্রস্তাবিত)')}</span>
                             </label>
                             <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold text-[#475569]">
                               <input
@@ -2041,8 +2050,8 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                         {!editingUserId && userFormData.autoGeneratePassword ? (
                           <div className="min-h-[44px] px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950 font-medium">
                             {t(
-                              'A strong temporary password will be generated and shown once after creation. Staff must change it on first sign-in.',
-                              'তৈরির পর একবারের জন্য একটি শক্তিশালী অস্থায়ী পাসওয়ার্ড দেখানো হবে। প্রথম লগইনে স্টাফকে এটি পরিবর্তন করতে হবে।'
+                              'A one-time password setup link (valid 24 hours) will be generated after creation. No plaintext password is ever stored or displayed.',
+                              'তৈরির পর ২৪ ঘণ্টা মেয়াদী একটি ওয়ান-টাইম সেটআপ লিংক তৈরি হবে। কোনো প্লেইনটেক্সট পাসওয়ার্ড সংরক্ষণ বা দেখানো হবে না।'
                             )}
                           </div>
                         ) : (
@@ -2384,7 +2393,7 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                 }}
                 className="accent-[#1E293B]"
               />
-              <span>{t('Auto-generate one-time temporary password (Recommended)', 'ওয়ান-টাইম অস্থায়ী পাসওয়ার্ড তৈরি করুন (প্রস্তাবিত)')}</span>
+              <span>{t('Generate one-time password setup link (Recommended)', 'ওয়ান-টাইম সেটআপ লিংক তৈরি করুন (প্রস্তাবিত)')}</span>
             </label>
             <label className="flex items-center gap-2 cursor-pointer font-semibold text-[#475569]">
               <input
@@ -2394,7 +2403,7 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                 onChange={() => setResetAutoGenerate(false)}
                 className="accent-[#1E293B]"
               />
-              <span>{t('Enter temporary password manually (masked)', 'নিজে অস্থায়ী পাসওয়ার্ড লিখুন')}</span>
+              <span>{t('Set initial password manually (masked, never displayed)', 'নিজে পাসওয়ার্ড লিখুন (গোপন, কখনো দেখানো হবে না)')}</span>
             </label>
 
             {!resetAutoGenerate && (
@@ -2402,18 +2411,18 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                 type="password"
                 autoComplete="new-password"
                 required
-                minLength={6}
+                minLength={8}
                 value={resetPasswordValue}
                 onChange={e => setResetPasswordValue(e.target.value)}
-                placeholder={t('Minimum 6 characters', 'কমপক্ষে ৬ অক্ষর লিখুন')}
+                placeholder={t('Minimum 8 characters', 'কমপক্ষে ৮ অক্ষর লিখুন')}
                 className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm sm:text-xs text-[#0F172A] font-mono focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B]"
               />
             )}
 
             <p className="text-[11px] text-[#475569] leading-relaxed">
               {t(
-                'Resetting immediately signs out all existing sessions and requires the staff member to set a new personal password on next sign-in.',
-                'রিসেট করলে আগের সব সেশন সাথে সাথে লগআউট হয়ে যাবে এবং পরবর্তী লগইনে নতুন পাসওয়ার্ড সেট করতে হবে।'
+                'Resetting immediately signs out all existing sessions and locks the old password. No plaintext password is ever stored or echoed.',
+                'রিসেট করলে আগের সব সেশন সাথে সাথে লগআউট হয়ে যাবে এবং পুরোনো পাসওয়ার্ড লক হয়ে যাবে।'
               )}
             </p>
           </div>
@@ -2421,11 +2430,11 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
       )}
 
       {/* ========================================================
-          ONE-TIME TEMPORARY PASSWORD REVEAL MODAL (Shown Once Only)
+          ONE-TIME PASSWORD SETUP LINK MODAL (No Plaintext Password)
       ======================================================== */}
-      {oneTimeTempPassword && (
+      {oneTimeSetupInvite && (
         <ModalShell
-          onClose={() => setOneTimeTempPassword(null)}
+          onClose={() => setOneTimeSetupInvite(null)}
           maxWidthClass="max-w-md"
           panelClassName="bg-[#FCFBF8] border-[#DCE0E6] text-[#0F172A]"
           headerClassName="border-[#DCE0E6] bg-[#FCFBF8]"
@@ -2435,9 +2444,9 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
             <span className="font-serif-title flex items-center gap-2">
               <KeyRound className="w-4 h-4 text-amber-700" />
               <span>
-                {oneTimeTempPassword.isPasswordReset
-                  ? t('One-Time Temporary Password', 'ওয়ান-টাইম অস্থায়ী পাসওয়ার্ড')
-                  : t('Temporary Password Created', 'অস্থায়ী পাসওয়ার্ড তৈরি হয়েছে')}
+                {oneTimeSetupInvite.isPasswordReset
+                  ? t('One-Time Password Setup Link', 'ওয়ান-টাইম পাসওয়ার্ড সেটআপ লিংক')
+                  : t('Staff Account Ready — Setup Link', 'স্টাফ অ্যাকাউন্ট তৈরি — সেটআপ লিংক')}
               </span>
             </span>
           }
@@ -2446,63 +2455,45 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
             <div className="flex justify-end gap-2 text-xs">
               <button
                 type="button"
-                onClick={handleCopyOneTimePassword}
+                onClick={handleCopySetupLink}
                 className="min-h-[44px] px-4 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] rounded-xl font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Copy className="w-3.5 h-3.5" />
-                <span>{t('Copy Password', 'পাসওয়ার্ড কপি')}</span>
+                <span>{t('Copy Setup Link', 'লিংক কপি করুন')}</span>
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setShowTempPassword(false);
-                  setOneTimeTempPassword(null);
-                }}
+                onClick={() => setOneTimeSetupInvite(null)}
                 className="min-h-[44px] px-5 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] rounded-xl font-semibold cursor-pointer"
               >
-                {t('Done & Hide', 'সম্পন্ন ও বন্ধ করুন')}
+                {t('Done & Close', 'সম্পন্ন ও বন্ধ করুন')}
               </button>
             </div>
           }
         >
           <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] space-y-1">
-            <p className="font-bold text-[#0F172A] text-sm">{oneTimeTempPassword.name}</p>
-            <p className="text-[11px] font-mono text-[#475569] break-all">{oneTimeTempPassword.email}</p>
-            <p className="text-[11px] font-mono text-[#475569]">
-              {t('Portal:', 'পোর্টাল:')}{' '}
-              {oneTimeTempPassword.role === 'admin' ? '/Autonomous' : '/staff'}
-            </p>
+            <p className="font-bold text-[#0F172A] text-sm">{oneTimeSetupInvite.name}</p>
+            <p className="text-[11px] font-mono text-[#475569] break-all">{oneTimeSetupInvite.email}</p>
           </div>
 
           <div className="p-3.5 rounded-xl bg-[#0F172A] text-[#FCFBF8] flex items-center justify-between gap-2">
-            <code className="text-sm font-mono font-bold tracking-wide break-all">
-              {showTempPassword ? oneTimeTempPassword.temporaryPassword : '••••••••••••'}
+            <code className="text-[11px] font-mono font-bold break-all select-all">
+              {oneTimeSetupInvite.setupUrl}
             </code>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => setShowTempPassword((v) => !v)}
-                className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-[#FCFBF8]/15 hover:bg-[#FCFBF8]/25 text-[#FCFBF8] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                aria-label={showTempPassword ? t('Hide password', 'পাসওয়ার্ড লুকান') : t('Reveal password', 'পাসওয়ার্ড দেখুন')}
-              >
-                {showTempPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                <span>{showTempPassword ? t('Hide', 'লুকান') : t('Reveal', 'দেখুন')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleCopyOneTimePassword}
-                className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#FCFBF8]/15 hover:bg-[#FCFBF8]/25 text-[#FCFBF8] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-              >
-                <Copy className="w-3.5 h-3.5" />
-                <span>{t('Copy', 'কপি')}</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={handleCopySetupLink}
+              className="shrink-0 min-h-[36px] px-3 py-1.5 rounded-lg bg-[#FCFBF8]/15 hover:bg-[#FCFBF8]/25 text-[#FCFBF8] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>{t('Copy', 'কপি')}</span>
+            </button>
           </div>
 
           <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 leading-relaxed text-[11px]">
             {t(
-              'Shown once only — this temporary password will not be viewable again once you close this window. The staff member must change it on first sign-in. Hand it over securely (never send passwords via plain WhatsApp or SMS).',
-              'এই পাসওয়ার্ডটি শুধুমাত্র একবারই দেখানো হচ্ছে — বন্ধ করার পর আর দেখা যাবে না। প্রথম লগইনে স্টাফকে এটি পরিবর্তন করতে হবে। সরাসরি নিরাপদ মাধ্যমে হস্তান্তর করুন (হোয়াটসঅ্যাপ বা এসএমএস-এ পাসওয়ার্ড পাঠাবেন না)।'
+              'This single-use setup link expires in 24 hours and is stored only as a cryptographic hash on the server. Once opened, the staff member chooses their own private password.',
+              'এই ওয়ান-টাইম সেটআপ লিংকটি ২৪ ঘণ্টা পর মেয়াদ শেষ হবে এবং সার্ভারে শুধু হ্যাশ হিসেবে সংরক্ষিত থাকে। লিংকটি খুলে স্টাফ নিজেই গোপন পাসওয়ার্ড সেট করবেন।'
             )}
           </div>
         </ModalShell>

@@ -4,9 +4,21 @@ import { db } from '../db';
 export const seoRouter = Router();
 
 function getBaseUrl(req: Request): string {
-  const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'https';
-  const host = req.headers['x-forwarded-host'] || req.get('host') || 'localhost:3000';
-  return `${protocol}://${host}`;
+  const configuredAppUrl = String(process.env.APP_URL || '').trim().replace(/\/+$/, '');
+  if (/^https?:\/\/[a-z0-9.-]+(?::\d{1,5})?$/i.test(configuredAppUrl)) {
+    return configuredAppUrl;
+  }
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  const protocol = forwardedProto === 'https' || forwardedProto === 'http'
+    ? forwardedProto
+    : (req.secure ? 'https' : req.protocol || 'https');
+  const rawHost = String(req.headers['x-forwarded-host'] || req.get('host') || 'localhost:3000').split(',')[0].trim();
+  const safeHost = /^[a-z0-9.-]+(?::\d{1,5})?$/i.test(rawHost) ? rawHost : 'localhost:3000';
+  return `${protocol}://${safeHost}`;
+}
+
+function isSiteIndexable(): boolean {
+  return String(process.env.SITE_INDEXABLE || '').trim().toLowerCase() === 'true';
 }
 
 function escapeXml(value: string): string {
@@ -20,7 +32,7 @@ function escapeXml(value: string): string {
 
 /**
  * GET /sitemap.xml
- * Generates XML Sitemap including all pages, categories, and garment styles
+ * Generates XML Sitemap including all pages, categories, and garment styles with absolute URLs
  */
 seoRouter.get('/sitemap.xml', (req: Request, res: Response) => {
   const baseUrl = getBaseUrl(req);
@@ -34,7 +46,7 @@ seoRouter.get('/sitemap.xml', (req: Request, res: Response) => {
     { loc: `${baseUrl}/ready-made`, priority: '1.0', changefreq: 'daily' },
     { loc: `${baseUrl}/track-orders`, priority: '0.8', changefreq: 'weekly' },
     { loc: `${baseUrl}/track`, priority: '0.8', changefreq: 'weekly' },
-    { loc: `${baseUrl}/account`, priority: '0.6', changefreq: 'monthly' },
+    { loc: `${baseUrl}/faq`, priority: '0.6', changefreq: 'monthly' },
     { loc: `${baseUrl}/legal/terms`, priority: '0.3', changefreq: 'yearly' },
     { loc: `${baseUrl}/legal/privacy`, priority: '0.3', changefreq: 'yearly' },
     { loc: `${baseUrl}/legal/refund`, priority: '0.3', changefreq: 'yearly' },
@@ -73,19 +85,33 @@ ${allUrls
   .join('\n')}
 </urlset>`;
 
-  res.setHeader('Content-Type', 'application/xml');
+  res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+  if (!isSiteIndexable()) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  }
   res.send(xml);
 });
 
 /**
  * GET /robots.txt
+ * Blocks all search engines while unpublished/staging (until SITE_INDEXABLE=true).
  */
 seoRouter.get('/robots.txt', (req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache');
+
+  if (!isSiteIndexable()) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    return res.send(`User-agent: *\nDisallow: /\n`);
+  }
+
   const baseUrl = getBaseUrl(req);
   const robots = `User-agent: *
 Allow: /
 Disallow: /admin
 Disallow: /admin/*
+Disallow: /Autonomous
+Disallow: /Autonomous/*
 Disallow: /staff
 Disallow: /staff/*
 Disallow: /api/*
@@ -93,6 +119,5 @@ Disallow: /api/*
 Sitemap: ${baseUrl}/sitemap.xml
 `;
 
-  res.setHeader('Content-Type', 'text/plain');
   res.send(robots);
 });

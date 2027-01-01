@@ -69,6 +69,9 @@ export interface UserProfile {
   linkedArtisanName?: string | null;
   mustChangePassword?: boolean;
   passwordChangedAt?: string | null;
+  mfaEnabled?: boolean;
+  mfaEnrolledAt?: string | null;
+  hasMfaRecoveryCodes?: boolean;
 }
 
 export interface AuthState {

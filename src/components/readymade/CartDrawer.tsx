@@ -33,7 +33,7 @@ import {
   setStoredDeliveryDistrict
 } from '../../config/deliveryFees';
 import { BANGLADESH_64_DISTRICTS, DistrictGeo } from '../../data/bangladeshGeo';
-import { getStoredToken, fetchWithTimeout } from '../../services/api';
+import { fetchWithTimeout } from '../../services/api';
 import { tr } from '../../i18n/translations';
 
 const CART_PRIORITY_DISTRICTS = ['Chattogram', 'Dhaka', 'Gazipur', 'Narayanganj', 'Sylhet', "Cox's Bazar", 'Cumilla'];
@@ -108,11 +108,8 @@ export const CartDrawer: React.FC = () => {
 
     // Otherwise, if logged in, check default saved address district
     if (!user) return;
-    const token = getStoredToken();
-    if (!token) return;
     let active = true;
     fetchWithTimeout('/api/customer/addresses', {
-      headers: { Authorization: `Bearer ${token}` },
       timeoutMs: 12000,
     })
       .then((res) => (res.ok ? res.json() : null))

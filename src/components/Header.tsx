@@ -186,7 +186,13 @@ export const Header: React.FC<HeaderProps> = ({
         break;
       case 'account':
       case 'login': {
-        const dest = user && user.role === 'customer' ? '/account' : buildLoginUrl();
+        const dest = user
+          ? user.role === 'admin'
+            ? '/admin/dashboard'
+            : user.role === 'staff'
+              ? '/staff/dashboard'
+              : '/account'
+          : buildLoginUrl();
         const destPath = dest.split('?')[0];
         if (currentPath === destPath) {
           scrollToTop();
@@ -235,6 +241,15 @@ export const Header: React.FC<HeaderProps> = ({
             labelBn: isDefaultBn ? 'অন্যান্য' : tab.labelBn,
           };
         }
+      }
+      if ((tab.targetType === 'login' || tab.targetType === 'account') && user) {
+        if (user.role === 'admin') {
+          return { ...tab, labelEn: 'Admin', labelBn: 'অ্যাডমিন' };
+        }
+        if (user.role === 'staff') {
+          return { ...tab, labelEn: 'Staff', labelBn: 'স্টাফ' };
+        }
+        return { ...tab, labelEn: 'Account', labelBn: 'অ্যাকাউন্ট' };
       }
       return tab;
     });
@@ -663,7 +678,7 @@ export const Header: React.FC<HeaderProps> = ({
                   <p className="px-3 pb-1 text-xs font-bold uppercase tracking-wider text-[#5C6677]">
                     {t('Account', 'অ্যাকাউন্ট')}
                   </p>
-                  {user && user.role === 'customer' ? (
+                  {user ? (
                     <button
                       type="button"
                       onClick={() => handleDrawerNavigate('account')}
@@ -675,7 +690,13 @@ export const Header: React.FC<HeaderProps> = ({
                     >
                       <User className={`w-4 h-4 shrink-0 ${activeNav === 'account' ? 'text-[#2C3A52]' : 'text-[#5C6677]'}`} />
                       <div className="min-w-0 flex-1">
-                        <span className="block truncate leading-tight">{t('My Account', 'আমার অ্যাকাউন্ট')}</span>
+                        <span className="block truncate leading-tight">
+                          {user.role === 'admin'
+                            ? t('Admin Portal', 'অ্যাডমিন পোর্টাল')
+                            : user.role === 'staff'
+                              ? t('Staff Portal', 'স্টাফ পোর্টাল')
+                              : t('My Account', 'আমার অ্যাকাউন্ট')}
+                        </span>
                         {(user.name || user.phone || user.email) && (
                           <span className="block text-xs font-normal text-[#5C6677] truncate leading-tight mt-0.5">
                             {user.name || user.phone || user.email}
@@ -781,8 +802,8 @@ export const Header: React.FC<HeaderProps> = ({
                 </div>
               </div>
 
-              {/* Pinned Logout Footer (signed-in customers only) */}
-              {user && user.role === 'customer' && (
+              {/* Pinned Logout Footer (all signed-in users: customer, staff, admin) */}
+              {user && (
                 <div className="p-3.5 border-t border-[#DCE0E6] bg-[#F6F4EF] shrink-0">
                   <button
                     type="button"

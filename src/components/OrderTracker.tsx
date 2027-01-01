@@ -3,15 +3,21 @@ import { useTailor } from '../context/TailorContext';
 import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../context/RouterContext';
 import { OrderStage, TailorOrder } from '../types/tailor';
-import { customerApi, getStoredToken, ordersApi, alterationsApi, fetchWithTimeout } from '../services/api';
+import {
+  customerApi,
+  ordersApi,
+  alterationsApi,
+  fetchWithTimeout,
+  SecurityChallengePayload,
+} from '../services/api';
 import { realtimeNotificationService } from '../services/realtimeNotifications';
 import { normalizeCanonicalStage, getStageMeta } from '../utils/orderStageMeta';
 import { getLogisticsStatusMeta } from '../utils/googleMapsLinks';
 import {
   convertBengaliDigitsToAscii,
-  createTrackOrderValidationSchema,
   formatBDPhoneInput,
 } from '../utils/validation';
+import { SecurityChallengeBox } from './common/SecurityChallengeBox';
 import { DEFAULT_SERVICE_RADIUS_KM } from '../utils/geoDistance';
 import { formatDistrictThanaLabel } from '../utils/bangladeshGeoResolver';
 import { formatBDT, toBengaliNumerals } from '../utils/currency';
@@ -59,6 +65,7 @@ import {
   XCircle,
   X,
   MessageCircle,
+  KeyRound,
 } from 'lucide-react';
 
 function formatHistoryDateTime(timestamp: string, lang: 'en' | 'bn'): string {
@@ -125,7 +132,13 @@ export const OrderTracker: React.FC = () => {
 
   // Guest / Manual Order Lookup State
   const [searchOrderId, setSearchOrderId] = useState('');
+  const [searchToken, setSearchToken] = useState('');
   const [searchPhone, setSearchPhone] = useState('');
+  const [honeypot, setHoneypot] = useState('');
+  const [captchaRequired, setCaptchaRequired] = useState(false);
+  const [challenge, setChallenge] = useState<SecurityChallengePayload | null>(null);
+  const [captchaAnswer, setCaptchaAnswer] = useState('');
+  const [retryAfterSeconds, setRetryAfterSeconds] = useState(0);
   const [isSearching, setIsSearching] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -162,22 +175,16 @@ export const OrderTracker: React.FC = () => {
         return err.data.errorBn;
       }
       const code = String(err?.code || err?.data?.code || '').toUpperCase();
-      if (code === 'ORDER_NOT_FOUND') {
+      if (code === 'ORDER_TRACK_FAILED' || code === 'ORDER_NOT_FOUND' || code === 'PHONE_MISMATCH') {
         return t(
-          'No order found matching this Order ID. Please verify it from your receipt or SMS.',
-          'এই অর্ডার নম্বরের কোনো অর্ডার পাওয়া যায়নি। অনুগ্রহ করে রসিদ বা SMS থেকে নম্বরটি মিলিয়ে নিন।'
-        );
-      }
-      if (code === 'PHONE_MISMATCH') {
-        return t(
-          'The phone number entered does not match the contact number for this Order ID.',
-          'প্রদত্ত মোবাইল নম্বরটি এই অর্ডারের সাথে মিলছে না।'
+          'We could not find an order matching those details. Please check your tracking token and Order ID from your confirmation receipt.',
+          'এই তথ্যের সাথে কোনো অর্ডার পাওয়া যায়নি। অনুগ্রহ করে আপনার রসিদের ট্র্যাকিং টোকেন ও অর্ডার আইডি যাচাই করুন।'
         );
       }
       if (code === 'MISSING_TRACK_FIELDS') {
         return t(
-          'Please enter both your Order ID and mobile phone number.',
-          'অনুগ্রহ করে অর্ডার নম্বর এবং মোবাইল নম্বর উভয়ই লিখুন।'
+          'Please enter your tracking token (or sign in to view your orders).',
+          'অনুগ্রহ করে আপনার ট্র্যাকিং টোকেন লিখুন (অথবা অর্ডার দেখতে লগইন করুন)।'
         );
       }
       return err?.message || t(fallbackEn, fallbackBn);
@@ -203,7 +210,7 @@ export const OrderTracker: React.FC = () => {
 
   // Fetch logged-in customer's complete order history (Tailoring + Ready-Made + Combined)
   useEffect(() => {
-    if (!user || !getStoredToken()) {
+    if (!user) {
       setCustomerOrders([]);
       return;
     }
@@ -246,7 +253,7 @@ export const OrderTracker: React.FC = () => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(search || window.location.search);
     const orderIdParam = (params.get('orderId') || params.get('orderNumber') || '').trim();
-    const trackTokenParam = (params.get('track_token') || '').trim();
+    const trackTokenParam = (params.get('track_token') || params.get('token') || '').trim();
     const legacyPhoneParam = (params.get('phone') || '').trim();
 
     // Immediately strip any legacy ?phone= query param from the address bar for customer privacy
@@ -260,18 +267,21 @@ export const OrderTracker: React.FC = () => {
       );
     }
 
-    if (!orderIdParam) return;
+    if (!orderIdParam && !trackTokenParam) return;
 
-    const sessionCtx = consumePendingTrackContext(orderIdParam);
+    const sessionCtx = orderIdParam ? consumePendingTrackContext(orderIdParam) : null;
     const resolvedToken = trackTokenParam || sessionCtx?.trackToken || '';
     const resolvedPhone = legacyPhoneParam || sessionCtx?.phone || '';
 
     let cancelled = false;
     setSearchError(null);
-    setSearchOrderId(orderIdParam);
-    if (resolvedToken) setActiveTrackToken(resolvedToken);
+    if (orderIdParam) setSearchOrderId(orderIdParam);
+    if (resolvedToken) {
+      setActiveTrackToken(resolvedToken);
+      setSearchToken(resolvedToken);
+    }
 
-    if (resolvedToken || resolvedPhone) {
+    if (resolvedToken || user) {
       if (resolvedPhone) {
         setSearchPhone(formatBDPhoneInput(resolvedPhone) || resolvedPhone);
       }
@@ -284,6 +294,7 @@ export const OrderTracker: React.FC = () => {
             setSearchedOrder(res.order);
             if (res.order.trackToken) {
               setActiveTrackToken(res.order.trackToken);
+              setSearchToken(res.order.trackToken);
             }
             setIsSearchExpanded(false);
             const knownPhone =
@@ -295,6 +306,7 @@ export const OrderTracker: React.FC = () => {
               saveRecentGuestOrder({
                 orderNumber: res.order.orderNumber || orderIdParam,
                 phone: knownPhone,
+                trackToken: res.order.trackToken || resolvedToken || undefined,
                 garmentSummary: res.order.garment?.nameEn,
                 total: Number(res.order.grandTotal ?? res.order.total ?? 0) || undefined,
               });
@@ -312,8 +324,8 @@ export const OrderTracker: React.FC = () => {
           setSearchError(
             resolveTrackErrorMessage(
               err,
-              'Could not locate this order automatically. Please verify your Order ID and phone number.',
-              'অর্ডারটি স্বয়ংক্রিয়ভাবে পাওয়া যায়নি। অনুগ্রহ করে অর্ডার নম্বর ও ফোন নম্বর যাচাই করুন।'
+              'We could not find an order matching those details. Please check your tracking token and Order ID.',
+              'এই তথ্যের সাথে কোনো অর্ডার পাওয়া যায়নি। অনুগ্রহ করে আপনার ট্র্যাকিং টোকেন ও অর্ডার আইডি যাচাই করুন।'
             )
           );
           setIsSearchExpanded(true);
@@ -431,61 +443,88 @@ export const OrderTracker: React.FC = () => {
     setSearchError(null);
     setHasSearched(true);
 
-    const validationResult = createTrackOrderValidationSchema(lang).safeParse({
-      orderNumber: searchOrderId.trim(),
-      phone: searchPhone,
-    });
+    const cleanOrderNumber = searchOrderId.trim();
+    const cleanToken = searchToken.trim();
+    const cleanPhone = convertBengaliDigitsToAscii(searchPhone).replace(/\D/g, '');
 
-    if (!validationResult.success) {
-      const msg =
-        validationResult.error.issues[0]?.message ||
-        t(
-          'Please provide both your Order ID (e.g. DB-2026-9812) and registered 11-digit Phone Number.',
-          'অনুগ্রহ করে আপনার অর্ডার আইডি (যেমন DB-2026-9812) ও ১১ ডিজিটের ফোন নম্বর দিন।'
-        );
+    if (!cleanToken && !cleanOrderNumber) {
+      const msg = t(
+        'Please enter your tracking token from your confirmation receipt.',
+        'অনুগ্রহ করে আপনার রসিদের ট্র্যাকিং টোকেন লিখুন।'
+      );
       setSearchError(msg);
       toast.error(msg);
       return;
     }
 
-    const cleanOrderNumber = validationResult.data.orderNumber;
-    const cleanPhone = validationResult.data.phone;
-
     setIsSearching(true);
 
     try {
-      const res = await ordersApi.trackOrder(cleanOrderNumber, cleanPhone);
+      const res = await ordersApi.trackOrder(
+        cleanOrderNumber,
+        cleanPhone || undefined,
+        cleanToken || undefined,
+        {
+          website: honeypot || undefined,
+          challengeToken: captchaRequired && challenge ? challenge.challengeToken : undefined,
+          captchaAnswer: captchaRequired ? captchaAnswer.trim() : undefined,
+        }
+      );
       if (res && res.order) {
         setSearchedOrder(res.order);
+        if (res.order.trackToken) {
+          setActiveTrackToken(res.order.trackToken);
+          setSearchToken(res.order.trackToken);
+        }
+        setCaptchaRequired(false);
+        setChallenge(null);
+        setCaptchaAnswer('');
+        setRetryAfterSeconds(0);
         setIsSearchExpanded(false);
-        if (!user) {
+        const resolvedPhone =
+          cleanPhone || res.order.customerPhone || res.order.pickupAddress?.phone || '';
+        if (!user && resolvedPhone) {
           saveRecentGuestOrder({
             orderNumber: res.order.orderNumber || cleanOrderNumber,
-            phone: cleanPhone,
+            phone: resolvedPhone,
+            trackToken: res.order.trackToken || cleanToken || undefined,
             garmentSummary: res.order.garment?.nameEn,
             total: Number(res.order.grandTotal ?? res.order.total ?? 0) || undefined,
           });
         }
-        realtimeNotificationService.setTrackedOrder(
-          res.order.orderNumber || cleanOrderNumber,
-          cleanPhone
-        );
-        Analytics.trackOrderSearch(cleanOrderNumber);
+        if (resolvedPhone) {
+          realtimeNotificationService.setTrackedOrder(
+            res.order.orderNumber || cleanOrderNumber,
+            resolvedPhone
+          );
+        }
+        Analytics.trackOrderSearch(res.order.orderNumber || cleanOrderNumber);
         toast.success(t('Order found!', 'অর্ডার পাওয়া গেছে!'));
       } else {
         const notFoundMsg = t(
-          'No order found matching these details.',
-          'এই তথ্যের কোনো অর্ডার পাওয়া যায়নি।'
+          'We could not find an order matching those details. Please check your tracking token and Order ID.',
+          'এই তথ্যের সাথে কোনো অর্ডার পাওয়া যায়নি। অনুগ্রহ করে আপনার ট্র্যাকিং টোকেন ও অর্ডার আইডি যাচাই করুন।'
         );
         setSearchError(notFoundMsg);
         setSearchedOrder(null);
         toast.error(notFoundMsg);
       }
     } catch (err: any) {
+      const errData = err?.data || {};
+      if (errData.captchaRequired) {
+        setCaptchaRequired(true);
+        if (errData.challenge) {
+          setChallenge(errData.challenge);
+          setCaptchaAnswer('');
+        }
+      }
+      if (Number(errData.retryAfterSeconds) > 0) {
+        setRetryAfterSeconds(Number(errData.retryAfterSeconds));
+      }
       const errMsg = resolveTrackErrorMessage(
         err,
-        'Could not track order. Please verify that the Order ID and Phone Number match your receipt.',
-        'অর্ডার ট্র্যাক করা যায়নি। অনুগ্রহ করে রসিদের অর্ডার নম্বর ও ফোন নম্বর মিলিয়ে নিন।'
+        'We could not find an order matching those details. Please check your tracking token and Order ID.',
+        'এই তথ্যের সাথে কোনো অর্ডার পাওয়া যায়নি। অনুগ্রহ করে আপনার ট্র্যাকিং টোকেন ও অর্ডার আইডি যাচাই করুন।'
       );
       setSearchError(errMsg);
       setSearchedOrder(null);
@@ -537,9 +576,7 @@ export const OrderTracker: React.FC = () => {
 
     setIsRetryingPayment(true);
     try {
-      const token = getStoredToken();
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
 
       const methodStr = String(currentOrder.paymentMethod || 'bkash').toLowerCase();
       const onlineMethod =
@@ -1264,85 +1301,110 @@ export const OrderTracker: React.FC = () => {
                 )}
               </div>
 
-              <form onSubmit={handleTrackSubmit} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 sm:gap-3 lg:gap-4">
-                <div className="sm:col-span-5">
-                  <label
-                    htmlFor="track-order-id"
-                    className="block text-xs lg:text-sm font-semibold text-[#1E2530] mb-1 lg:mb-1.5"
-                  >
-                    {t('Order ID / Number', 'অর্ডার আইডি / নম্বর')}
-                  </label>
-                  <div className="relative">
-                    <Hash className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      id="track-order-id"
-                      type="text"
-                      autoCapitalize="characters"
-                      autoComplete="off"
-                      value={searchOrderId}
-                      onChange={(e) => setSearchOrderId(e.target.value)}
-                      placeholder={t('e.g. DB-2026-1001 or RM-...', 'যেমন: DB-2026-1001 বা RM-...')}
-                      className="w-full min-h-[44px] lg:min-h-[46px] pl-9 pr-9 text-sm lg:text-[15px] font-mono font-medium rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
-                    />
-                    {searchOrderId && (
-                      <button
-                        type="button"
-                        onClick={() => setSearchOrderId('')}
-                        aria-label={t('Clear Order ID', 'অর্ডার নম্বর মুছুন')}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#F6F4EF] hover:text-[#1E2530] cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+              <form onSubmit={handleTrackSubmit} className="space-y-3">
+                {/* Off-screen honeypot */}
+                <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden opacity-0 pointer-events-none">
+                  <input
+                    type="text"
+                    name="website"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    value={honeypot}
+                    onChange={(e) => setHoneypot(e.target.value)}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 sm:gap-3 lg:gap-4">
+                  <div className="sm:col-span-5">
+                    <label
+                      htmlFor="track-order-token"
+                      className="block text-xs lg:text-sm font-semibold text-[#1E2530] mb-1 lg:mb-1.5"
+                    >
+                      {t('Private Tracking Token', 'গোপন ট্র্যাকিং টোকেন')}
+                    </label>
+                    <div className="relative">
+                      <KeyRound className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="track-order-token"
+                        type="text"
+                        autoComplete="off"
+                        value={searchToken}
+                        onChange={(e) => setSearchToken(e.target.value)}
+                        placeholder={t('Paste tracking token from receipt', 'রসিদের ট্র্যাকিং টোকেন দিন')}
+                        className="w-full min-h-[44px] lg:min-h-[46px] pl-9 pr-9 text-sm lg:text-[15px] font-mono font-medium rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
+                      />
+                      {searchToken && (
+                        <button
+                          type="button"
+                          onClick={() => setSearchToken('')}
+                          aria-label={t('Clear tracking token', 'টোকেন মুছুন')}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#F6F4EF] hover:text-[#1E2530] cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="sm:col-span-4">
+                    <label
+                      htmlFor="track-order-id"
+                      className="block text-xs lg:text-sm font-semibold text-[#1E2530] mb-1 lg:mb-1.5"
+                    >
+                      {t('Order ID (Optional with Token)', 'অর্ডার আইডি (টোকেন থাকলে ঐচ্ছিক)')}
+                    </label>
+                    <div className="relative">
+                      <Hash className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="track-order-id"
+                        type="text"
+                        autoCapitalize="characters"
+                        autoComplete="off"
+                        value={searchOrderId}
+                        onChange={(e) => setSearchOrderId(e.target.value)}
+                        placeholder={t('Enter Order ID', 'অর্ডার আইডি লিখুন')}
+                        className="w-full min-h-[44px] lg:min-h-[46px] pl-9 pr-9 text-sm lg:text-[15px] font-mono font-medium rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
+                      />
+                      {searchOrderId && (
+                        <button
+                          type="button"
+                          onClick={() => setSearchOrderId('')}
+                          aria-label={t('Clear Order ID', 'অর্ডার নম্বর মুছুন')}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#F6F4EF] hover:text-[#1E2530] cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="sm:col-span-3 flex items-end">
+                    <button
+                      type="submit"
+                      disabled={isSearching}
+                      className="w-full min-h-[44px] lg:min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] active:bg-[#162030] text-[#FCFBF8] text-sm lg:text-[15px] font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                    >
+                      {isSearching ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Search className="w-4 h-4" />
+                      )}
+                      <span>{isSearching ? t('Checking...', 'যাচাই হচ্ছে...') : t('Track Order', 'ট্র্যাক করুন')}</span>
+                    </button>
                   </div>
                 </div>
 
-                <div className="sm:col-span-4">
-                  <label
-                    htmlFor="track-order-phone"
-                    className="block text-xs lg:text-sm font-semibold text-[#1E2530] mb-1 lg:mb-1.5"
-                  >
-                    {t('Mobile Phone Number', 'মোবাইল নম্বর')}
-                  </label>
-                  <div className="relative">
-                    <Phone className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      id="track-order-phone"
-                      type="tel"
-                      inputMode="tel"
-                      autoComplete="tel"
-                      value={searchPhone}
-                      onChange={(e) => setSearchPhone(formatBDPhoneInput(e.target.value))}
-                      placeholder={t('01XXXXXXXXX', '০১XXXXXXXXX')}
-                      className="w-full min-h-[44px] lg:min-h-[46px] pl-9 pr-9 text-sm lg:text-[15px] font-mono tabular-nums font-medium rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
-                    />
-                    {searchPhone && (
-                      <button
-                        type="button"
-                        onClick={() => setSearchPhone('')}
-                        aria-label={t('Clear phone number', 'মোবাইল নম্বর মুছুন')}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#F6F4EF] hover:text-[#1E2530] cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="sm:col-span-3 flex items-end">
-                  <button
-                    type="submit"
-                    disabled={isSearching}
-                    className="w-full min-h-[44px] lg:min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] active:bg-[#162030] text-[#FCFBF8] text-sm lg:text-[15px] font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                  >
-                    {isSearching ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Search className="w-4 h-4" />
-                    )}
-                    <span>{isSearching ? t('Checking...', 'যাচাই হচ্ছে...') : t('Track Order', 'ট্র্যাক করুন')}</span>
-                  </button>
-                </div>
+                {captchaRequired && (
+                  <SecurityChallengeBox
+                    scope="track"
+                    language={lang}
+                    challenge={challenge}
+                    onChallengeChange={setChallenge}
+                    answer={captchaAnswer}
+                    onAnswerChange={setCaptchaAnswer}
+                    retryAfterSeconds={retryAfterSeconds}
+                  />
+                )}
               </form>
 
               {searchError && (

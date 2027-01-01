@@ -49,7 +49,7 @@ import {
   formatDistrictThanaLabel,
 } from '../../utils/bangladeshGeoResolver';
 import { useRouter } from '../../context/RouterContext';
-import { getStoredToken, paymentApi, fetchWithTimeout } from '../../services/api';
+import { paymentApi, fetchWithTimeout } from '../../services/api';
 import {
   ManualAdvanceFallbackPanel,
   type ManualAdvanceConfig,
@@ -813,11 +813,8 @@ export const CheckoutModal: React.FC = () => {
   // Fetch saved addresses when modal opens for logged-in user (Stitching address takes priority over saved default)
   useEffect(() => {
     if (!isCheckoutOpen || !user) return;
-    const token = getStoredToken();
-    if (!token) return;
     let active = true;
     fetchWithTimeout('/api/customer/addresses', {
-      headers: { Authorization: `Bearer ${token}` },
       timeoutMs: 12000,
     })
       .then((res) => (res.ok ? res.json() : null))
@@ -1445,14 +1442,10 @@ export const CheckoutModal: React.FC = () => {
         notes: notes.trim()
       };
 
-      const token = getStoredToken();
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
         'Idempotency-Key': idempotencyKey
       };
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
 
       let createdRmOrder = pendingReadyMadeOrderRef.current;
 
@@ -2840,7 +2833,7 @@ export const CheckoutModal: React.FC = () => {
                                 handleApplyCheckoutCoupon();
                               }
                             }}
-                            placeholder={t('Enter coupon code (e.g. EID2026)', 'কুপন কোড লিখুন (যেমন EID2026)')}
+                            placeholder={t('Enter promo code', 'প্রোমো কোড লিখুন')}
                             className="flex-1 min-w-0 min-h-[42px] px-3 text-sm font-mono uppercase rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                           />
                           <button

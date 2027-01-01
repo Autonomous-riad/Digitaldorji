@@ -4,6 +4,7 @@ import {
 } from '../config/deliveryFees';
 import { resolveShopContact } from '../config/contactInfo';
 import { buildUnifiedStorePolicies } from '../config/storePolicies';
+import { resolveShopFabricAdvanceConfig } from './shopFabricAdvance';
 
 export type PolicyPageKey = 'about' | 'shipping' | 'refund' | 'privacy' | 'terms';
 
@@ -40,7 +41,31 @@ export function extractLivePolicyFacts(shopSettings: any) {
   const freeDeliveryAbove = deliveryConfig.freeDeliveryAbove;
   const standardDays = Number(shopSettings?.standardDays ?? 4);
   const alterationDays = Number(shopSettings?.alterationWindowDays ?? 7);
-  const advancePercent = Number(shopSettings?.shopFabricAdvancePercent ?? 50);
+  const shopFabricAdvance = resolveShopFabricAdvanceConfig(shopSettings);
+  const advancePercent = shopFabricAdvance.percent;
+
+  let shopFabricAdvanceSentenceEn = `For Shop-Fabric orders, a ${advancePercent}% advance (or full online payment outside COD districts) confirms cutting.`;
+  let shopFabricAdvanceSentenceBn = `শপ ফ্যাব্রিক অর্ডারে ${toBanglaNumber(advancePercent)}% অগ্রিম পেমেন্টে কাটিং নিশ্চিত হয়।`;
+
+  if (
+    !shopFabricAdvance.enabled ||
+    (shopFabricAdvance.mode === 'percentage' && shopFabricAdvance.percent === 0) ||
+    (shopFabricAdvance.mode === 'fixed' && shopFabricAdvance.fixedAmount === 0)
+  ) {
+    shopFabricAdvanceSentenceEn =
+      'Shop-Fabric orders are eligible for Cash on Delivery in COD-enabled districts (or full online payment outside COD districts).';
+    shopFabricAdvanceSentenceBn =
+      'COD সচল জেলায় শপ ফ্যাব্রিক অর্ডারে ক্যাশ অন ডেলিভারি প্রযোজ্য (COD-বহির্ভূত জেলায় সম্পূর্ণ অনলাইন পেমেন্ট)।';
+  } else if (shopFabricAdvance.mode === 'fixed') {
+    const fixedAmtStr = Math.round(shopFabricAdvance.fixedAmount).toLocaleString('en-US');
+    shopFabricAdvanceSentenceEn = `For Shop-Fabric orders, a ৳${fixedAmtStr} fixed advance (or full online payment outside COD districts) confirms cutting.`;
+    shopFabricAdvanceSentenceBn = `শপ ফ্যাব্রিক অর্ডারে ৳${toBanglaNumber(fixedAmtStr)} নির্দিষ্ট অগ্রিম পেমেন্টে কাটিং নিশ্চিত হয়।`;
+  } else if (shopFabricAdvance.mode === 'delivery_charge') {
+    shopFabricAdvanceSentenceEn =
+      'For Shop-Fabric orders, paying the delivery charge online as an advance (or full online payment outside COD districts) confirms cutting.';
+    shopFabricAdvanceSentenceBn =
+      'শপ ফ্যাব্রিক অর্ডারে ডেলিভারি চার্জ অনলাইনে অগ্রিম পরিশোধে কাটিং নিশ্চিত হয়।';
+  }
 
   const enabledZones: Array<{ nameEn?: string; nameBn?: string; enabled?: boolean }> = Array.isArray(
     shopSettings?.freePickupZones
@@ -77,6 +102,8 @@ export function extractLivePolicyFacts(shopSettings: any) {
     standardDays,
     alterationDays,
     advancePercent,
+    shopFabricAdvanceSentenceEn,
+    shopFabricAdvanceSentenceBn,
     zoneListEn,
     zoneListBn,
   };
@@ -194,13 +221,13 @@ export function buildDefaultPolicyContent(
         bodyEn: [
           `1. Tailoring & Ready-Made Orders: ${f.shopName} crafts custom garments based on customer-submitted measurements or verified sample garments, alongside ready-made apparel.`,
           `2. Fabric Custody & Measurements: When our rider collects your unstitched fabric, an order record is created immediately. Please ensure sufficient fabric length for your chosen garment style.`,
-          `3. Delivery & Payments: Standard tailoring turnaround is ${f.standardDays} days from fabric receipt. ${unifiedEn.ownFabricLocalZoneFull} For Shop-Fabric orders, a ${f.advancePercent}% advance (or full online payment outside COD districts) confirms cutting.`,
+          `3. Delivery & Payments: Standard tailoring turnaround is ${f.standardDays} days from fabric receipt. ${unifiedEn.ownFabricLocalZoneFull} ${f.shopFabricAdvanceSentenceEn}`,
           `4. Cancellation, Exchange, Alteration & Refunds: ${unifiedEn.cancellationFull} ${unifiedEn.prepaidRefundFull} ${unifiedEn.customAlterationShort}. ${unifiedEn.readyMadeExchangeShort}. For any questions, contact ${f.hotline} (${f.hoursEn}).`,
         ].join('\n\n'),
         bodyBn: [
           `১. কাস্টম টেইলারিং ও রেডিমেড সেবা: ${f.shopName} গ্রাহকের প্রদত্ত ডিজিটাল মাপ বা স্যাম্পল পোশাক অনুযায়ী কাস্টম পোশাক সেলাই এবং রেডিমেড পোশাক সরবরাহ করে।`,
           `২. কাপড় সংগ্রহ ও দায়িত্ব: আমাদের রাইডার কাপড় সংগ্রহ করার সাথে সাথে অর্ডার রেকর্ড তৈরি হয়। পোশাকের ধরন অনুযায়ী পর্যাপ্ত গজ কাপড় নিশ্চিত করা গ্রাহকের দায়িত্ব এবং ওয়ার্কশপে থাকাকালীন কাপড়ের সুরক্ষা আমাদের।`,
-          `৩. ডেলিভারি ও পেমেন্ট: কাপড় পাওয়ার পর সাধারণত ${toBanglaNumber(f.standardDays)} দিনে স্ট্যান্ডার্ড ডেলিভারি সম্পন্ন হয়। ${unifiedBn.ownFabricLocalZoneFull} শপ ফ্যাব্রিক অর্ডারে ${toBanglaNumber(f.advancePercent)}% অগ্রিম পেমেন্টে কাটিং নিশ্চিত হয়।`,
+          `৩. ডেলিভারি ও পেমেন্ট: কাপড় পাওয়ার পর সাধারণত ${toBanglaNumber(f.standardDays)} দিনে স্ট্যান্ডার্ড ডেলিভারি সম্পন্ন হয়। ${unifiedBn.ownFabricLocalZoneFull} ${f.shopFabricAdvanceSentenceBn}`,
           `৪. বাতিল, এক্সচেঞ্জ, অলটারেশন ও রিফান্ড: ${unifiedBn.cancellationFull} ${unifiedBn.prepaidRefundFull} ${unifiedBn.customAlterationShort}। ${unifiedBn.readyMadeExchangeShort}। যেকোনো প্রয়োজনে কল করুন ${f.hotline} (${f.hoursBn})।`,
         ].join('\n\n'),
       };

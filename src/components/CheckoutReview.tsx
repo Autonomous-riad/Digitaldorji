@@ -1947,7 +1947,7 @@ export const CheckoutReview: React.FC = () => {
                     type="text"
                     value={promoInput}
                     onChange={(e) => setPromoInput(e.target.value)}
-                    placeholder={t('e.g. DORJI100', 'যেমন: DORJI100')}
+                    placeholder={t('Enter promo code', 'প্রোমো কোড লিখুন')}
                     className="flex-1 min-w-0 px-2.5 py-1 text-xs uppercase rounded-md border border-[#C5CBD4] bg-[#FCFBF8] placeholder:text-[#5C6677] text-[#1E2530] leading-tight focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
                   />
                   <button

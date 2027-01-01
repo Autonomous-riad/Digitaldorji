@@ -1,6 +1,7 @@
 export interface RecentGuestOrder {
   orderNumber: string;
   phone: string;
+  trackToken?: string;
   garmentSummary?: string;
   total?: number;
   savedAt: string;
@@ -34,6 +35,7 @@ export function getRecentGuestOrders(): RecentGuestOrder[] {
 export function saveRecentGuestOrder(entry: {
   orderNumber: string;
   phone: string;
+  trackToken?: string;
   garmentSummary?: string;
   total?: number;
 }): RecentGuestOrder[] {
@@ -49,6 +51,7 @@ export function saveRecentGuestOrder(entry: {
     {
       orderNumber: cleanOrderNumber,
       phone: cleanPhone,
+      trackToken: entry.trackToken ? String(entry.trackToken).trim() : undefined,
       garmentSummary: entry.garmentSummary ? String(entry.garmentSummary).slice(0, 80) : undefined,
       total: typeof entry.total === 'number' && Number.isFinite(entry.total) ? entry.total : undefined,
       savedAt: new Date().toISOString(),

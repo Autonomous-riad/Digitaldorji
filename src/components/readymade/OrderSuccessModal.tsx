@@ -43,13 +43,23 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
   const { navigate } = useRouter();
   const shopContact = resolveShopContact(shopSettings, lang);
   const [copied, setCopied] = React.useState(false);
+  const [copiedToken, setCopiedToken] = React.useState(false);
 
   if (!order) return null;
+
+  const trackTokenValue = String((order as any).trackToken || (order as any).tracking_token || '').trim();
 
   const copyOrderNumber = () => {
     navigator.clipboard.writeText(order.order_number);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const copyTrackToken = () => {
+    if (!trackTokenValue) return;
+    navigator.clipboard.writeText(trackTokenValue);
+    setCopiedToken(true);
+    setTimeout(() => setCopiedToken(false), 2000);
   };
 
   const handlePrint = () => {
@@ -245,18 +255,37 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
             </p>
 
             {/* Order Number */}
-            <div className="mt-4 inline-flex items-center gap-2 px-3.5 py-2 bg-[#EFECE6] rounded-xl border border-[#C5CBD4] text-xs font-mono font-bold text-[#1E2530]">
-              <span>{t('Order ID:', 'অর্ডার নম্বর:')}</span>
-              <span className="text-[#2C3A52]">{order.order_number}</span>
-              <button
-                type="button"
-                onClick={copyOrderNumber}
-                className="p-1.5 -m-0.5 hover:bg-[#DCE0E6] rounded text-[#434C5E] hover:text-[#1E2530] transition-colors cursor-pointer"
-                title={t('Copy Order Number', 'কপি করুন')}
-                aria-label={t('Copy Order Number', 'অর্ডার নম্বর কপি করুন')}
-              >
-                {copied ? <Check className="w-3.5 h-3.5 text-[#166534]" /> : <Copy className="w-3.5 h-3.5" />}
-              </button>
+            <div className="mt-4 flex flex-col items-center gap-2">
+              <div className="inline-flex items-center gap-2 px-3.5 py-2 bg-[#EFECE6] rounded-xl border border-[#C5CBD4] text-xs font-mono font-bold text-[#1E2530]">
+                <span>{t('Order ID:', 'অর্ডার নম্বর:')}</span>
+                <span className="text-[#2C3A52]">{order.order_number}</span>
+                <button
+                  type="button"
+                  onClick={copyOrderNumber}
+                  className="p-1.5 -m-0.5 hover:bg-[#DCE0E6] rounded text-[#434C5E] hover:text-[#1E2530] transition-colors cursor-pointer"
+                  title={t('Copy Order Number', 'কপি করুন')}
+                  aria-label={t('Copy Order Number', 'অর্ডার নম্বর কপি করুন')}
+                >
+                  {copied ? <Check className="w-3.5 h-3.5 text-[#166534]" /> : <Copy className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+              {trackTokenValue && (
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-white rounded-xl border border-[#DCE0E6] text-[11px] font-mono text-[#434C5E] max-w-full">
+                  <span className="font-sans font-semibold text-[#1E2530] shrink-0">
+                    {t('Tracking Token:', 'ট্র্যাকিং টোকেন:')}
+                  </span>
+                  <span className="truncate select-all text-[#2C3A52] font-bold">{trackTokenValue}</span>
+                  <button
+                    type="button"
+                    onClick={copyTrackToken}
+                    className="p-1 hover:bg-[#EFECE6] rounded text-[#434C5E] hover:text-[#1E2530] transition-colors cursor-pointer shrink-0"
+                    title={t('Copy Tracking Token', 'ট্র্যাকিং টোকেন কপি করুন')}
+                    aria-label={t('Copy Tracking Token', 'ট্র্যাকিং টোকেন কপি করুন')}
+                  >
+                    {copiedToken ? <Check className="w-3.5 h-3.5 text-[#166534]" /> : <Copy className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 

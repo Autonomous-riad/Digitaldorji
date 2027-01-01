@@ -1,6 +1,7 @@
 import express from 'express';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
 import compression from 'compression';
 import { createServer as createViteServer } from 'vite';
 import { authRouter } from './server/routes/auth';
@@ -18,6 +19,7 @@ import { mapsRouter } from './server/routes/maps';
 import { contactRouter } from './server/routes/contact';
 import { alterationsRouter } from './server/routes/alterations';
 import { db } from './server/db';
+import { csrfProtectionMiddleware } from './server/auth';
 import { loadEnvFileIfPresent } from './server/lib/mysqlStorage';
 import {
   securityHeadersMiddleware,
@@ -26,6 +28,7 @@ import {
   orderPlacementRateLimiter,
   registerRateLimiter,
   orderTrackRateLimiter,
+  couponRateLimiter,
 } from './server/lib/security';
 import { getPublicShopSettings } from './server/lib/smsTemplates';
 import { stripPublicFabricCosts } from './server/lib/costAccounting';
@@ -50,6 +53,52 @@ async function startServer() {
   // Enable trust proxy for Hostinger/LiteSpeed/Nginx reverse proxies
   app.set('trust proxy', 1);
 
+  // Enforce HTTP -> HTTPS 301 redirect when behind a reverse proxy serving HTTP
+  app.use((req, res, next) => {
+    if (req.path === '/api/health') return next();
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+    if (forwardedProto === 'http') {
+      const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+      if (/^[a-z0-9.-]+(?::\d{1,5})?$/i.test(rawHost)) {
+        return res.redirect(301, `https://${rawHost}${req.originalUrl}`);
+      }
+    }
+    return next();
+  });
+
+  // Prevent search engine indexing while unpublished/staging (until SITE_INDEXABLE=true)
+  app.use((_req, res, next) => {
+    if (String(process.env.SITE_INDEXABLE || '').trim().toLowerCase() !== 'true') {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    }
+    next();
+  });
+
+  // Optional staging password gate (active whenever STAGING_ACCESS_PASSWORD is set)
+  app.use((req, res, next) => {
+    const stagingPassword = String(process.env.STAGING_ACCESS_PASSWORD || '').trim();
+    if (!stagingPassword) return next();
+    if (req.path === '/api/health' || req.path === '/robots.txt') return next();
+
+    const authHeader = String(req.headers.authorization || '');
+    if (authHeader.startsWith('Basic ')) {
+      try {
+        const decoded = Buffer.from(authHeader.slice(6).trim(), 'base64').toString('utf8');
+        const colonIdx = decoded.indexOf(':');
+        const providedPass = colonIdx >= 0 ? decoded.slice(colonIdx + 1) : decoded;
+        const expectedBuf = Buffer.from(stagingPassword, 'utf8');
+        const providedBuf = Buffer.from(providedPass, 'utf8');
+        if (expectedBuf.length === providedBuf.length && crypto.timingSafeEqual(expectedBuf, providedBuf)) {
+          return next();
+        }
+      } catch {
+        // Fall through to 401
+      }
+    }
+    res.setHeader('WWW-Authenticate', 'Basic realm="Digital Dorji Staging Preview"');
+    return res.status(401).type('text/plain').send('Staging preview authentication required.');
+  });
+
   // HTTP Compression (gzip/deflate) for API JSON, JS, CSS, and SVG — skip SSE streams
   app.use(compression({
     threshold: 1024,
@@ -70,6 +119,9 @@ async function startServer() {
 
   // Input Sanitization (XSS and script injection defense)
   app.use(sanitizationMiddleware);
+
+  // CSRF check for cookie-authenticated API mutations
+  app.use('/api', csrfProtectionMiddleware);
 
   // Server-side API request timeout guard so slow handlers never hang into proxy 504s
   const API_TIMEOUT_MS = 15_000;
@@ -181,7 +233,6 @@ async function startServer() {
   app.post('/api/customer/orders', orderPlacementRateLimiter);
   app.post('/api/ready-made/orders', orderPlacementRateLimiter);
   app.use('/api/orders/track', orderTrackRateLimiter);
-  app.post('/api/contact', orderPlacementRateLimiter);
   app.post('/api/alterations/request', orderPlacementRateLimiter);
 
   app.use('/api/orders', ordersRouter);
@@ -193,8 +244,8 @@ async function startServer() {
   app.use('/api/upload', uploadRouter);
   app.use('/api/realtime', realtimeRouter);
   app.use('/api/ready-made', readyMadeRouter);
-  app.get('/api/coupons/validate', handleCouponValidation);
-  app.post('/api/coupons/validate', handleCouponValidation);
+  app.get('/api/coupons/validate', couponRateLimiter, handleCouponValidation);
+  app.post('/api/coupons/validate', couponRateLimiter, handleCouponValidation);
   app.use('/api/maps', mapsRouter);
   app.use('/api/contact', contactRouter);
   app.use('/api/logs', clientErrorsRouter);

@@ -29,6 +29,31 @@ if (typeof window !== 'undefined') {
       event.preventDefault();
     }
   });
+
+  // Load decorative display fonts post-paint without using an inline <script>
+  const loadStudioFonts = () => {
+    if (document.getElementById('dd-studio-fonts')) return;
+    const link = document.createElement('link');
+    link.id = 'dd-studio-fonts';
+    link.rel = 'stylesheet';
+    link.href =
+      'https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Cormorant+Garamond:wght@600;700&family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=Playfair+Display:wght@600;700;800&display=swap';
+    document.head.appendChild(link);
+  };
+  const win = window as Window & {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void;
+  };
+  win.addEventListener(
+    'load',
+    () => {
+      if (typeof win.requestIdleCallback === 'function') {
+        win.requestIdleCallback(loadStudioFonts, { timeout: 1500 });
+      } else {
+        win.setTimeout(loadStudioFonts, 300);
+      }
+    },
+    { once: true }
+  );
 }
 
 // Service Worker: only register in production; in dev mode clean up any stale SW/caches

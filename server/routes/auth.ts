@@ -2,11 +2,18 @@ import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import { db, User } from '../db';
 import {
-  createSession,
+  createSessionRecord,
+  setAuthCookies,
+  clearAuthCookies,
   revokeSession,
+  revokeSessionByRefreshToken,
   revokeAllSessionsForUser,
+  rotateSessionByRefreshToken,
   extractToken,
+  extractRefreshToken,
+  getSessionMeta,
   requireAuth,
+  requireStaffOrAdmin,
   AuthenticatedRequest,
   hashPassword,
   verifyPassword,
@@ -14,10 +21,43 @@ import {
 import { phonesMatchStrict, normalizePhoneDigits, generateId } from '../lib/security';
 import { sanitizeUserForClient } from '../lib/staffScope';
 import { appendAuditLog } from '../lib/audit';
+import {
+  issueSecurityChallenge,
+  verifySecurityChallenge,
+  isHoneypotTriggered,
+  checkFailureGuard,
+  recordFailureGuard,
+  clearFailureGuard,
+  getClientIp,
+  ChallengeScope,
+} from '../lib/securityChallenge';
+import {
+  generateTotpSecret,
+  formatTotpSecretForManualEntry,
+  buildOtpAuthUri,
+  verifyTotpCode,
+  generateMfaRecoveryCodes,
+  consumeMfaRecoveryCode,
+} from '../lib/totp';
 
 export const authRouter = Router();
 
 const staffForgotRateMap = new Map<string, { count: number; resetAt: number }>();
+
+// Short-lived (5 min) single-use MFA login challenge store
+interface PendingMfaLogin {
+  userId: string;
+  role: 'admin' | 'staff';
+  expiresAt: number;
+  attempts: number;
+}
+const pendingMfaLogins = new Map<string, PendingMfaLogin>();
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of pendingMfaLogins.entries()) {
+    if (now > v.expiresAt) pendingMfaLogins.delete(k);
+  }
+}, 60_000).unref();
 
 const SERVER_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const SERVER_BD_MOBILE_REGEX = /^01[3-9]\d{8}$/;
@@ -42,6 +82,143 @@ function formatBdPhone(rawPhone: string): string {
   return formatted;
 }
 
+/**
+ * Shared server-side login abuse guard (honeypot + lockout/backoff + CAPTCHA after 5 failures).
+ */
+function checkLoginAbuseGuard(
+  req: Request,
+  res: Response,
+  scopeKey: string,
+  accountIdentifier: string
+): { allowed: boolean; keys: string[] } {
+  if (isHoneypotTriggered(req.body)) {
+    res.status(400).json({
+      error: 'Invalid submission.',
+      code: 'INVALID_SUBMISSION',
+    });
+    return { allowed: false, keys: [] };
+  }
+
+  const ip = getClientIp(req);
+  const normId = accountIdentifier.trim().toLowerCase().slice(0, 120);
+  const keys = [`login:${scopeKey}:ip:${ip}`, normId ? `login:${scopeKey}:id:${normId}` : ''].filter(Boolean);
+
+  const guard = checkFailureGuard(keys, 5);
+  if (guard.blocked) {
+    res.setHeader('Retry-After', String(guard.retryAfterSeconds));
+    res.status(429).json({
+      error: `Too many failed sign-in attempts. Please wait ${guard.retryAfterSeconds} seconds and complete the security check.`,
+      errorBn: `অনেকবার ভুল লগইন চেষ্টা করা হয়েছে। অনুগ্রহ করে ${guard.retryAfterSeconds} সেকেন্ড অপেক্ষা করে নিরাপত্তা যাচাই সম্পন্ন করুন।`,
+      code: 'LOGIN_LOCKED',
+      retryAfterSeconds: guard.retryAfterSeconds,
+      captchaRequired: true,
+      challenge: issueSecurityChallenge('login'),
+    });
+    return { allowed: false, keys };
+  }
+
+  if (guard.captchaRequired) {
+    const verification = verifySecurityChallenge({
+      scope: 'login',
+      challengeToken: req.body?.challengeToken,
+      captchaAnswer: req.body?.captchaAnswer,
+    });
+    if (!verification.ok) {
+      res.status(429).json({
+        error: verification.errorEn || 'Please complete the security check to continue signing in.',
+        errorBn: verification.errorBn || 'লগইন চালিয়ে যেতে অনুগ্রহ করে নিরাপত্তা যাচাইটি সম্পন্ন করুন।',
+        code: verification.code || 'CAPTCHA_REQUIRED',
+        captchaRequired: true,
+        challenge: issueSecurityChallenge('login'),
+      });
+      return { allowed: false, keys };
+    }
+  }
+
+  return { allowed: true, keys };
+}
+
+function respondLoginFailure(
+  res: Response,
+  keys: string[],
+  errorEn: string,
+  code: string = 'INVALID_CREDENTIALS'
+) {
+  const rec = recordFailureGuard(keys, {
+    lockoutThreshold: 5,
+    baseBackoffSeconds: 15,
+    maxBackoffSeconds: 300,
+  });
+  if (rec.captchaRequired || rec.retryAfterSeconds > 0) {
+    if (rec.retryAfterSeconds > 0) {
+      res.setHeader('Retry-After', String(rec.retryAfterSeconds));
+    }
+    return res.status(429).json({
+      error: `Too many failed sign-in attempts. Please wait ${rec.retryAfterSeconds || 15} seconds and complete the security check.`,
+      errorBn: `অনেকবার ভুল লগইন চেষ্টা করা হয়েছে। অনুগ্রহ করে ${rec.retryAfterSeconds || 15} সেকেন্ড অপেক্ষা করে নিরাপত্তা যাচাই সম্পন্ন করুন।`,
+      code: 'LOGIN_LOCKED',
+      retryAfterSeconds: rec.retryAfterSeconds || 15,
+      captchaRequired: true,
+      challenge: issueSecurityChallenge('login'),
+    });
+  }
+  return res.status(401).json({
+    error: errorEn,
+    code,
+    remainingAttempts: Math.max(0, 5 - rec.failures),
+  });
+}
+
+// ==============================================================================
+// Public Security Challenge Issuer (for Login, Contact, and Order Tracking)
+// ==============================================================================
+authRouter.get('/challenge', (req: Request, res: Response) => {
+  const rawScope = String(req.query?.scope || 'login').trim().toLowerCase();
+  const scope: ChallengeScope =
+    rawScope === 'contact' || rawScope === 'track' ? rawScope : 'login';
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(issueSecurityChallenge(scope));
+});
+
+// ==============================================================================
+// Session Refresh with Refresh Token Rotation & Reuse Detection
+// ==============================================================================
+authRouter.post('/refresh', (req: Request, res: Response) => {
+  const refreshToken = extractRefreshToken(req);
+  if (!refreshToken) {
+    clearAuthCookies(res);
+    return res.status(401).json({
+      error: 'Session expired. Please sign in again.',
+      code: 'INVALID_REFRESH',
+    });
+  }
+
+  const rotated = rotateSessionByRefreshToken(refreshToken);
+  if (!rotated.ok) {
+    clearAuthCookies(res);
+    const failureCode = 'code' in rotated ? rotated.code : 'INVALID_REFRESH';
+    const messages: Record<string, string> = {
+      IDLE_TIMEOUT: 'Your session expired due to inactivity. Please sign in again.',
+      ABSOLUTE_TIMEOUT: 'Your session has reached its maximum duration. Please sign in again.',
+      REFRESH_REUSE_DETECTED: 'Security notice: session invalidated due to token reuse. Please sign in again.',
+      ACCOUNT_DEACTIVATED: 'Account has been deactivated. Please contact the administrator.',
+      INVALID_REFRESH: 'Session expired. Please sign in again.',
+    };
+    return res.status(401).json({
+      error: messages[failureCode] || 'Session expired. Please sign in again.',
+      code: failureCode,
+    });
+  }
+
+  setAuthCookies(req, res, rotated.session);
+  const safeUser = sanitizeUserForClient(rotated.user, db.getData());
+  res.json({
+    refreshed: true,
+    user: safeUser,
+    session: getSessionMeta(rotated.session),
+  });
+});
+
 // Customer-Only Login: accepts Email OR 11-digit Bangladeshi Mobile Number + Password
 // (Master/Staff accounts must use /api/auth/admin-login or /api/auth/staff-login)
 authRouter.post('/login', (req: Request, res: Response) => {
@@ -56,6 +233,9 @@ authRouter.post('/login', (req: Request, res: Response) => {
   if (!trimmedIdentifier) {
     return res.status(400).json({ error: 'Email or phone number and password are required.' });
   }
+
+  const guard = checkLoginAbuseGuard(req, res, 'customer', trimmedIdentifier);
+  if (!guard.allowed) return;
 
   const users = db.getData().users;
   let user: User | undefined;
@@ -72,7 +252,6 @@ authRouter.post('/login', (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Please enter a valid email address or 11-digit Bangladeshi mobile number.' });
     }
     const matchingUsers = users.filter((u) => normalizePhoneDigits(u.phone || '') === digits);
-    // Avoid ambiguous login if legacy records ever share a phone number
     if (matchingUsers.length === 1) {
       user = matchingUsers[0];
     } else if (matchingUsers.length > 1) {
@@ -85,19 +264,19 @@ authRouter.post('/login', (req: Request, res: Response) => {
 
   // Strictly block non-customer accounts from signing in via customer login without leaking role/portal details
   if (user && (user.role === 'admin' || user.role === 'staff')) {
-    return res.status(401).json({
-      error: 'Invalid email/phone number or password.'
-    });
+    return respondLoginFailure(res, guard.keys, 'Invalid email/phone number or password.');
   }
 
   const check = user ? verifyPassword(password, user.password) : { valid: false, needsRehash: false };
   if (!user || !check.valid) {
-    return res.status(401).json({ error: 'Invalid email/phone number or password.' });
+    return respondLoginFailure(res, guard.keys, 'Invalid email/phone number or password.');
   }
 
   if (user.active === false) {
     return res.status(403).json({ error: 'This account has been deactivated. Please contact support.' });
   }
+
+  clearFailureGuard(guard.keys);
 
   if (check.needsRehash) {
     db.mutate((data) => {
@@ -106,17 +285,18 @@ authRouter.post('/login', (req: Request, res: Response) => {
     });
   }
 
-  const token = createSession(user);
-  const { password: _, ...safeUser } = user;
+  const session = createSessionRecord(user);
+  setAuthCookies(req, res, session);
+  const safeUser = sanitizeUserForClient(user, db.getData());
 
   res.json({
     message: 'Customer login successful',
-    token,
-    user: safeUser
+    user: safeUser,
+    session: getSessionMeta(session),
   });
 });
 
-// Dedicated Shop Master / Admin / Staff Login Handler
+// Dedicated Shop Master / Admin Login Handler (with Lockout, CAPTCHA, and TOTP MFA)
 export const handleAdminLogin = (req: Request, res: Response) => {
   if (req.method !== 'POST') {
     return res.status(405).json({
@@ -130,25 +310,24 @@ export const handleAdminLogin = (req: Request, res: Response) => {
 
   if (!email || !password) {
     return res.status(400).json({
-      error: 'Atelier email and password are required',
+      error: 'Email and password are required',
       code: 'MISSING_CREDENTIALS'
     });
   }
 
   const normalizedEmail = String(email).trim().toLowerCase();
+  const guard = checkLoginAbuseGuard(req, res, 'admin', normalizedEmail);
+  if (!guard.allowed) return;
+
   const user = db.getData().users.find(
     u => u.email.toLowerCase() === normalizedEmail
   );
 
   const check = user ? verifyPassword(String(password), user.password) : { valid: false, needsRehash: false };
   if (!user || !check.valid) {
-    return res.status(401).json({
-      error: 'Invalid Atelier credentials',
-      code: 'INVALID_CREDENTIALS'
-    });
+    return respondLoginFailure(res, guard.keys, 'Invalid credentials');
   }
 
-  // Deactivated account check
   if (user.active === false) {
     return res.status(403).json({
       error: 'This account has been deactivated. Please contact the Shop Master Administrator.',
@@ -156,21 +335,15 @@ export const handleAdminLogin = (req: Request, res: Response) => {
     });
   }
 
-  // Strictly separate Staff accounts into the dedicated /staff portal
   if (user.role === 'staff') {
-    return res.status(403).json({
-      error: 'This portal is strictly for Shop Master Administrators. Workshop & Delivery Staff must log in at the Staff Portal (/staff).',
-      code: 'STAFF_MUST_USE_STAFF_PORTAL'
-    });
+    return respondLoginFailure(res, guard.keys, 'Invalid credentials');
   }
 
-  // Server-side check: Master Admin only
   if (user.role !== 'admin') {
-    return res.status(403).json({
-      error: 'Access Denied: Customer accounts cannot access the Master Admin portal. Please use Customer Login on the storefront.',
-      code: 'CUSTOMER_CANNOT_ACCESS_ADMIN'
-    });
+    return respondLoginFailure(res, guard.keys, 'Invalid credentials');
   }
+
+  clearFailureGuard(guard.keys);
 
   if (check.needsRehash) {
     db.mutate(data => {
@@ -179,22 +352,39 @@ export const handleAdminLogin = (req: Request, res: Response) => {
     });
   }
 
-  const token = createSession(user);
-  const { password: _, ...safeUser } = user;
+  // Enforce TOTP Multi-Factor Authentication when enrolled
+  if (user.mfaEnabled && user.mfaSecret) {
+    const mfaChallengeToken = `mfa_${crypto.randomBytes(24).toString('base64url')}`;
+    pendingMfaLogins.set(mfaChallengeToken, {
+      userId: user.id,
+      role: 'admin',
+      expiresAt: Date.now() + 5 * 60 * 1000,
+      attempts: 0,
+    });
+    return res.json({
+      mfaRequired: true,
+      mfaChallengeToken,
+      message: 'Please enter the 6-digit verification code from your authenticator app.',
+    });
+  }
+
+  const session = createSessionRecord(user);
+  setAuthCookies(req, res, session);
+  const safeUser = sanitizeUserForClient(user, db.getData());
 
   res.json({
     message: 'Shop Master authenticated successfully',
-    token,
     user: safeUser,
     role: user.role,
     isAdmin: true,
-    isStaff: false
+    isStaff: false,
+    session: getSessionMeta(session),
   });
 };
 
 authRouter.all('/admin-login', handleAdminLogin);
 
-// Dedicated Staff-Only Login Handler (for /staff portal)
+// Dedicated Staff-Only Login Handler (for /staff portal — with Lockout, CAPTCHA, and TOTP MFA)
 export const handleStaffLogin = (req: Request, res: Response) => {
   if (req.method !== 'POST') {
     return res.status(405).json({
@@ -214,16 +404,16 @@ export const handleStaffLogin = (req: Request, res: Response) => {
   }
 
   const normalizedEmail = String(email).trim().toLowerCase();
+  const guard = checkLoginAbuseGuard(req, res, 'staff', normalizedEmail);
+  if (!guard.allowed) return;
+
   const user = db.getData().users.find(
     u => u.email.toLowerCase() === normalizedEmail
   );
 
   const check = user ? verifyPassword(String(password), user.password) : { valid: false, needsRehash: false };
   if (!user || !check.valid) {
-    return res.status(401).json({
-      error: 'Invalid staff email or password',
-      code: 'INVALID_CREDENTIALS'
-    });
+    return respondLoginFailure(res, guard.keys, 'Invalid staff email or password');
   }
 
   if (user.active === false) {
@@ -233,19 +423,11 @@ export const handleStaffLogin = (req: Request, res: Response) => {
     });
   }
 
-  if (user.role === 'admin') {
-    return res.status(403).json({
-      error: 'This portal is for Staff accounts only. Please use the Master Admin Portal.',
-      code: 'ADMIN_MUST_USE_ADMIN_PORTAL'
-    });
+  if (user.role !== 'staff') {
+    return respondLoginFailure(res, guard.keys, 'Invalid staff email or password');
   }
 
-  if (user.role !== 'staff') {
-    return res.status(403).json({
-      error: 'Access Denied: Customer accounts cannot access the Staff Portal.',
-      code: 'CUSTOMER_CANNOT_ACCESS_STAFF'
-    });
-  }
+  clearFailureGuard(guard.keys);
 
   if (check.needsRehash) {
     db.mutate(data => {
@@ -254,20 +436,345 @@ export const handleStaffLogin = (req: Request, res: Response) => {
     });
   }
 
-  const token = createSession(user);
+  // Enforce TOTP Multi-Factor Authentication when enrolled
+  if (user.mfaEnabled && user.mfaSecret) {
+    const mfaChallengeToken = `mfa_${crypto.randomBytes(24).toString('base64url')}`;
+    pendingMfaLogins.set(mfaChallengeToken, {
+      userId: user.id,
+      role: 'staff',
+      expiresAt: Date.now() + 5 * 60 * 1000,
+      attempts: 0,
+    });
+    return res.json({
+      mfaRequired: true,
+      mfaChallengeToken,
+      message: 'Please enter the 6-digit verification code from your authenticator app.',
+    });
+  }
+
+  const session = createSessionRecord(user);
+  setAuthCookies(req, res, session);
   const safeUser = sanitizeUserForClient(user, db.getData());
 
   res.json({
     message: 'Workshop & Delivery Staff authenticated successfully',
-    token,
     user: safeUser,
     role: user.role,
     isAdmin: false,
-    isStaff: true
+    isStaff: true,
+    session: getSessionMeta(session),
   });
 };
 
 authRouter.all('/staff-login', handleStaffLogin);
+
+// ==============================================================================
+// TOTP MULTI-FACTOR AUTHENTICATION (MFA) FOR ADMIN & STAFF
+// ==============================================================================
+authRouter.post('/mfa/verify-login', (req: Request, res: Response) => {
+  const mfaChallengeToken = String(req.body?.mfaChallengeToken || '').trim();
+  const code = String(req.body?.code || '').trim();
+
+  if (!mfaChallengeToken || !code) {
+    return res.status(400).json({
+      error: 'Verification code is required.',
+      code: 'MFA_CODE_REQUIRED',
+    });
+  }
+
+  const pending = pendingMfaLogins.get(mfaChallengeToken);
+  if (!pending || Date.now() > pending.expiresAt) {
+    pendingMfaLogins.delete(mfaChallengeToken);
+    return res.status(401).json({
+      error: 'Verification session expired. Please sign in again.',
+      code: 'MFA_CHALLENGE_EXPIRED',
+    });
+  }
+
+  if (pending.attempts >= 5) {
+    pendingMfaLogins.delete(mfaChallengeToken);
+    return res.status(429).json({
+      error: 'Too many invalid verification codes. Please sign in again.',
+      code: 'MFA_TOO_MANY_ATTEMPTS',
+    });
+  }
+
+  const user = db.getData().users.find((u) => u.id === pending.userId && u.active !== false);
+  if (!user || !user.mfaEnabled || !user.mfaSecret) {
+    pendingMfaLogins.delete(mfaChallengeToken);
+    return res.status(401).json({
+      error: 'Unable to complete verification. Please sign in again.',
+      code: 'MFA_INVALID_STATE',
+    });
+  }
+
+  const totpResult = verifyTotpCode(user.mfaSecret, code, user.mfaLastUsedStep);
+  let usedRecoveryCode = false;
+  let remainingRecoveryHashes = user.mfaRecoveryCodeHashes || [];
+
+  if (!totpResult.valid) {
+    const recoveryResult = consumeMfaRecoveryCode(code, user.mfaRecoveryCodeHashes);
+    if (!recoveryResult.valid) {
+      pending.attempts += 1;
+      return res.status(401).json({
+        error: 'Invalid 6-digit authenticator code or recovery code.',
+        code: 'MFA_CODE_INVALID',
+        remainingAttempts: Math.max(0, 5 - pending.attempts),
+      });
+    }
+    usedRecoveryCode = true;
+    remainingRecoveryHashes = recoveryResult.remainingHashes;
+  }
+
+  pendingMfaLogins.delete(mfaChallengeToken);
+
+  db.mutate((data) => {
+    const target = data.users.find((u) => u.id === user.id);
+    if (target) {
+      if (totpResult.valid && typeof totpResult.matchedStep === 'number') {
+        target.mfaLastUsedStep = totpResult.matchedStep;
+      }
+      if (usedRecoveryCode) {
+        target.mfaRecoveryCodeHashes = remainingRecoveryHashes;
+      }
+      appendAuditLog(data, {
+        category: 'security',
+        action: usedRecoveryCode ? 'mfa_login_recovery_code' : 'mfa_login_verified',
+        targetId: target.id,
+        targetLabel: target.email,
+        summary: `${target.name} completed MFA sign-in${usedRecoveryCode ? ' using a one-time recovery code' : ''}`,
+        actorId: target.id,
+        actorName: target.name,
+        actorRole: target.role,
+      });
+    }
+  });
+
+  const refreshedUser = db.getData().users.find((u) => u.id === user.id) || user;
+  const session = createSessionRecord(refreshedUser);
+  setAuthCookies(req, res, session);
+  const safeUser = sanitizeUserForClient(refreshedUser, db.getData());
+
+  res.json({
+    message: 'Multi-factor verification successful',
+    user: safeUser,
+    role: refreshedUser.role,
+    isAdmin: refreshedUser.role === 'admin',
+    isStaff: refreshedUser.role === 'staff',
+    usedRecoveryCode,
+    session: getSessionMeta(session),
+  });
+});
+
+authRouter.get('/mfa/status', requireStaffOrAdmin, (req: AuthenticatedRequest, res: Response) => {
+  const user = req.user!;
+  res.json({
+    mfaEnabled: Boolean(user.mfaEnabled && user.mfaSecret),
+    mfaEnrolledAt: user.mfaEnrolledAt || null,
+    remainingRecoveryCodes: Array.isArray(user.mfaRecoveryCodeHashes) ? user.mfaRecoveryCodeHashes.length : 0,
+  });
+});
+
+authRouter.post('/mfa/setup', requireStaffOrAdmin, (req: AuthenticatedRequest, res: Response) => {
+  const userId = req.user!.id;
+  const secret = generateTotpSecret();
+  const issuer = 'Digital Dorji';
+  const accountName = req.user!.email;
+
+  db.mutate((data) => {
+    const target = data.users.find((u) => u.id === userId);
+    if (target) {
+      target.mfaPendingSecret = secret;
+    }
+  });
+
+  res.json({
+    secret,
+    formattedSecret: formatTotpSecretForManualEntry(secret),
+    otpauthUri: buildOtpAuthUri(secret, accountName, issuer),
+    issuer,
+    accountName,
+  });
+});
+
+authRouter.post('/mfa/verify-setup', requireStaffOrAdmin, (req: AuthenticatedRequest, res: Response) => {
+  const code = String(req.body?.code || '').trim();
+  const userId = req.user!.id;
+  const currentUser = db.getData().users.find((u) => u.id === userId);
+
+  if (!currentUser || !currentUser.mfaPendingSecret) {
+    return res.status(400).json({
+      error: 'No pending authenticator setup found. Please start MFA setup again.',
+      code: 'MFA_NO_PENDING_SETUP',
+    });
+  }
+
+  const check = verifyTotpCode(currentUser.mfaPendingSecret, code);
+  if (!check.valid) {
+    return res.status(400).json({
+      error: 'Invalid 6-digit code. Check your authenticator app time sync and try again.',
+      code: 'MFA_CODE_INVALID',
+    });
+  }
+
+  const { plainCodes, hashedCodes } = generateMfaRecoveryCodes();
+  const nowIso = new Date().toISOString();
+
+  db.mutate((data) => {
+    const target = data.users.find((u) => u.id === userId);
+    if (target && target.mfaPendingSecret) {
+      target.mfaSecret = target.mfaPendingSecret;
+      target.mfaPendingSecret = null;
+      target.mfaEnabled = true;
+      target.mfaEnrolledAt = nowIso;
+      target.mfaRecoveryCodeHashes = hashedCodes;
+      target.mfaLastUsedStep = check.matchedStep ?? null;
+      appendAuditLog(data, {
+        category: 'security',
+        action: 'mfa_enrolled',
+        targetId: target.id,
+        targetLabel: target.email,
+        summary: `${target.name} enabled TOTP two-factor authentication`,
+        actorId: target.id,
+        actorName: target.name,
+        actorRole: target.role,
+      });
+    }
+  });
+
+  const updated = db.getData().users.find((u) => u.id === userId);
+  res.json({
+    success: true,
+    message: 'Two-factor authentication is now enabled. Save your one-time recovery codes in a safe place.',
+    mfaEnabled: true,
+    recoveryCodes: plainCodes,
+    user: updated ? sanitizeUserForClient(updated, db.getData()) : undefined,
+  });
+});
+
+authRouter.post('/mfa/disable', requireStaffOrAdmin, (req: AuthenticatedRequest, res: Response) => {
+  const currentPassword = String(req.body?.currentPassword || '');
+  const code = String(req.body?.code || '').trim();
+  const userId = req.user!.id;
+  const currentUser = db.getData().users.find((u) => u.id === userId);
+
+  if (!currentUser || !currentUser.mfaEnabled || !currentUser.mfaSecret) {
+    return res.status(400).json({ error: 'Two-factor authentication is not currently enabled.' });
+  }
+  if (!verifyPassword(currentPassword, currentUser.password).valid) {
+    return res.status(401).json({ error: 'Current password is incorrect.' });
+  }
+
+  const totpValid = verifyTotpCode(currentUser.mfaSecret, code, currentUser.mfaLastUsedStep).valid;
+  const recoveryValid = totpValid
+    ? false
+    : consumeMfaRecoveryCode(code, currentUser.mfaRecoveryCodeHashes).valid;
+
+  if (!totpValid && !recoveryValid) {
+    return res.status(401).json({ error: 'Valid 6-digit authenticator code or recovery code is required to disable MFA.' });
+  }
+
+  db.mutate((data) => {
+    const target = data.users.find((u) => u.id === userId);
+    if (target) {
+      target.mfaEnabled = false;
+      target.mfaSecret = null;
+      target.mfaPendingSecret = null;
+      target.mfaEnrolledAt = null;
+      target.mfaRecoveryCodeHashes = [];
+      target.mfaLastUsedStep = null;
+      appendAuditLog(data, {
+        category: 'security',
+        action: 'mfa_disabled',
+        targetId: target.id,
+        targetLabel: target.email,
+        summary: `${target.name} disabled TOTP two-factor authentication`,
+        actorId: target.id,
+        actorName: target.name,
+        actorRole: target.role,
+      });
+    }
+  });
+
+  const updated = db.getData().users.find((u) => u.id === userId);
+  res.json({
+    success: true,
+    message: 'Two-factor authentication has been disabled.',
+    mfaEnabled: false,
+    user: updated ? sanitizeUserForClient(updated, db.getData()) : undefined,
+  });
+});
+
+// ==============================================================================
+// One-Time Staff Password Setup (replaces plaintext temporary password display)
+// ==============================================================================
+authRouter.post('/staff-setup-password', (req: Request, res: Response) => {
+  const setupToken = String(req.body?.setupToken || '').trim();
+  const newPassword = String(req.body?.newPassword || '');
+
+  if (!setupToken || setupToken.length < 20) {
+    return res.status(400).json({
+      error: 'Invalid or expired password setup link. Ask your Shop Administrator for a new setup link.',
+      code: 'INVALID_SETUP_TOKEN',
+    });
+  }
+  if (newPassword.length < 8) {
+    return res.status(400).json({
+      error: 'New password must be at least 8 characters long.',
+      code: 'WEAK_PASSWORD',
+    });
+  }
+
+  const providedHash = crypto.createHash('sha256').update(setupToken).digest('hex');
+  const providedBuf = Buffer.from(providedHash, 'utf8');
+  const nowMs = Date.now();
+
+  const matchedUser = db.getData().users.find((u) => {
+    if (!u.passwordSetupTokenHash || !u.passwordSetupTokenExpiresAt) return false;
+    if (u.active === false) return false;
+    const expMs = Date.parse(u.passwordSetupTokenExpiresAt);
+    if (!Number.isFinite(expMs) || nowMs > expMs) return false;
+    const storedBuf = Buffer.from(u.passwordSetupTokenHash, 'utf8');
+    return storedBuf.length === providedBuf.length && crypto.timingSafeEqual(storedBuf, providedBuf);
+  });
+
+  if (!matchedUser) {
+    return res.status(400).json({
+      error: 'This password setup link is invalid or has expired. Ask your Shop Administrator to generate a new link.',
+      code: 'INVALID_SETUP_TOKEN',
+    });
+  }
+
+  const nowIso = new Date().toISOString();
+  db.mutate((data) => {
+    const target = data.users.find((u) => u.id === matchedUser.id);
+    if (target) {
+      target.password = hashPassword(newPassword);
+      target.mustChangePassword = false;
+      target.passwordChangedAt = nowIso;
+      target.passwordSetupTokenHash = null;
+      target.passwordSetupTokenExpiresAt = null;
+      appendAuditLog(data, {
+        category: 'security',
+        action: 'staff_password_setup_completed',
+        targetId: target.id,
+        targetLabel: target.email,
+        summary: `Staff account ${target.name} completed one-time password setup`,
+        actorId: target.id,
+        actorName: target.name,
+        actorRole: target.role,
+      });
+    }
+  });
+
+  revokeAllSessionsForUser(matchedUser.id);
+
+  return res.json({
+    success: true,
+    message: 'Your password has been set successfully. You can now sign in with your work email and new password.',
+    messageBn: 'আপনার পাসওয়ার্ড সফলভাবে সেট করা হয়েছে। এখন আপনার কর্মস্থলের ইমেইল ও নতুন পাসওয়ার্ড দিয়ে লগইন করুন।',
+  });
+});
 
 // Customer Registration
 
@@ -282,6 +789,10 @@ function isReservedStaffOrAdminEmail(normalizedEmail: string): boolean {
 }
 
 authRouter.post('/register', (req: Request, res: Response) => {
+  if (isHoneypotTriggered(req.body)) {
+    return res.status(400).json({ error: 'Invalid submission.' });
+  }
+
   const { name, email, password, phone, address, gender } = req.body;
   const trimmedName = String(name || '').trim();
   const normalizedEmail = String(email || '').trim().toLowerCase();
@@ -340,13 +851,14 @@ authRouter.post('/register', (req: Request, res: Response) => {
     data.users.push(newUser);
   });
 
-  const token = createSession(newUser);
-  const { password: _, ...safeUser } = newUser;
+  const session = createSessionRecord(newUser);
+  setAuthCookies(req, res, session);
+  const safeUser = sanitizeUserForClient(newUser, db.getData());
 
   res.status(201).json({
     message: 'Customer account created successfully',
-    token,
-    user: safeUser
+    user: safeUser,
+    session: getSessionMeta(session),
   });
 });
 
@@ -361,7 +873,8 @@ authRouter.get('/me', requireAuth, (req: AuthenticatedRequest, res: Response) =>
     role: safeUser.role,
     isAdmin: safeUser.role === 'admin',
     isStaff: safeUser.role === 'staff',
-    isStaffOrAdmin: safeUser.role === 'admin' || safeUser.role === 'staff'
+    isStaffOrAdmin: safeUser.role === 'admin' || safeUser.role === 'staff',
+    session: req.session ? getSessionMeta(req.session) : undefined,
   });
 });
 
@@ -455,7 +968,7 @@ authRouter.put('/profile', requireAuth, (req: AuthenticatedRequest, res: Respons
     return res.status(404).json({ error: 'User not found' });
   }
 
-  const { password: _, ...safeUser } = updatedUser;
+  const safeUser = sanitizeUserForClient(updatedUser, db.getData());
   res.json({
     message: 'Profile updated successfully',
     user: safeUser,
@@ -500,6 +1013,8 @@ authRouter.put('/password', requireAuth, (req: AuthenticatedRequest, res: Respon
       target.password = hashPassword(rawNew);
       target.mustChangePassword = false;
       target.passwordChangedAt = nowIso;
+      target.passwordSetupTokenHash = null;
+      target.passwordSetupTokenExpiresAt = null;
       updatedUser = target;
       appendAuditLog(data, {
         category: 'security',
@@ -590,13 +1105,14 @@ authRouter.get('/verify-admin', requireAuth, (req: AuthenticatedRequest, res: Re
       error: 'Not authorized: Requires active Master Administrator privileges'
     });
   }
-  const { password: _, ...safeUser } = req.user;
+  const safeUser = sanitizeUserForClient(req.user, db.getData());
   res.json({
     authorized: true,
     user: safeUser,
     role: safeUser.role,
     isAdmin: true,
-    isStaff: false
+    isStaff: false,
+    session: req.session ? getSessionMeta(req.session) : undefined,
   });
 });
 
@@ -614,7 +1130,8 @@ authRouter.get('/verify-staff', requireAuth, (req: AuthenticatedRequest, res: Re
     user: safeUser,
     role: safeUser.role,
     isAdmin: false,
-    isStaff: true
+    isStaff: true,
+    session: req.session ? getSessionMeta(req.session) : undefined,
   });
 });
 
@@ -664,7 +1181,6 @@ async function dispatchProductionSmsOtp(
   }
 }
 
-
 // ==============================================================================
 // Customer Password Reset via Phone OTP (Strictly Customer Accounts Only)
 // ==============================================================================
@@ -687,7 +1203,6 @@ authRouter.post('/password-reset/send', async (req: Request, res: Response) => {
     .getData()
     .users.find((u) => normalizePhoneDigits(u.phone || '') === digits);
 
-  // Strictly block non-customer accounts or missing/inactive accounts without exposing staff/admin roles
   if (!matchedUser || matchedUser.role !== 'customer' || matchedUser.active === false) {
     return res.status(404).json({
       error: 'No active customer account was found with this mobile number.',
@@ -733,7 +1248,6 @@ authRouter.post('/password-reset/send', async (req: Request, res: Response) => {
       });
     }
   } else if (!isTestOtpMode) {
-    // Development without SMS provider: log random code to server stdout only (never hardcode or return in HTTP JSON)
     console.info(`[DEV PASSWORD RESET] OTP for ${formattedPhone}: ${code}`);
   }
 
@@ -816,7 +1330,6 @@ authRouter.post('/password-reset/verify', (req: Request, res: Response) => {
     });
   }
 
-  // Revoke any existing sessions after password reset
   revokeAllSessionsForUser(updatedUserId);
 
   res.json({
@@ -915,14 +1428,10 @@ authRouter.delete('/account', requireAuth, (req: AuthenticatedRequest, res: Resp
   }
 
   db.mutate((data) => {
-    // 1. Delete customer record
     data.users = (data.users || []).filter((u) => u.id !== userId);
-
-    // 2. Delete saved addresses & saved measurement profiles
     data.addresses = (data.addresses || []).filter((a) => a.customer_id !== userId);
     data.savedMeasurements = (data.savedMeasurements || []).filter((m) => m.userId !== userId);
 
-    // 3. Anonymize personal data on closed bespoke orders while keeping business accounting totals intact
     (data.orders || []).forEach((o) => {
       const oPhone = o.customerPhone || o.pickupAddress?.phone || '';
       const oEmail = (o.customerEmail || '').trim().toLowerCase();
@@ -954,7 +1463,6 @@ authRouter.delete('/account', requireAuth, (req: AuthenticatedRequest, res: Resp
       }
     });
 
-    // 4. Anonymize personal data on closed ready-made orders
     (data.ready_made_orders || []).forEach((ro) => {
       const roPhone = ro.customer_phone || '';
       const roEmail = (ro.customer_email || '').trim().toLowerCase();
@@ -972,8 +1480,8 @@ authRouter.delete('/account', requireAuth, (req: AuthenticatedRequest, res: Resp
     });
   });
 
-  // 5. Revoke all active sessions for this user immediately
   revokeAllSessionsForUser(userId);
+  clearAuthCookies(res);
 
   return res.json({
     success: true,
@@ -987,5 +1495,10 @@ authRouter.post('/logout', (req: Request, res: Response) => {
   if (token) {
     revokeSession(token);
   }
+  const refreshToken = extractRefreshToken(req);
+  if (refreshToken) {
+    revokeSessionByRefreshToken(refreshToken);
+  }
+  clearAuthCookies(res);
   res.json({ message: 'Logged out successfully' });
 });

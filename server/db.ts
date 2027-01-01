@@ -90,6 +90,16 @@ export interface User {
   linkedArtisanId?: string | null;
   mustChangePassword?: boolean;
   passwordChangedAt?: string | null;
+  // TOTP Multi-Factor Authentication fields (stripped before client serialization)
+  mfaEnabled?: boolean;
+  mfaSecret?: string | null;
+  mfaPendingSecret?: string | null;
+  mfaEnrolledAt?: string | null;
+  mfaRecoveryCodeHashes?: string[];
+  mfaLastUsedStep?: number | null;
+  // One-time hashed password setup token (staff onboarding & admin reset)
+  passwordSetupTokenHash?: string | null;
+  passwordSetupTokenExpiresAt?: string | null;
 }
 
 export interface AdminStaff {
@@ -1297,6 +1307,28 @@ class Database {
               `[IntegrityMigration] Reconciled ${integrityReport.repairedOrdersCount} order(s) and ${integrityReport.repairedPickupsCount} pickup(s).`
             );
           }
+          accessoriesBackfilled = true;
+        }
+
+        // Ensure every order has a long, random, non-derivable opaque tracking token
+        let trackingTokensBackfilled = 0;
+        if (Array.isArray(merged.orders)) {
+          for (const order of merged.orders as any[]) {
+            if (order && (!order.trackingToken || typeof order.trackingToken !== 'string' || !order.trackingToken.startsWith('trk_'))) {
+              order.trackingToken = `trk_${crypto.randomBytes(24).toString('base64url')}`;
+              trackingTokensBackfilled++;
+            }
+          }
+        }
+        if (Array.isArray(merged.ready_made_orders)) {
+          for (const order of merged.ready_made_orders as any[]) {
+            if (order && (!order.tracking_token || typeof order.tracking_token !== 'string' || !order.tracking_token.startsWith('trk_'))) {
+              order.tracking_token = `trk_${crypto.randomBytes(24).toString('base64url')}`;
+              trackingTokensBackfilled++;
+            }
+          }
+        }
+        if (trackingTokensBackfilled > 0) {
           accessoriesBackfilled = true;
         }
 

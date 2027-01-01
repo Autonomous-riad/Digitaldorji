@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ShieldCheck,
   Percent,
@@ -77,6 +77,28 @@ export const AdminShopFabricAdvanceCard: React.FC<AdminShopFabricAdvanceCardProp
 
   const activeRule = rules[activeDivision];
 
+  const [percentDraft, setPercentDraft] = useState<string>(String(activeRule.percent));
+  const [fixedDraft, setFixedDraft] = useState<string>(String(activeRule.fixedAmount));
+  const [editingField, setEditingField] = useState<'percent' | 'fixed' | null>(null);
+
+  useEffect(() => {
+    setEditingField(null);
+    setPercentDraft(String(activeRule.percent));
+    setFixedDraft(String(activeRule.fixedAmount));
+  }, [activeDivision]);
+
+  useEffect(() => {
+    if (editingField !== 'percent') {
+      setPercentDraft(String(activeRule.percent));
+    }
+  }, [activeRule.percent, editingField]);
+
+  useEffect(() => {
+    if (editingField !== 'fixed') {
+      setFixedDraft(String(activeRule.fixedAmount));
+    }
+  }, [activeRule.fixedAmount, editingField]);
+
   const effectiveDelivery = resolveEffectiveDeliveryConfig(deliveryFees);
   const localFee = effectiveDelivery.tailoringPickupFee;
   const ctgFee = effectiveDelivery.chattogramLocalFee;
@@ -101,6 +123,54 @@ export const AdminShopFabricAdvanceCard: React.FC<AdminShopFabricAdvanceCardProp
         ...patch,
       },
     });
+  };
+
+  const handlePercentDraftChange = (raw: string) => {
+    if (!canEdit) return;
+    if (raw === '') {
+      setPercentDraft('');
+      return;
+    }
+    if (!/^\d+$/.test(raw)) return;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) return;
+    const clamped = sanitizeShopFabricAdvancePercent(parsed);
+    setPercentDraft(parsed > MAX_SHOP_FABRIC_ADVANCE_PERCENT ? String(clamped) : raw);
+    updateActiveRule({ percent: clamped });
+  };
+
+  const commitPercentDraft = () => {
+    setEditingField(null);
+    const trimmed = percentDraft.trim();
+    const nextVal = trimmed === '' ? 0 : sanitizeShopFabricAdvancePercent(Number(trimmed));
+    setPercentDraft(String(nextVal));
+    if (nextVal !== activeRule.percent) {
+      updateActiveRule({ percent: nextVal });
+    }
+  };
+
+  const handleFixedDraftChange = (raw: string) => {
+    if (!canEdit) return;
+    if (raw === '') {
+      setFixedDraft('');
+      return;
+    }
+    if (!/^\d+$/.test(raw)) return;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) return;
+    const clamped = sanitizeAdvanceFixedAmount(parsed, 0);
+    setFixedDraft(parsed > MAX_ADVANCE_FIXED_AMOUNT ? String(clamped) : raw);
+    updateActiveRule({ fixedAmount: clamped });
+  };
+
+  const commitFixedDraft = () => {
+    setEditingField(null);
+    const trimmed = fixedDraft.trim();
+    const nextVal = trimmed === '' ? 0 : sanitizeAdvanceFixedAmount(Number(trimmed), 0);
+    setFixedDraft(String(nextVal));
+    if (nextVal !== activeRule.fixedAmount) {
+      updateActiveRule({ fixedAmount: nextVal });
+    }
   };
 
   const divisionMeta: Record<
@@ -150,14 +220,27 @@ export const AdminShopFabricAdvanceCard: React.FC<AdminShopFabricAdvanceCardProp
     },
   };
 
+  const isRuleEffectivelyZero = (rule: DivisionAdvanceRule) =>
+    rule.enabled &&
+    ((rule.mode === 'fixed' && rule.fixedAmount === 0) ||
+      (rule.mode === 'percentage' && rule.percent === 0));
+
   const getRuleCompactStatus = (rule: DivisionAdvanceRule) => {
     if (!rule.enabled) return t('OFF', 'বন্ধ');
     if (rule.mode === 'delivery_charge') return t('Delivery Fee', 'ডেলিভারি চার্জ');
-    if (rule.mode === 'fixed') return fmtMoney(rule.fixedAmount);
-    return `${fmtNum(rule.percent)}%`;
+    if (rule.mode === 'fixed') {
+      return rule.fixedAmount === 0
+        ? t('৳0 · No advance', '৳০ · অগ্রিম নেই')
+        : fmtMoney(rule.fixedAmount);
+    }
+    return rule.percent === 0
+      ? t('0% · No advance', '০% · অগ্রিম নেই')
+      : `${fmtNum(rule.percent)}%`;
   };
 
-  const activeCount = ADVANCE_RULE_DIVISIONS.filter((d) => rules[d].enabled).length;
+  const activeCount = ADVANCE_RULE_DIVISIONS.filter(
+    (d) => rules[d].enabled && !isRuleEffectivelyZero(rules[d])
+  ).length;
 
   // Live preview sample calculations
   const sampleItemSubtotal = activeDivision === 'accessories' ? 800 : 2000;
@@ -231,7 +314,9 @@ export const AdminShopFabricAdvanceCard: React.FC<AdminShopFabricAdvanceCardProp
               </span>
               <span
                 className={`text-[11px] font-mono tabular-nums truncate mt-0.5 leading-tight ${
-                  divRule.enabled ? 'text-emerald-700 font-semibold' : 'text-[#64748B]'
+                  divRule.enabled && !isRuleEffectivelyZero(divRule)
+                    ? 'text-emerald-700 font-semibold'
+                    : 'text-[#64748B]'
                 }`}
               >
                 {getRuleCompactStatus(divRule)}
@@ -308,8 +393,8 @@ export const AdminShopFabricAdvanceCard: React.FC<AdminShopFabricAdvanceCardProp
                       id: 'percentage' as AdvancePaymentMode,
                       labelEn: 'Percentage (%)',
                       labelBn: 'শতকরা হার (%)',
-                      subEn: '10% – 100% of items',
-                      subBn: '১০% – ১০০% পর্যন্ত',
+                      subEn: '0% – 100% of items',
+                      subBn: '০% – ১০০% পর্যন্ত',
                       icon: <Percent className="w-4 h-4 shrink-0" />,
                     },
                     {
@@ -440,15 +525,15 @@ export const AdminShopFabricAdvanceCard: React.FC<AdminShopFabricAdvanceCardProp
                           inputMode="numeric"
                           min={MIN_SHOP_FABRIC_ADVANCE_PERCENT}
                           max={MAX_SHOP_FABRIC_ADVANCE_PERCENT}
-                          step={5}
+                          step={1}
                           disabled={!canEdit}
-                          value={activeRule.percent}
-                          onChange={(e) => {
-                            const val = Number(e.target.value);
-                            if (Number.isFinite(val)) {
-                              updateActiveRule({
-                                percent: sanitizeShopFabricAdvancePercent(val),
-                              });
+                          value={percentDraft}
+                          onFocus={() => setEditingField('percent')}
+                          onChange={(e) => handlePercentDraftChange(e.target.value)}
+                          onBlur={commitPercentDraft}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.currentTarget.blur();
                             }
                           }}
                           className="w-20 min-h-[44px] px-2.5 py-1.5 text-right bg-white border border-[#C5CBD4] rounded-lg text-sm font-bold text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#0F172A] disabled:opacity-60"
@@ -465,11 +550,11 @@ export const AdminShopFabricAdvanceCard: React.FC<AdminShopFabricAdvanceCardProp
                         step={5}
                         disabled={!canEdit}
                         value={activeRule.percent}
-                        onChange={(e) =>
-                          updateActiveRule({
-                            percent: sanitizeShopFabricAdvancePercent(Number(e.target.value)),
-                          })
-                        }
+                        onChange={(e) => {
+                          const nextVal = sanitizeShopFabricAdvancePercent(Number(e.target.value));
+                          setPercentDraft(String(nextVal));
+                          updateActiveRule({ percent: nextVal });
+                        }}
                         className="w-full accent-[#0F172A] cursor-pointer disabled:opacity-60"
                       />
                       <div className="flex items-center justify-between text-[11px] text-[#64748B] font-mono tabular-nums">
@@ -490,7 +575,10 @@ export const AdminShopFabricAdvanceCard: React.FC<AdminShopFabricAdvanceCardProp
                             key={preset}
                             type="button"
                             disabled={!canEdit}
-                            onClick={() => updateActiveRule({ percent: preset })}
+                            onClick={() => {
+                              setPercentDraft(String(preset));
+                              updateActiveRule({ percent: preset });
+                            }}
                             className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold font-mono tabular-nums border transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap ${
                               isActive
                                 ? 'bg-[#0F172A] text-white border-[#0F172A]'
@@ -520,15 +608,15 @@ export const AdminShopFabricAdvanceCard: React.FC<AdminShopFabricAdvanceCardProp
                           inputMode="numeric"
                           min={MIN_ADVANCE_FIXED_AMOUNT}
                           max={MAX_ADVANCE_FIXED_AMOUNT}
-                          step={10}
+                          step={1}
                           disabled={!canEdit}
-                          value={activeRule.fixedAmount}
-                          onChange={(e) => {
-                            const val = Number(e.target.value);
-                            if (Number.isFinite(val)) {
-                              updateActiveRule({
-                                fixedAmount: sanitizeAdvanceFixedAmount(val, activeRule.fixedAmount),
-                              });
+                          value={fixedDraft}
+                          onFocus={() => setEditingField('fixed')}
+                          onChange={(e) => handleFixedDraftChange(e.target.value)}
+                          onBlur={commitFixedDraft}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.currentTarget.blur();
                             }
                           }}
                           className="w-24 min-h-[44px] px-2.5 py-1.5 text-right bg-white border border-[#C5CBD4] rounded-lg text-sm font-bold text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#0F172A] disabled:opacity-60"
@@ -547,7 +635,10 @@ export const AdminShopFabricAdvanceCard: React.FC<AdminShopFabricAdvanceCardProp
                             key={preset}
                             type="button"
                             disabled={!canEdit}
-                            onClick={() => updateActiveRule({ fixedAmount: preset })}
+                            onClick={() => {
+                              setFixedDraft(String(preset));
+                              updateActiveRule({ fixedAmount: preset });
+                            }}
                             className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold font-mono tabular-nums border transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap ${
                               isActive
                                 ? 'bg-[#0F172A] text-white border-[#0F172A]'
@@ -637,10 +728,20 @@ export const AdminShopFabricAdvanceCard: React.FC<AdminShopFabricAdvanceCardProp
 
                 <p className="text-[11px] text-[#475569] leading-relaxed">
                   {previewAdvance === 0
-                    ? t(
-                        'Free delivery (৳0) unlocks full Cash on Delivery with ৳0 advance required.',
-                        'ফ্রি ডেলিভারি (৳০) হওয়ায় কোনো অগ্রিম ছাড়াই সম্পূর্ণ ক্যাশ অন ডেলিভারি চালু থাকবে।'
-                      )
+                    ? activeRule.mode === 'delivery_charge' && sampleDeliveryFee === 0
+                      ? t(
+                          'Free delivery (৳0) unlocks full Cash on Delivery with ৳0 advance required.',
+                          'ফ্রি ডেলিভারি (৳০) হওয়ায় কোনো অগ্রিম ছাড়াই সম্পূর্ণ ক্যাশ অন ডেলিভারি চালু থাকবে।'
+                        )
+                      : activeRule.mode === 'percentage'
+                      ? t(
+                          'Advance is set to 0% (৳0) — customers can use full Cash on Delivery in COD-enabled districts.',
+                          'অগ্রিম ০% (৳০) নির্ধারিত থাকায় COD সচল জেলায় কাস্টমার সম্পূর্ণ ক্যাশ অন ডেলিভারি নিতে পারবেন।'
+                        )
+                      : t(
+                          'Advance is set to ৳0 — customers can use full Cash on Delivery in COD-enabled districts.',
+                          'অগ্রিম ৳০ নির্ধারিত থাকায় COD সচল জেলায় কাস্টমার সম্পূর্ণ ক্যাশ অন ডেলিভারি নিতে পারবেন।'
+                        )
                     : previewCodRemaining === 0
                     ? t(
                         'Full online payment is required before order processing.',

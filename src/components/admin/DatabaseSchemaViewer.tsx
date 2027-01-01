@@ -25,7 +25,6 @@ import {
 } from 'lucide-react';
 import {
   schemaApi,
-  getStoredToken,
   SchemaOverviewResponse,
   SafetySnapshotMeta,
   RestorePreviewResponse,
@@ -121,9 +120,9 @@ export const DatabaseSchemaViewer: React.FC<DatabaseSchemaViewerProps> = ({
   }, [loadAll]);
 
   const downloadAuthenticatedFile = async (endpoint: string, fallbackFilename: string) => {
-    const token = getStoredToken();
     const res = await fetch(endpoint, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: 'include',
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
     });
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}));

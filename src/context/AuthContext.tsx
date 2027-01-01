@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { UserProfile, UserRole } from '../types/auth';
-import { authApi, customerApi, getStoredToken, setStoredToken, AUTH_SESSION_EXPIRED_EVENT } from '../services/api';
+import { authApi, customerApi, LoginExtraPayload, AUTH_SESSION_EXPIRED_EVENT } from '../services/api';
 import { isDeliveryStaffUser } from '../utils/permissions';
 
 interface AuthContextType {
@@ -15,9 +15,12 @@ interface AuthContextType {
   isCustomer: boolean;
   isLoggedInCustomer: boolean;
   isLoading: boolean;
-  login: (identifier: string, password: string) => Promise<UserProfile>;
-  adminLogin: (email: string, password: string) => Promise<UserProfile>;
-  staffLogin: (email: string, password: string) => Promise<UserProfile>;
+  sessionExpiredReason: string | null;
+  clearSessionExpiredReason: () => void;
+  login: (identifier: string, password: string, extra?: LoginExtraPayload) => Promise<UserProfile>;
+  adminLogin: (email: string, password: string, extra?: LoginExtraPayload) => Promise<UserProfile>;
+  staffLogin: (email: string, password: string, extra?: LoginExtraPayload) => Promise<UserProfile>;
+  completeMfaLogin: (mfaChallengeToken: string, code: string) => Promise<UserProfile>;
   register: (data: { name: string; email: string; password: string; phone?: string; address?: string; city?: string; gender?: string }) => Promise<UserProfile>;
   updateProfile: (data: { name?: string; phone?: string; email?: string; address?: string; city?: string }) => Promise<void>;
   logout: () => Promise<void>;
@@ -30,21 +33,14 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [token, setToken] = useState<string | null>(getStoredToken());
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [sessionExpiredReason, setSessionExpiredReason] = useState<string | null>(null);
 
   const refreshUser = async () => {
-    const currentToken = getStoredToken();
-    if (!currentToken) {
-      setUser(null);
-      setIsLoading(false);
-      return;
-    }
-
     const attemptFetch = async () => {
       const res = await authApi.getMe();
       setUser(res.user);
-      setToken(currentToken);
+      setSessionExpiredReason(null);
     };
 
     try {
@@ -54,11 +50,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       const code = String(err?.code || '');
       const isAuthFailure = status === 401 || code === 'ACCOUNT_DEACTIVATED';
       if (isAuthFailure) {
-        setStoredToken(null);
-        setToken(null);
         setUser(null);
+        if (code === 'IDLE_TIMEOUT' || code === 'ABSOLUTE_TIMEOUT') {
+          setSessionExpiredReason(code);
+        }
       } else {
-        // Transient network/5xx/504 timeout: retry once after short backoff and NEVER wipe token
+        // Transient network/5xx/504 timeout: retry once after short backoff and NEVER drop an active user
         try {
           await new Promise((resolve) => setTimeout(resolve, 1200));
           await attemptFetch();
@@ -66,12 +63,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           const retryStatus = Number(retryErr?.status || 0);
           const retryCode = String(retryErr?.code || '');
           if (retryStatus === 401 || retryCode === 'ACCOUNT_DEACTIVATED') {
-            setStoredToken(null);
-            setToken(null);
             setUser(null);
-          } else {
-            // Preserve token so user stays signed in when connectivity recovers
-            setToken(currentToken);
           }
         }
       }
@@ -83,63 +75,83 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   useEffect(() => {
     refreshUser();
 
-    const handleSessionExpired = () => {
-      setToken(null);
+    const handleSessionExpired = (ev: Event) => {
+      const reason = (ev as CustomEvent)?.detail?.reason || 'SESSION_EXPIRED';
       setUser(null);
       setIsLoading(false);
-    };
-
-    const handleStorageChange = (event: StorageEvent) => {
-      if (event.key === 'digitaldorji_auth_token_v2') {
-        if (!event.newValue) {
-          handleSessionExpired();
-        } else {
-          refreshUser();
-        }
+      if (reason === 'IDLE_TIMEOUT' || reason === 'ABSOLUTE_TIMEOUT') {
+        setSessionExpiredReason(reason);
       }
     };
 
     window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, handleSessionExpired);
-    window.addEventListener('storage', handleStorageChange);
     return () => {
       window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, handleSessionExpired);
-      window.removeEventListener('storage', handleStorageChange);
     };
   }, []);
 
-  const login = async (identifier: string, password: string): Promise<UserProfile> => {
+  const login = async (identifier: string, password: string, extra?: LoginExtraPayload): Promise<UserProfile> => {
     setIsLoading(true);
     try {
-      const res = await authApi.login(identifier, password);
-      setStoredToken(res.token);
-      setToken(res.token);
+      const res = await authApi.login(identifier, password, extra);
       setUser(res.user);
+      setSessionExpiredReason(null);
       return res.user;
     } finally {
       setIsLoading(false);
     }
   };
 
-  const adminLogin = async (email: string, password: string): Promise<UserProfile> => {
+  const adminLogin = async (email: string, password: string, extra?: LoginExtraPayload): Promise<UserProfile> => {
     setIsLoading(true);
     try {
-      const res = await authApi.adminLogin(email, password);
-      setStoredToken(res.token);
-      setToken(res.token);
+      const res = await authApi.adminLogin(email, password, extra);
+      if (res.mfaRequired && res.mfaChallengeToken) {
+        const mfaErr = new Error(res.message || 'Multi-factor verification required.') as any;
+        mfaErr.code = 'MFA_REQUIRED';
+        mfaErr.mfaRequired = true;
+        mfaErr.mfaChallengeToken = res.mfaChallengeToken;
+        throw mfaErr;
+      }
+      if (!res.user) {
+        throw new Error('Authentication failed.');
+      }
       setUser(res.user);
+      setSessionExpiredReason(null);
       return res.user;
     } finally {
       setIsLoading(false);
     }
   };
 
-  const staffLogin = async (email: string, password: string): Promise<UserProfile> => {
+  const staffLogin = async (email: string, password: string, extra?: LoginExtraPayload): Promise<UserProfile> => {
     setIsLoading(true);
     try {
-      const res = await authApi.staffLogin(email, password);
-      setStoredToken(res.token);
-      setToken(res.token);
+      const res = await authApi.staffLogin(email, password, extra);
+      if (res.mfaRequired && res.mfaChallengeToken) {
+        const mfaErr = new Error(res.message || 'Multi-factor verification required.') as any;
+        mfaErr.code = 'MFA_REQUIRED';
+        mfaErr.mfaRequired = true;
+        mfaErr.mfaChallengeToken = res.mfaChallengeToken;
+        throw mfaErr;
+      }
+      if (!res.user) {
+        throw new Error('Authentication failed.');
+      }
       setUser(res.user);
+      setSessionExpiredReason(null);
+      return res.user;
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const completeMfaLogin = async (mfaChallengeToken: string, code: string): Promise<UserProfile> => {
+    setIsLoading(true);
+    try {
+      const res = await authApi.verifyMfaLogin(mfaChallengeToken, code);
+      setUser(res.user);
+      setSessionExpiredReason(null);
       return res.user;
     } finally {
       setIsLoading(false);
@@ -150,9 +162,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setIsLoading(true);
     try {
       const res = await authApi.register(data);
-      setStoredToken(res.token);
-      setToken(res.token);
       setUser(res.user);
+      setSessionExpiredReason(null);
       return res.user;
     } finally {
       setIsLoading(false);
@@ -187,9 +198,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     } catch {
       // ignore
     } finally {
-      setStoredToken(null);
-      setToken(null);
       setUser(null);
+      setSessionExpiredReason(null);
       if (typeof document !== 'undefined') {
         document.title = 'Digital Dorji — Bespoke Tailoring & Ready-Made Atelier';
       }
@@ -227,7 +237,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     <AuthContext.Provider
       value={{
         user,
-        token,
+        token: isAuthenticated ? 'httponly-cookie' : null,
         role,
         isAuthenticated,
         isAdmin,
@@ -237,9 +247,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         isCustomer,
         isLoggedInCustomer,
         isLoading,
+        sessionExpiredReason,
+        clearSessionExpiredReason: () => setSessionExpiredReason(null),
         login,
         adminLogin,
         staffLogin,
+        completeMfaLogin,
         register,
         updateProfile,
         logout,

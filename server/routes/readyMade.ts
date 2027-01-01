@@ -2,7 +2,13 @@ import { Router, Request, Response } from 'express';
 import { db, restoreReadyMadeOrderInventory } from '../db';
 import { requirePermission, getStaffRoleTier } from '../lib/permissions';
 import { AuthenticatedRequest, optionalAuth } from '../auth';
-import { phonesMatchStrict, generateId, signOrderTrackToken, validatePickupDateNotPast } from '../lib/security';
+import {
+  phonesMatchStrict,
+  generateId,
+  generateOpaqueTrackingToken,
+  couponRateLimiter,
+  validatePickupDateNotPast,
+} from '../lib/security';
 import { paginateArray, parsePaginationParams } from '../lib/catalogCache';
 import {
   ProductDepartment,
@@ -482,30 +488,19 @@ export function handleCouponValidation(req: Request, res: Response) {
     const orderAmount = Math.max(0, Number(rawAmount) || 0);
     const coupon = db.getCoupons().find((c) => c.code.toUpperCase() === normalizedCode);
 
-    if (!coupon || !coupon.active) {
-      return res.status(400).json({
-        success: false,
-        code: 'COUPON_INVALID',
-        message: `Coupon code "${normalizedCode}" is invalid or no longer active.`,
-        messageBn: `"${normalizedCode}" কুপন কোডটি সঠিক নয় অথবা বর্তমানে সক্রিয় নেই।`,
-      });
-    }
+    const isExpired = Boolean(coupon?.expires_at && new Date(coupon.expires_at) < new Date());
+    const isLimitReached = Boolean(
+      coupon && (coupon as any).usage_limit && ((coupon as any).used_count || 0) >= (coupon as any).usage_limit
+    );
 
-    if (coupon.expires_at && new Date(coupon.expires_at) < new Date()) {
+    // Return ONE generic message for invalid, inactive, expired, or usage-limit-reached codes
+    // so attackers cannot probe or enumerate coupon validity/expiry status.
+    if (!coupon || !coupon.active || isExpired || isLimitReached) {
       return res.status(400).json({
         success: false,
-        code: 'COUPON_EXPIRED',
-        message: `Coupon "${coupon.code}" has expired.`,
-        messageBn: `"${coupon.code}" কুপনটির মেয়াদ শেষ হয়ে গেছে।`,
-      });
-    }
-
-    if ((coupon as any).usage_limit && ((coupon as any).used_count || 0) >= (coupon as any).usage_limit) {
-      return res.status(400).json({
-        success: false,
-        code: 'COUPON_LIMIT_REACHED',
-        message: `Coupon "${coupon.code}" has reached its maximum usage limit.`,
-        messageBn: `"${coupon.code}" কুপনটির ব্যবহারের সীমা শেষ হয়ে গেছে।`,
+        code: 'COUPON_NOT_ACCEPTED',
+        message: 'This coupon code was not accepted.',
+        messageBn: 'এই কুপন কোডটি গ্রহণ করা হয়নি।',
       });
     }
 
@@ -573,8 +568,8 @@ export function handleCouponValidation(req: Request, res: Response) {
   }
 }
 
-router.get('/coupons/validate', handleCouponValidation);
-router.post('/coupons/validate', handleCouponValidation);
+router.get('/coupons/validate', couponRateLimiter, handleCouponValidation);
+router.post('/coupons/validate', couponRateLimiter, handleCouponValidation);
 
 // 7. POST /api/ready-made/orders (Place ready-made or unified mixed cart order)
 router.post('/orders', optionalAuth, async (req: AuthenticatedRequest, res: Response) => {
@@ -1432,9 +1427,11 @@ router.post('/orders', optionalAuth, async (req: AuthenticatedRequest, res: Resp
         ? advanceCalc.advanceAmount
         : total;
 
-    const newOrder: ReadyMadeOrder & { idempotency_key?: string } = {
+    const persistedTrackingToken = generateOpaqueTrackingToken();
+    const newOrder: ReadyMadeOrder & { idempotency_key?: string; tracking_token?: string } = {
       id: orderId,
       order_number,
+      tracking_token: persistedTrackingToken,
       ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
       customer_id: req.user?.id || null,
       customer_name: cleanName,
@@ -1810,7 +1807,7 @@ router.post('/orders', optionalAuth, async (req: AuthenticatedRequest, res: Resp
       });
     });
 
-    const trackToken = signOrderTrackToken(newOrder.order_number, newOrder.customer_phone);
+    const trackToken = newOrder.tracking_token || generateOpaqueTrackingToken();
     res.json({
       success: true,
       message: 'Order created successfully',

@@ -113,6 +113,7 @@ export const OrderSuccessModal: React.FC = () => {
         saveRecentGuestOrder({
           orderNumber: orderNum,
           phone: phoneVal,
+          trackToken: activeOrder.trackToken || activeOrder.trackingToken || undefined,
           garmentSummary: activeOrder.garment?.nameEn,
           total: Number(activeOrder.grandTotal ?? activeOrder.total ?? 0) || undefined,
         });
@@ -234,17 +235,22 @@ export const OrderSuccessModal: React.FC = () => {
         {/* Guest Tracking Callout */}
         {!isLoggedInCustomer && (
           <div className="bg-[#FCFBF8]/10 border border-[#C5CBD4]/30 rounded-xl p-3.5 max-w-xl mx-auto text-left text-xs text-[#EFECE6] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div className="space-y-0.5">
+            <div className="space-y-1">
               <span className="font-bold text-[#FCFBF8] flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" />
-                {t('Guest Order Tracking Active', 'গেস্ট ট্র্যাকিং সুবিধা')}
+                {t('Private Order Tracking Token', 'নিরাপদ অর্ডার ট্র্যাকিং টোকেন')}
               </span>
               <p className="text-xs text-[#DCE0E6] leading-relaxed">
                 {t(
-                  `Track anytime with Order ID (${activeOrder.orderNumber || activeOrder.order_number}) and your Phone (${activeOrder.pickupAddress?.phone || activeOrder.customerPhone || activeOrder.customer_phone || ''}) from our Track Order page without logging in.`,
-                  `কোনো পাসওয়ার্ড বা লগইন ছাড়াই ওয়েবসাইট থেকে আপনার অর্ডার নম্বর (${activeOrder.orderNumber || activeOrder.order_number}) ও ফোন নম্বর (${activeOrder.pickupAddress?.phone || activeOrder.customerPhone || activeOrder.customer_phone || ''}) দিয়ে ট্র্যাক করতে পারবেন।`
+                  'Keep your private tracking token safe — you will need it along with your Order ID to look up this order without logging in.',
+                  'আপনার গোপন ট্র্যাকিং টোকেনটি সংরক্ষণ করুন — লগইন ছাড়াই অর্ডার ট্র্যাক করতে অর্ডার আইডির সাথে এটি প্রয়োজন হবে।'
                 )}
               </p>
+              {(activeOrder.trackToken || activeOrder.trackingToken) && (
+                <code className="inline-block mt-1 px-2.5 py-1 rounded-md bg-[#1E2530]/90 border border-[#9BA3B0]/40 font-mono text-[11px] font-bold text-[#FCFBF8] select-all break-all">
+                  {activeOrder.trackToken || activeOrder.trackingToken}
+                </code>
+              )}
             </div>
             <button
               onClick={() => setAuthModalOpen(true)}

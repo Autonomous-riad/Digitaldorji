@@ -3,7 +3,12 @@ import { db, ContactInquiry } from '../db';
 import { requirePermission } from '../lib/permissions';
 import { AuthenticatedRequest } from '../auth';
 import { broadcastServerNotification } from './realtime';
-import { normalizePhoneDigits, generateId } from '../lib/security';
+import { normalizePhoneDigits, generateId, contactRateLimiter } from '../lib/security';
+import {
+  isHoneypotTriggered,
+  verifySecurityChallenge,
+  issueSecurityChallenge,
+} from '../lib/securityChallenge';
 import { appendAuditLog } from '../lib/audit';
 
 export const contactRouter = Router();
@@ -18,8 +23,31 @@ const ALLOWED_INQUIRY_STATUSES = new Set<ContactInquiry['status']>([
   'closed',
 ]);
 
-// POST /api/contact - Public customer inquiry submission
-contactRouter.post('/', (req: Request, res: Response) => {
+// POST /api/contact - Public customer inquiry submission (rate-limited + CAPTCHA + honeypot + timing check)
+contactRouter.post('/', contactRateLimiter, (req: Request, res: Response) => {
+  if (isHoneypotTriggered(req.body)) {
+    return res.status(400).json({
+      error: 'Unable to submit your message. Please try again.',
+      errorBn: 'আপনার বার্তাটি পাঠানো যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
+      code: 'INVALID_SUBMISSION',
+    });
+  }
+
+  const captchaCheck = verifySecurityChallenge({
+    scope: 'contact',
+    challengeToken: req.body?.challengeToken,
+    captchaAnswer: req.body?.captchaAnswer,
+    minElapsedMs: 1200,
+  });
+  if (!captchaCheck.ok) {
+    return res.status(400).json({
+      error: captchaCheck.errorEn || 'Please complete the security check before submitting.',
+      errorBn: captchaCheck.errorBn || 'সাবমিট করার আগে অনুগ্রহ করে নিরাপত্তা যাচাইটি সম্পন্ন করুন।',
+      code: captchaCheck.code || 'CAPTCHA_REQUIRED',
+      challenge: issueSecurityChallenge('contact'),
+    });
+  }
+
   const { name, phone, email, subject, message } = req.body || {};
 
   const trimmedName = String(name || '').trim();

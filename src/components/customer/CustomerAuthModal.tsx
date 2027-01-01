@@ -21,6 +21,8 @@ import {
 } from '../../utils/validation';
 import { toast } from 'sonner';
 import { ModalShell } from '../common/ModalShell';
+import { SecurityChallengePayload } from '../../services/api';
+import { SecurityChallengeBox } from '../common/SecurityChallengeBox';
 
 interface CustomerAuthModalProps {
   isOpen: boolean;
@@ -38,7 +40,7 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
   prefillName = '',
 }) => {
   const { login, register, isLoading } = useAuth();
-  const { t } = useTailor();
+  const { t, lang } = useTailor();
 
   const [mode, setMode] = useState<'login' | 'register'>(defaultMode);
   const [identifier, setIdentifier] = useState(prefillPhone);
@@ -49,6 +51,12 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
   const [phone, setPhone] = useState(prefillPhone);
   const [address, setAddress] = useState('');
   const [gender] = useState<'men' | 'women'>('men');
+
+  const [honeypot, setHoneypot] = useState('');
+  const [captchaRequired, setCaptchaRequired] = useState(false);
+  const [challenge, setChallenge] = useState<SecurityChallengePayload | null>(null);
+  const [captchaAnswer, setCaptchaAnswer] = useState('');
+  const [retryAfterSeconds, setRetryAfterSeconds] = useState(0);
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [generalError, setGeneralError] = useState('');
@@ -94,7 +102,11 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
           toast.error(t('Please fix the errors in the log in form', 'লগইন ফর্মের ভুলগুলো সংশোধন করুন'));
           return;
         }
-        await login(trimmedIdentifier, password);
+        await login(trimmedIdentifier, password, {
+          website: honeypot || undefined,
+          challengeToken: captchaRequired && challenge ? challenge.challengeToken : undefined,
+          captchaAnswer: captchaRequired ? captchaAnswer.trim() : undefined,
+        });
         toast.success(t('Logged in successfully!', 'সফলভাবে লগইন হয়েছে!'));
       } else {
         const normalizedPhone = normalizeBDPhone(phone);
@@ -126,6 +138,17 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
       }
       onClose();
     } catch (err: any) {
+      const errData = err?.data || {};
+      if (errData.captchaRequired) {
+        setCaptchaRequired(true);
+        if (errData.challenge) {
+          setChallenge(errData.challenge);
+          setCaptchaAnswer('');
+        }
+      }
+      if (Number(errData.retryAfterSeconds) > 0) {
+        setRetryAfterSeconds(Number(errData.retryAfterSeconds));
+      }
       setGeneralError(err.message || 'Authentication error');
       toast.error(err.message || t('Authentication failed', 'প্রবেশাধিকার ব্যর্থ হয়েছে'));
     }
@@ -342,6 +365,32 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
           <p className="text-xs text-rose-600 mt-1">{fieldErrors.password}</p>
         )}
       </div>
+
+      {mode === 'login' && (
+        <>
+          <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden opacity-0 pointer-events-none">
+            <input
+              type="text"
+              name="website"
+              tabIndex={-1}
+              autoComplete="off"
+              value={honeypot}
+              onChange={(e) => setHoneypot(e.target.value)}
+            />
+          </div>
+          {captchaRequired && (
+            <SecurityChallengeBox
+              scope="login"
+              language={lang}
+              challenge={challenge}
+              onChallengeChange={setChallenge}
+              answer={captchaAnswer}
+              onAnswerChange={setCaptchaAnswer}
+              retryAfterSeconds={retryAfterSeconds}
+            />
+          )}
+        </>
+      )}
 
       {mode === 'register' && (
         <>

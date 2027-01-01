@@ -1,5 +1,5 @@
 import { OrderNotification } from '../types/notifications';
-import { getStoredToken, fetchWithTimeout } from './api';
+import { fetchWithTimeout } from './api';
 
 type NotificationListener = (notification: OrderNotification, order?: any) => void;
 type ConnectionStatusListener = (connected: boolean, source: 'server_sse' | 'local_broadcast') => void;
@@ -123,12 +123,10 @@ class RealtimeNotificationService {
   private connectionSeq = 0;
 
   private async fetchSseTicket(): Promise<string | null> {
-    const token = getStoredToken();
-    if (!token) return null;
     try {
       const res = await fetchWithTimeout('/api/realtime/ticket', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'include',
         timeoutMs: 8000,
       });
       if (!res.ok) return null;
@@ -280,21 +278,18 @@ class RealtimeNotificationService {
       }
     }
 
-    const token = getStoredToken();
-    if (token) {
-      try {
-        void fetchWithTimeout('/api/realtime/broadcast', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-          },
-          body: JSON.stringify({ notification, order }),
-          timeoutMs: 8000,
-        }).catch(() => {});
-      } catch {
-        // Offline fallback
-      }
+    try {
+      void fetchWithTimeout('/api/realtime/broadcast', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ notification, order }),
+        timeoutMs: 8000,
+      }).catch(() => {});
+    } catch {
+      // Offline fallback
     }
 
     this.listeners.forEach((listener) => {

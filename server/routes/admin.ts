@@ -1,4 +1,5 @@
 import { Router, Response } from 'express';
+import crypto from 'crypto';
 import { paginateArray, parsePaginationParams } from '../lib/catalogCache';
 import { db, restoreBespokeOrderInventory, restoreReadyMadeOrderInventory } from '../db';
 import { requireAdmin, requireStaffOrAdmin, AuthenticatedRequest, hashPassword, revokeAllSessionsForUser } from '../auth';
@@ -2270,14 +2271,20 @@ adminRouter.post('/users', requirePermission('staff', 'create'), (req: Authentic
     return res.status(400).json({ error: 'Please enter a valid phone number (7 to 15 digits, no letters).' });
   }
 
-  let generatedOneTimePassword: string | undefined;
+  let oneTimeSetupToken: string | undefined;
+  let oneTimeSetupHash: string | null = null;
+  let oneTimeSetupExpiresAt: string | null = null;
   let trimmedPassword = typeof password === 'string' ? password.trim() : '';
   if (autoGeneratePassword === true || !trimmedPassword) {
     if (autoGeneratePassword === true) {
-      generatedOneTimePassword = generateTemporaryPassword(12);
-      trimmedPassword = generatedOneTimePassword;
+      // Never display or return plaintext temporary passwords:
+      // lock initial password to an unguessable random hash and issue a single-use setup link
+      trimmedPassword = crypto.randomBytes(24).toString('base64url');
+      oneTimeSetupToken = `stp_${crypto.randomBytes(24).toString('base64url')}`;
+      oneTimeSetupHash = crypto.createHash('sha256').update(oneTimeSetupToken).digest('hex');
+      oneTimeSetupExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
     } else {
-      return res.status(400).json({ error: 'Temporary password is required (or choose auto-generate).' });
+      return res.status(400).json({ error: 'Password is required (or choose one-time setup link).' });
     }
   }
   if (trimmedPassword.length < 6) {
@@ -2349,6 +2356,8 @@ adminRouter.post('/users', requirePermission('staff', 'create'), (req: Authentic
     linkedArtisanId: resolvedArtisanId,
     mustChangePassword: newUserRole === 'staff',
     passwordChangedAt: null,
+    passwordSetupTokenHash: oneTimeSetupHash,
+    passwordSetupTokenExpiresAt: oneTimeSetupExpiresAt,
     createdAt: new Date().toISOString()
   };
 
@@ -2378,10 +2387,17 @@ adminRouter.post('/users', requirePermission('staff', 'create'), (req: Authentic
 
   const safeUser = sanitizeUserForClient(newUser, db.getData());
   res.status(201).json({
-    message: 'User created successfully',
+    message: oneTimeSetupToken
+      ? 'Account created. Share the one-time password setup link securely with the staff member.'
+      : 'User created successfully',
     user: safeUser,
     mustChangePassword: newUser.mustChangePassword,
-    ...(generatedOneTimePassword ? { temporaryPassword: generatedOneTimePassword } : {})
+    ...(oneTimeSetupToken
+      ? {
+          setupPath: `/staff?setupToken=${encodeURIComponent(oneTimeSetupToken)}`,
+          setupExpiresAt: oneTimeSetupExpiresAt,
+        }
+      : {})
   });
 });
 
@@ -2570,8 +2586,8 @@ adminRouter.put('/users/:id', requirePermission('staff', 'edit'), (req: Authenti
   res.json({ message: 'User updated successfully', user: safeUser });
 });
 
-// POST /api/admin/users/:id/reset-password - Set a one-time temporary password, force change on next login, and revoke sessions
-adminRouter.post('/users/:id/reset-password', requirePermission('staff', 'edit'), (req: AuthenticatedRequest, res: Response) => {
+// POST /api/admin/users/:id/reset-password - Admin-only reset via one-time setup link or admin-supplied hashed password (never returns plaintext)
+adminRouter.post('/users/:id/reset-password', requireAdmin, (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
   const { password, autoGenerate } = req.body || {};
 
@@ -2584,22 +2600,21 @@ adminRouter.post('/users/:id/reset-password', requirePermission('staff', 'edit')
     return res.status(404).json({ error: 'User not found' });
   }
 
-  if (targetUser.role === 'admin' && req.user?.role !== 'admin') {
-    return res.status(403).json({
-      error: 'Permission denied: Only a Shop Master Administrator can reset an Administrator password.',
-      code: 'PERMISSION_DENIED'
-    });
-  }
-
-  let generatedOneTime: string | undefined;
+  let oneTimeSetupToken: string | undefined;
+  let oneTimeSetupHash: string | null = null;
+  let oneTimeSetupExpiresAt: string | null = null;
   let nextPassword = typeof password === 'string' ? password.trim() : '';
+
   if (autoGenerate === true || !nextPassword) {
-    generatedOneTime = generateTemporaryPassword(12);
-    nextPassword = generatedOneTime;
+    // Lock account with an unguessable random hash and issue a single-use setup link (never return plaintext password)
+    nextPassword = crypto.randomBytes(24).toString('base64url');
+    oneTimeSetupToken = `stp_${crypto.randomBytes(24).toString('base64url')}`;
+    oneTimeSetupHash = crypto.createHash('sha256').update(oneTimeSetupToken).digest('hex');
+    oneTimeSetupExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
   }
 
   if (nextPassword.length < 6) {
-    return res.status(400).json({ error: 'Temporary password must be at least 6 characters long.' });
+    return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
   }
 
   db.mutate(data => {
@@ -2607,12 +2622,16 @@ adminRouter.post('/users/:id/reset-password', requirePermission('staff', 'edit')
     if (user) {
       user.password = hashPassword(nextPassword);
       user.mustChangePassword = user.role === 'staff';
+      user.passwordSetupTokenHash = oneTimeSetupHash;
+      user.passwordSetupTokenExpiresAt = oneTimeSetupExpiresAt;
       appendAuditLog(data, {
         category: 'security',
         action: 'staff_password_reset_by_admin',
         targetId: user.id,
         targetLabel: user.email,
-        summary: `Temporary password issued for "${user.name}" (${user.email}); active sessions revoked`,
+        summary: oneTimeSetupToken
+          ? `One-time password setup link issued for "${user.name}" (${user.email}); active sessions revoked`
+          : `Password reset by administrator for "${user.name}" (${user.email}); active sessions revoked`,
         actorId: req.user?.id,
         actorName: req.user?.name,
         actorRole: req.user?.role,
@@ -2624,9 +2643,16 @@ adminRouter.post('/users/:id/reset-password', requirePermission('staff', 'edit')
 
   return res.json({
     success: true,
-    message: 'Temporary password set and existing sessions revoked. Staff will be required to change their password on next sign-in.',
+    message: oneTimeSetupToken
+      ? 'One-time password setup link generated and existing sessions revoked. Share the link securely with the team member.'
+      : 'Password updated and existing sessions revoked. Staff will be required to change their password on next sign-in.',
     mustChangePassword: targetUser.role === 'staff',
-    ...(generatedOneTime ? { temporaryPassword: generatedOneTime } : {})
+    ...(oneTimeSetupToken
+      ? {
+          setupPath: `/staff?setupToken=${encodeURIComponent(oneTimeSetupToken)}`,
+          setupExpiresAt: oneTimeSetupExpiresAt,
+        }
+      : {})
   });
 });
 
@@ -3829,7 +3855,7 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
   if (updates.shopFabricAdvancePercent !== undefined) {
     const rawPct = Number(updates.shopFabricAdvancePercent);
     if (!Number.isFinite(rawPct)) {
-      return res.status(400).json({ error: 'shopFabricAdvancePercent must be a valid number between 10 and 100.' });
+      return res.status(400).json({ error: 'shopFabricAdvancePercent must be a valid number between 0 and 100.' });
     }
     updates.shopFabricAdvancePercent = sanitizeShopFabricAdvancePercent(rawPct);
   }

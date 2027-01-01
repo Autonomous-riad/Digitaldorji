@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { useTailor } from '../../context/TailorContext';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
-import { contactApi } from '../../services/api';
+import { contactApi, SecurityChallengePayload } from '../../services/api';
+import { SecurityChallengeBox } from '../common/SecurityChallengeBox';
 import { resolveShopContact } from '../../config/contactInfo';
 import { toast } from 'sonner';
 import {
@@ -27,6 +28,9 @@ export const ContactPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [ticketNumber, setTicketNumber] = useState<string | null>(null);
+  const [challenge, setChallenge] = useState<SecurityChallengePayload | null>(null);
+  const [captchaAnswer, setCaptchaAnswer] = useState('');
+  const [honeypot, setHoneypot] = useState('');
   const [formData, setFormData] = useState({
     name: user?.name || '',
     phone: user?.phone || '',
@@ -48,6 +52,15 @@ export const ContactPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    if (!challenge || !captchaAnswer.trim()) {
+      const msg = t(
+        'Please solve the security verification question before submitting.',
+        'পাঠানোর আগে অনুগ্রহ করে নিরাপত্তা যাচাই প্রশ্নের উত্তর লিখুন।'
+      );
+      setErrorMsg(msg);
+      toast.error(msg);
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await contactApi.submitInquiry({
@@ -56,18 +69,30 @@ export const ContactPage: React.FC = () => {
         email: formData.email.trim() || undefined,
         subject: formData.subject,
         message: formData.message.trim(),
+        challengeToken: challenge.challengeToken,
+        captchaAnswer: captchaAnswer.trim(),
+        website: honeypot || undefined,
       });
       setTicketNumber(res.ticketNumber);
+      setChallenge(null);
+      setCaptchaAnswer('');
       toast.success(
         t('Inquiry submitted successfully!', 'আপনার বার্তা সফলভাবে পাঠানো হয়েছে!')
       );
       setFormData((prev) => ({ ...prev, message: '' }));
     } catch (err: any) {
+      if (err?.data?.challenge) {
+        setChallenge(err.data.challenge);
+        setCaptchaAnswer('');
+      } else {
+        setChallenge(null);
+        setCaptchaAnswer('');
+      }
       const msg =
         err?.message ||
         t(
-          'Could not submit your inquiry. Please check your phone number and message.',
-          'আপনার বার্তা পাঠানো যায়নি। অনুগ্রহ করে মোবাইল নম্বর ও বার্তা যাচাই করুন।'
+          'Could not submit your inquiry. Please check your phone number, message, and verification answer.',
+          'আপনার বার্তা পাঠানো যায়নি। অনুগ্রহ করে মোবাইল নম্বর, বার্তা ও নিরাপত্তা যাচাই উত্তর যাচাই করুন।'
         );
       setErrorMsg(msg);
       toast.error(msg);
@@ -374,6 +399,18 @@ export const ContactPage: React.FC = () => {
                     className="w-full px-4 py-3 rounded-xl border border-[#C5CBD4] bg-white text-sm lg:text-[15px] text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52] resize-none"
                   />
                 </div>
+
+                <SecurityChallengeBox
+                  scope="contact"
+                  language={lang}
+                  challenge={challenge}
+                  onChallengeChange={setChallenge}
+                  answer={captchaAnswer}
+                  onAnswerChange={setCaptchaAnswer}
+                  honeypot={honeypot}
+                  onHoneypotChange={setHoneypot}
+                  autoLoad
+                />
 
                 <button
                   type="submit"
