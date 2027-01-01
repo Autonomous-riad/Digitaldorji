@@ -56,7 +56,7 @@ export const DELIVERY_FEE_CONFIG: DeliveryFeeConfig = {
 
 /**
  * THE ONE AUTHORITATIVE DELIVERY TIME ESTIMATES
- * Checkout, Shipping Policy, Product Pages, Order Confirmation, and Tracking
+ * Checkout, Shipping Policy, FAQ, Product Pages, Order Confirmation, and Tracking
  * all read from these constants so estimates can never drift apart.
  */
 export const DHAKA_ESTIMATE = '2–3 business days';
@@ -66,28 +66,109 @@ export const DELIVERY_ESTIMATES = {
   chattogramDistrict: {
     minDays: 1,
     maxDays: 2,
-    labelEn: '1–2 days',
-    labelBn: '১–২ দিন',
+    labelEn: '1–2 business days',
+    labelBn: '১–২ কর্মদিবস',
+    compactEn: '1–2d',
+    compactBn: '১–২ দিন',
+    readyMade: {
+      minDays: 1,
+      maxDays: 2,
+      labelEn: '1–2 business days',
+      labelBn: '১–২ কর্মদিবস',
+    },
+    tailoring: {
+      minDays: 4,
+      maxDays: 6,
+      labelEn: '4–6 business days',
+      labelBn: '৪–৬ কর্মদিবস',
+    },
   },
   dhaka: {
     minDays: 2,
     maxDays: 3,
     labelEn: DHAKA_ESTIMATE,
     labelBn: DHAKA_ESTIMATE_BN,
+    compactEn: '2–3d',
+    compactBn: '২–৩ দিন',
+    readyMade: {
+      minDays: 2,
+      maxDays: 3,
+      labelEn: DHAKA_ESTIMATE,
+      labelBn: DHAKA_ESTIMATE_BN,
+    },
+    tailoring: {
+      minDays: 5,
+      maxDays: 7,
+      labelEn: '5–7 business days',
+      labelBn: '৫–৭ কর্মদিবস',
+    },
   },
   outsideDhakaChattogram: {
     minDays: 3,
     maxDays: 5,
     labelEn: '3–5 business days',
     labelBn: '৩–৫ কর্মদিবস',
+    compactEn: '3–5d',
+    compactBn: '৩–৫ দিন',
+    readyMade: {
+      minDays: 3,
+      maxDays: 5,
+      labelEn: '3–5 business days',
+      labelBn: '৩–৫ কর্মদিবস',
+    },
+    tailoring: {
+      minDays: 6,
+      maxDays: 8,
+      labelEn: '6–8 business days',
+      labelBn: '৬–৮ কর্মদিবস',
+    },
   },
 } as const;
 
+export function getZoneDeliveryEstimate(
+  tier: DeliveryZoneTier,
+  kind: 'readyMade' | 'tailoring' = 'readyMade'
+) {
+  if (tier === 'dhaka') return DELIVERY_ESTIMATES.dhaka[kind];
+  if (tier === 'outside_dhaka_chattogram') {
+    return DELIVERY_ESTIMATES.outsideDhakaChattogram[kind];
+  }
+  return DELIVERY_ESTIMATES.chattogramDistrict[kind];
+}
+
 export function formatDeliveryTimelineLine(lang: DeliveryLang): string {
   if (lang === 'bn') {
-    return `চট্টগ্রাম জেলা: ${DELIVERY_ESTIMATES.chattogramDistrict.labelBn} | ঢাকা: ${DELIVERY_ESTIMATES.dhaka.labelBn} | সারাদেশে: ${DELIVERY_ESTIMATES.outsideDhakaChattogram.labelBn}`;
+    return `চট্টগ্রাম জেলা: ${DELIVERY_ESTIMATES.chattogramDistrict.readyMade.labelBn} | ঢাকা: ${DELIVERY_ESTIMATES.dhaka.readyMade.labelBn} | ঢাকা ও চট্টগ্রামের বাইরে: ${DELIVERY_ESTIMATES.outsideDhakaChattogram.readyMade.labelBn}`;
   }
-  return `Chattogram District: ${DELIVERY_ESTIMATES.chattogramDistrict.labelEn} | Dhaka: ${DELIVERY_ESTIMATES.dhaka.labelEn} | Nationwide: ${DELIVERY_ESTIMATES.outsideDhakaChattogram.labelEn}`;
+  return `Chattogram District: ${DELIVERY_ESTIMATES.chattogramDistrict.readyMade.labelEn} | Dhaka: ${DELIVERY_ESTIMATES.dhaka.readyMade.labelEn} | Outside Dhaka & Chattogram: ${DELIVERY_ESTIMATES.outsideDhakaChattogram.readyMade.labelEn}`;
+}
+
+export function formatTailoringTimelineLine(lang: DeliveryLang): string {
+  if (lang === 'bn') {
+    return `চট্টগ্রাম জেলা: ${DELIVERY_ESTIMATES.chattogramDistrict.tailoring.labelBn} | ঢাকা: ${DELIVERY_ESTIMATES.dhaka.tailoring.labelBn} | ঢাকা ও চট্টগ্রামের বাইরে: ${DELIVERY_ESTIMATES.outsideDhakaChattogram.tailoring.labelBn}`;
+  }
+  return `Chattogram District: ${DELIVERY_ESTIMATES.chattogramDistrict.tailoring.labelEn} | Dhaka: ${DELIVERY_ESTIMATES.dhaka.tailoring.labelEn} | Outside Dhaka & Chattogram: ${DELIVERY_ESTIMATES.outsideDhakaChattogram.tailoring.labelEn}`;
+}
+
+export function formatProductCardEstimate(lang: DeliveryLang, compact = false): string {
+  if (compact) {
+    return lang === 'bn'
+      ? DELIVERY_ESTIMATES.chattogramDistrict.compactBn
+      : DELIVERY_ESTIMATES.chattogramDistrict.compactEn;
+  }
+  return lang === 'bn'
+    ? DELIVERY_ESTIMATES.chattogramDistrict.readyMade.labelBn
+    : DELIVERY_ESTIMATES.chattogramDistrict.readyMade.labelEn;
+}
+
+export function formatSplitReadyMadeEstimate(lang: DeliveryLang): string {
+  return lang === 'bn'
+    ? DELIVERY_ESTIMATES.chattogramDistrict.readyMade.labelBn
+    : DELIVERY_ESTIMATES.chattogramDistrict.readyMade.labelEn;
+}
+
+export function formatProductSeedDeliveryLine(): string {
+  return formatDeliveryTimelineLine('en');
 }
 
 export interface DeliveryFeeSettingsOverrides {
@@ -243,7 +324,9 @@ export function calculateDeliveryCharge(input: DeliveryChargeInput): DeliveryCha
       : config.outsideDhakaChattogramFee;
 
   const isLocalOwnFabricFree =
-    input.orderType === 'tailoring_own_fabric' && Boolean(input.isInsideLocalZone);
+    input.orderType === 'tailoring_own_fabric' &&
+    input.isInsideLocalZone !== false &&
+    (Boolean(input.isInsideLocalZone) || !input.district || isChattogramDistrict(input.district));
 
   const qualifiesForFreeDelivery =
     config.freeDeliveryAbove !== null && safeSubtotal >= config.freeDeliveryAbove;
@@ -311,11 +394,63 @@ export function getDeliveryTierLabel(tier: DeliveryZoneTier, lang: DeliveryLang)
 }
 
 export const PREFERRED_DELIVERY_DISTRICT_KEY = 'digital_dorji_preferred_delivery_district';
+export const SHARED_CHECKOUT_LOCATION_KEY = 'digital_dorji_shared_checkout_location_v1';
+
+export interface SharedCheckoutLocation {
+  district?: string;
+  thana?: string;
+  area?: string;
+  streetAddress?: string;
+  oxygenZoneId?: string;
+  customerLat?: number | null;
+  customerLng?: number | null;
+  locationSource?: 'none' | 'saved_address' | 'manual_district' | 'map_pin' | 'local_zone' | 'wizard';
+  updatedAt?: number;
+}
+
+export function getStoredCheckoutLocation(): SharedCheckoutLocation | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    const raw = window.localStorage.getItem(SHARED_CHECKOUT_LOCATION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    return parsed as SharedCheckoutLocation;
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredCheckoutLocation(patch: Partial<SharedCheckoutLocation>): void {
+  try {
+    if (typeof window === 'undefined') return;
+    const prev = getStoredCheckoutLocation() || {};
+    const next: SharedCheckoutLocation = {
+      ...prev,
+      ...patch,
+      updatedAt: Date.now(),
+    };
+    window.localStorage.setItem(SHARED_CHECKOUT_LOCATION_KEY, JSON.stringify(next));
+    if (typeof patch.district === 'string') {
+      const trimmed = patch.district.trim();
+      if (trimmed) {
+        window.localStorage.setItem(PREFERRED_DELIVERY_DISTRICT_KEY, trimmed);
+      } else {
+        window.localStorage.removeItem(PREFERRED_DELIVERY_DISTRICT_KEY);
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export function getStoredDeliveryDistrict(): string {
   try {
     if (typeof window === 'undefined') return '';
-    return (window.localStorage.getItem(PREFERRED_DELIVERY_DISTRICT_KEY) || '').trim();
+    const direct = (window.localStorage.getItem(PREFERRED_DELIVERY_DISTRICT_KEY) || '').trim();
+    if (direct) return direct;
+    const shared = getStoredCheckoutLocation();
+    return (shared?.district || '').trim();
   } catch {
     return '';
   }
@@ -325,8 +460,30 @@ export function setStoredDeliveryDistrict(district: string): void {
   try {
     if (typeof window === 'undefined') return;
     const trimmed = district.trim();
+    const prev = getStoredCheckoutLocation() || {};
+    const districtChanged =
+      trimmed &&
+      prev.district &&
+      prev.district.trim().toLowerCase() !== trimmed.toLowerCase();
+
     if (trimmed) {
       window.localStorage.setItem(PREFERRED_DELIVERY_DISTRICT_KEY, trimmed);
+      const next: SharedCheckoutLocation = {
+        ...prev,
+        district: trimmed,
+        ...(districtChanged
+          ? {
+              thana: '',
+              area: '',
+              oxygenZoneId: isChattogramDistrict(trimmed) ? prev.oxygenZoneId || '' : '',
+              customerLat: null,
+              customerLng: null,
+            }
+          : {}),
+        locationSource: 'manual_district',
+        updatedAt: Date.now(),
+      };
+      window.localStorage.setItem(SHARED_CHECKOUT_LOCATION_KEY, JSON.stringify(next));
     } else {
       window.localStorage.removeItem(PREFERRED_DELIVERY_DISTRICT_KEY);
     }
@@ -396,6 +553,7 @@ export interface DeliveryPolicyTextBundle {
   outsideTitle: string;
   outsideDesc: string;
   readyMadeTimelineSentence: string;
+  tailoringTimelineSentence: string;
   freeDeliveryLabel: string;
   freeDeliveryDesc: string;
   tailoringPickupLabel: string;
@@ -417,7 +575,6 @@ export function buildDeliveryPolicyText(
   const ctgFeeStr = formatFeeWithFreeLabel(config.chattogramLocalFee, lang);
   const dhakaFeeStr = formatFeeWithFreeLabel(config.dhakaFee, lang);
   const outsideFeeStr = formatFeeWithFreeLabel(config.outsideDhakaChattogramFee, lang);
-  const pickupFeeStr = formatFeeWithFreeLabel(config.tailoringPickupFee, lang);
   const freeThresholdStr =
     config.freeDeliveryAbove !== null
       ? formatDeliveryMoney(config.freeDeliveryAbove, lang)
@@ -429,23 +586,24 @@ export function buildDeliveryPolicyText(
       ? `${freeThresholdStr} বা তার বেশি অর্ডারে ফ্রি ডেলিভারি`
       : 'সব অর্ডারে নির্ধারিত ডেলিভারি চার্জ প্রযোজ্য';
     const freeDeliveryDesc = freeThresholdStr
-      ? `সারাদেশে যেকোনো জেলায় ${freeThresholdStr} বা তার বেশি অর্ডারে ডেলিভারি চার্জ সম্পূর্ণ ফ্রি (৳০)।`
+      ? `সারাদেশে যেকোনো জেলায় ${freeThresholdStr} বা তার বেশি অর্ডারে কম্বাইন্ড ও স্প্লিট উভয় ডেলিভারি চার্জই সম্পূর্ণ ফ্রি (৳০)।`
       : 'সকল অর্ডারে এলাকা অনুযায়ী নির্ধারিত ডেলিভারি চার্জ প্রযোজ্য।';
     const tailoringPickupLabel = `নিজস্ব কাপড়ে লোকাল ${radiusBn} কি.মি. জোন · ফ্রি (৳০)`;
     const tailoringPickupDesc = `আমাদের লোকাল ${radiusBn} কি.মি. এলাকায় নিজস্ব কাপড়ে কাস্টম সেলাই অর্ডারে কাপড় পিকআপ ও তৈরি পোশাক ডেলিভারি—উভয়ই সম্পূর্ণ ফ্রি (৳০)।`;
 
     const faqAnswer = freeThresholdStr
-      ? `ডেলিভারি চার্জ: চট্টগ্রাম জেলা ${ctgFeeStr}, ঢাকা ${dhakaFeeStr}, এবং ঢাকা ও চট্টগ্রামের বাইরে ${outsideFeeStr}। ${freeThresholdStr} বা তার বেশি অর্ডারে সারাদেশে ফ্রি ডেলিভারি (৳০)। লোকাল ${radiusBn} কি.মি. এলাকায় নিজস্ব কাপড়ে টেইলারিং অর্ডারে পিকআপ ও ডেলিভারি উভয়ই ফ্রি (৳০)। মিক্সড অর্ডারে আলাদা (স্প্লিট) ডেলিভারি নিলে ২য় পার্সেলে ${ctgFeeStr} জোন ফি প্রযোজ্য।`
+      ? `ডেলিভারি চার্জ: চট্টগ্রাম জেলা ${ctgFeeStr}, ঢাকা ${dhakaFeeStr}, এবং ঢাকা ও চট্টগ্রামের বাইরে ${outsideFeeStr}। ${freeThresholdStr} বা তার বেশি অর্ডারে সারাদেশে কম্বাইন্ড ও স্প্লিট উভয় ডেলিভারিই ফ্রি (৳০)। লোকাল ${radiusBn} কি.মি. এলাকায় নিজস্ব কাপড়ে টেইলারিং পার্সেল সবসময় ফ্রি (৳০)।`
       : `ডেলিভারি চার্জ: চট্টগ্রাম জেলা ${ctgFeeStr}, ঢাকা ${dhakaFeeStr}, এবং ঢাকা ও চট্টগ্রামের বাইরে ${outsideFeeStr}। লোকাল ${radiusBn} কি.মি. এলাকায় নিজস্ব কাপড়ে টেইলারিং অর্ডারে পিকআপ ও ডেলিভারি উভয়ই ফ্রি (৳০)।`;
 
     return {
       chattogramTitle: `চট্টগ্রাম জেলা · ${ctgFeeStr}`,
-      chattogramDesc: `চট্টগ্রাম জেলা জুড়ে দ্রুত হোম ডেলিভারি (${DELIVERY_ESTIMATES.chattogramDistrict.labelBn})।`,
+      chattogramDesc: `চট্টগ্রাম জেলা জুড়ে দ্রুত হোম ডেলিভারি (রেডিমেড: ${DELIVERY_ESTIMATES.chattogramDistrict.readyMade.labelBn} · টেইলারিং: ${DELIVERY_ESTIMATES.chattogramDistrict.tailoring.labelBn})।`,
       dhakaTitle: `ঢাকা · ${dhakaFeeStr}`,
-      dhakaDesc: `ঢাকা জেলা ও মহানগর জুড়ে নির্ভরযোগ্য হোম ডেলিভারি (${DELIVERY_ESTIMATES.dhaka.labelBn})।`,
+      dhakaDesc: `ঢাকা জেলা ও মহানগর জুড়ে নির্ভরযোগ্য হোম ডেলিভারি (রেডিমেড: ${DELIVERY_ESTIMATES.dhaka.readyMade.labelBn} · টেইলারিং: ${DELIVERY_ESTIMATES.dhaka.tailoring.labelBn})।`,
       outsideTitle: `ঢাকা ও চট্টগ্রামের বাইরে · ${outsideFeeStr}`,
-      outsideDesc: `বাংলাদেশের বাকি সব জেলায় কুরিয়ারের মাধ্যমে নিরাপদ হোম ডেলিভারি (${DELIVERY_ESTIMATES.outsideDhakaChattogram.labelBn})।`,
-      readyMadeTimelineSentence: `চট্টগ্রাম জেলায় ${DELIVERY_ESTIMATES.chattogramDistrict.labelBn}, ঢাকায় ${DELIVERY_ESTIMATES.dhaka.labelBn} এবং ঢাকা ও চট্টগ্রামের বাইরে ${DELIVERY_ESTIMATES.outsideDhakaChattogram.labelBn} সময়ের মধ্যে কুরিয়ারে ডেলিভারি করা হয়।`,
+      outsideDesc: `বাংলাদেশের বাকি সব জেলায় কুরিয়ারের মাধ্যমে নিরাপদ হোম ডেলিভারি (রেডিমেড: ${DELIVERY_ESTIMATES.outsideDhakaChattogram.readyMade.labelBn} · টেইলারিং: ${DELIVERY_ESTIMATES.outsideDhakaChattogram.tailoring.labelBn})।`,
+      readyMadeTimelineSentence: `চট্টগ্রাম জেলায় ${DELIVERY_ESTIMATES.chattogramDistrict.readyMade.labelBn}, ঢাকায় ${DELIVERY_ESTIMATES.dhaka.readyMade.labelBn} এবং ঢাকা ও চট্টগ্রামের বাইরে ${DELIVERY_ESTIMATES.outsideDhakaChattogram.readyMade.labelBn} সময়ের মধ্যে ডেলিভারি করা হয়।`,
+      tailoringTimelineSentence: `কাস্টম টেইলারিং (সেলাই ও ডেলিভারি): চট্টগ্রাম জেলায় ${DELIVERY_ESTIMATES.chattogramDistrict.tailoring.labelBn}, ঢাকায় ${DELIVERY_ESTIMATES.dhaka.tailoring.labelBn} এবং ঢাকা ও চট্টগ্রামের বাইরে ${DELIVERY_ESTIMATES.outsideDhakaChattogram.tailoring.labelBn}।`,
       freeDeliveryLabel,
       freeDeliveryDesc,
       tailoringPickupLabel,
@@ -459,23 +617,24 @@ export function buildDeliveryPolicyText(
     ? `Free Delivery on Orders ${freeThresholdStr}+`
     : 'Standard Delivery Charges Apply';
   const freeDeliveryDesc = freeThresholdStr
-    ? `Orders of ${freeThresholdStr} or more automatically qualify for FREE (৳0) delivery nationwide.`
+    ? `Orders of ${freeThresholdStr} or more automatically qualify for FREE (৳0) delivery nationwide — for both combined and split delivery.`
     : 'Standard district-based delivery rates apply to all orders.';
   const tailoringPickupLabel = `Own-Fabric ${radiusKm}km Local Zone · FREE (৳0)`;
   const tailoringPickupDesc = `For own-fabric custom tailoring orders inside our ${radiusKm}km local service zone, both doorstep fabric pickup and finished garment delivery are FREE (৳0).`;
 
   const faqAnswer = freeThresholdStr
-    ? `Delivery charges are ${ctgFeeStr} in Chattogram District, ${dhakaFeeStr} in Dhaka, and ${outsideFeeStr} outside Dhaka & Chattogram. Orders of ${freeThresholdStr} or more get FREE (৳0) delivery nationwide. For own-fabric tailoring inside our ${radiusKm}km local zone, both pickup and delivery are FREE (৳0). On mixed orders, choosing split delivery charges the second parcel at the zone fee (${ctgFeeStr} in Chattogram District).`
+    ? `Delivery charges are ${ctgFeeStr} in Chattogram District, ${dhakaFeeStr} in Dhaka, and ${outsideFeeStr} outside Dhaka & Chattogram. Orders of ${freeThresholdStr} or more get FREE (৳0) delivery nationwide for both combined and split delivery. For own-fabric tailoring inside our ${radiusKm}km local zone, both pickup and delivery are always FREE (৳0).`
     : `Delivery charges are ${ctgFeeStr} in Chattogram District, ${dhakaFeeStr} in Dhaka, and ${outsideFeeStr} outside Dhaka & Chattogram. For own-fabric tailoring inside our ${radiusKm}km local zone, both pickup and delivery are FREE (৳0).`;
 
   return {
     chattogramTitle: `Chattogram District · ${ctgFeeStr}`,
-    chattogramDesc: `Fast doorstep delivery across Chattogram District (${DELIVERY_ESTIMATES.chattogramDistrict.labelEn}).`,
+    chattogramDesc: `Fast doorstep delivery across Chattogram District (Ready-Made: ${DELIVERY_ESTIMATES.chattogramDistrict.readyMade.labelEn} · Tailoring: ${DELIVERY_ESTIMATES.chattogramDistrict.tailoring.labelEn}).`,
     dhakaTitle: `Dhaka · ${dhakaFeeStr}`,
-    dhakaDesc: `Reliable doorstep delivery across Dhaka city & district (${DELIVERY_ESTIMATES.dhaka.labelEn}).`,
+    dhakaDesc: `Reliable doorstep delivery across Dhaka city & district (Ready-Made: ${DELIVERY_ESTIMATES.dhaka.readyMade.labelEn} · Tailoring: ${DELIVERY_ESTIMATES.dhaka.tailoring.labelEn}).`,
     outsideTitle: `Outside Dhaka & Chattogram · ${outsideFeeStr}`,
-    outsideDesc: `Nationwide courier home delivery across all remaining districts of Bangladesh (${DELIVERY_ESTIMATES.outsideDhakaChattogram.labelEn}).`,
-    readyMadeTimelineSentence: `Dispatched promptly for Chattogram District delivery (${DELIVERY_ESTIMATES.chattogramDistrict.labelEn}), Dhaka delivery (${DELIVERY_ESTIMATES.dhaka.labelEn}), or nationwide courier (${DELIVERY_ESTIMATES.outsideDhakaChattogram.labelEn}).`,
+    outsideDesc: `Nationwide courier home delivery across all remaining districts of Bangladesh (Ready-Made: ${DELIVERY_ESTIMATES.outsideDhakaChattogram.readyMade.labelEn} · Tailoring: ${DELIVERY_ESTIMATES.outsideDhakaChattogram.tailoring.labelEn}).`,
+    readyMadeTimelineSentence: `Chattogram District: ${DELIVERY_ESTIMATES.chattogramDistrict.readyMade.labelEn}, Dhaka: ${DELIVERY_ESTIMATES.dhaka.readyMade.labelEn}, Outside Dhaka & Chattogram: ${DELIVERY_ESTIMATES.outsideDhakaChattogram.readyMade.labelEn}.`,
+    tailoringTimelineSentence: `Custom tailoring (stitching & delivery): Chattogram District ${DELIVERY_ESTIMATES.chattogramDistrict.tailoring.labelEn}, Dhaka ${DELIVERY_ESTIMATES.dhaka.tailoring.labelEn}, Outside Dhaka & Chattogram ${DELIVERY_ESTIMATES.outsideDhakaChattogram.tailoring.labelEn}.`,
     freeDeliveryLabel,
     freeDeliveryDesc,
     tailoringPickupLabel,

@@ -74,8 +74,8 @@ export const FaqPage: React.FC = () => {
         category: 'ordering',
         questionEn: 'Can I order ready-made clothes and custom tailoring together?',
         questionBn: 'আমি কি রেডিমেড পোশাক এবং কাস্টম টেইলারিং একসাথে অর্ডার করতে পারব?',
-        answerEn: `${policiesEn.splitDeliveryFull} Ready-made items typically dispatch in 1–2 business days in Chattogram or 2–4 business days in Dhaka, while custom tailoring follows its crafting timeline.`,
-        answerBn: `${policiesBn.splitDeliveryFull} রেডিমেড পণ্য সাধারণত চট্টগ্রামে ১–২ কর্মদিবস এবং ঢাকায় ২–৪ কর্মদিবসে ডেলিভারি হয়, আর কাস্টম টেইলারিং নির্ধারিত সেলাই সময় অনুযায়ী তৈরি হয়।`,
+        answerEn: `${policiesEn.splitDeliveryFull} Ready-made: ${deliveryTextEn.readyMadeTimelineSentence} Custom tailoring: ${deliveryTextEn.tailoringTimelineSentence}`,
+        answerBn: `${policiesBn.splitDeliveryFull} রেডিমেড: ${deliveryTextBn.readyMadeTimelineSentence} কাস্টম টেইলারিং: ${deliveryTextBn.tailoringTimelineSentence}`,
       },
       {
         id: 'delivery-fees',

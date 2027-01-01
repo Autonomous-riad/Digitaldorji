@@ -117,10 +117,10 @@ export const ShippingPolicy: React.FC = () => {
             <ul className="list-disc pl-5 space-y-1 lg:space-y-2">
               <li>
                 <strong>{t('Custom Tailoring:', 'কাস্টম টেইলারিং:')}</strong>{' '}
-                {t(
-                  `Standard stitching and finishing takes ${f.standardDays} days from fabric receipt at our workshop (${f.contact.workshopAddressEn}).`,
-                  `আমাদের ওয়ার্কশপে (${f.contact.workshopAddressBn}) কাপড় পৌঁছানোর পর সাধারণত ${toBanglaNumber(f.standardDays)} দিনে তৈরি পোশাক ডেলিভারি প্রস্তুত হয়।`
-                )}
+                {deliveryPolicy.tailoringTimelineSentence}{' '}
+                <span className="text-purple-950/70">
+                  ({t(`Workshop: ${f.contact.workshopAddressEn}`, `ওয়ার্কশপ: ${f.contact.workshopAddressBn}`)})
+                </span>
               </li>
               <li>
                 <strong>{t('Own-Fabric 3km Local Zone:', 'নিজস্ব কাপড় (লোকাল ৩ কি.মি. জোন):')}</strong>{' '}

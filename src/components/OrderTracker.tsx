@@ -34,6 +34,7 @@ import {
 import { CancelOrderModal } from './common/CancelOrderModal';
 import { RequestAlterationModal } from './common/RequestAlterationModal';
 import { resolveShopContact } from '../config/contactInfo';
+import { formatSplitReadyMadeEstimate } from '../config/deliveryFees';
 import { consumePendingTrackContext } from '../utils/trackingNavigation';
 import { toast } from 'sonner';
 import {
@@ -642,9 +643,32 @@ export const OrderTracker: React.FC = () => {
     currentOrder?.referenceClothDetails?.pickupMode !== 'photo_only' &&
     !currentOrder?.referenceClothDetails?.usePhotoAndDimensionsOnly;
 
+  const combinedHasOwnFabricOrSamplePickup =
+    resolvedOrderType === 'combined_order' &&
+    (Boolean(currentOrder?.pickupSchedule) ||
+      (Array.isArray(currentOrder?.items) &&
+        currentOrder.items.some((i: any) => {
+          const td = i.tailor_details;
+          if (!td) return false;
+          const isOwn =
+            td.fabricSource === 'customer_provided' ||
+            td.fabricSource === 'customer_own' ||
+            td.fabric_source === 'customer_provided';
+          const isSample =
+            td.measurementMethod === 'reference_sample' &&
+            td.referenceClothDetails?.pickupMode !== 'photo_only' &&
+            !td.referenceClothDetails?.usePhotoAndDimensionsOnly;
+          return Boolean(isOwn || isSample);
+        })) ||
+      (Array.isArray(currentOrder?.childTailoringOrders) &&
+        currentOrder.childTailoringOrders.some(
+          (c) => c.fabricSource === 'customer_provided' || c.orderType === 'custom_own_fabric'
+        )));
+
   const hasPickupStages =
     resolvedOrderType === 'custom_own_fabric' ||
-    (resolvedOrderType === 'fabric_and_tailoring' && needsSampleRunnerPickup);
+    (resolvedOrderType === 'fabric_and_tailoring' && needsSampleRunnerPickup) ||
+    combinedHasOwnFabricOrSamplePickup;
 
   const isSampleOnlyPickup =
     resolvedOrderType === 'fabric_and_tailoring' && needsSampleRunnerPickup;
@@ -709,24 +733,36 @@ export const OrderTracker: React.FC = () => {
     {
       stage: 'fabric_received_at_shop',
       labelEn:
-        resolvedOrderType === 'ready_made' || resolvedOrderType === 'combined_order'
+        resolvedOrderType === 'ready_made'
           ? 'Order Confirmed & Stock Reserved'
+          : resolvedOrderType === 'combined_order'
+          ? combinedHasOwnFabricOrSamplePickup
+            ? 'Fabric Picked Up & Order Confirmed'
+            : 'Order Confirmed & Fabric Allocated'
           : isSampleOnlyPickup
           ? 'Sample Garment Received at Workshop'
           : 'Fabric Received at Workshop',
       labelBn:
-        resolvedOrderType === 'ready_made' || resolvedOrderType === 'combined_order'
+        resolvedOrderType === 'ready_made'
           ? 'অর্ডার নিশ্চিত ও স্টক সংরক্ষিত'
+          : resolvedOrderType === 'combined_order'
+          ? combinedHasOwnFabricOrSamplePickup
+            ? 'কাপড় সংগ্রহ ও অর্ডার নিশ্চিত'
+            : 'অর্ডার নিশ্চিত ও কাপড় বরাদ্দ'
           : isSampleOnlyPickup
           ? 'মাপের পোশাক কারখানায় পৌঁছেছে'
           : 'কাপড় কারখানায় পৌঁছেছে',
       descEn:
-        resolvedOrderType === 'ready_made' || resolvedOrderType === 'combined_order'
+        resolvedOrderType === 'ready_made'
           ? 'Order verified, stock reserved, and queued for preparation'
+          : resolvedOrderType === 'combined_order'
+          ? 'Ready-made stock reserved and custom tailoring received at workshop'
           : 'Received, inspected, and tagged with your order number at our workshop',
       descBn:
-        resolvedOrderType === 'ready_made' || resolvedOrderType === 'combined_order'
+        resolvedOrderType === 'ready_made'
           ? 'অর্ডার যাচাই করে স্টক সংরক্ষণ ও প্রস্তুতি শুরু করা হয়েছে'
+          : resolvedOrderType === 'combined_order'
+          ? 'রেডিমেড স্টক সংরক্ষিত হয়েছে এবং টেইলারিং অংশ কারখানায় প্রক্রিয়াধীন'
           : 'যাচাই করে আমাদের কারখানায় আপনার অর্ডার ট্যাগ লাগানো হয়েছে',
       icon: Package,
     },
@@ -825,13 +861,14 @@ export const OrderTracker: React.FC = () => {
   ];
 
   const stagesMeta =
-    resolvedOrderType === 'ready_made' || resolvedOrderType === 'combined_order'
+    resolvedOrderType === 'ready_made'
       ? allStagesMeta.filter((s) =>
           ['fabric_received_at_shop', 'quality_and_ironing', 'out_for_delivery', 'delivered'].includes(
             s.stage
           )
         )
-      : resolvedOrderType === 'fabric_and_tailoring' && !hasPickupStages
+      : (resolvedOrderType === 'fabric_and_tailoring' || resolvedOrderType === 'combined_order') &&
+        !hasPickupStages
       ? allStagesMeta.filter((s) =>
           [
             'fabric_received_at_shop',
@@ -863,10 +900,37 @@ export const OrderTracker: React.FC = () => {
       isOrderAdvanceVerificationPending) &&
     (!normalizedCurrentStage || normalizedCurrentStage === 'order_placed');
 
+  // For combined orders, merge child workshop pickup/production progress into the main timeline
+  // when parent is still at initial confirmed/received state so the customer sees live tailoring progress.
+  const effectiveDisplayStage: OrderStage | null = (() => {
+    if (!currentOrder || isCancelledOrder || isPaymentPendingOrder) return null;
+    if (
+      resolvedOrderType === 'combined_order' &&
+      Array.isArray(currentOrder.childTailoringOrders) &&
+      currentOrder.childTailoringOrders.length > 0 &&
+      (!normalizedCurrentStage ||
+        normalizedCurrentStage === 'order_placed' ||
+        normalizedCurrentStage === 'fabric_received_at_shop')
+    ) {
+      const childStages = currentOrder.childTailoringOrders
+        .map((c) => normalizeCanonicalStage(c.currentStage))
+        .filter((st) => st !== 'cancelled');
+      const childIndices = childStages
+        .map((st) => stageKeys.indexOf(st as OrderStage))
+        .filter((idx) => idx >= 0);
+      if (childIndices.length > 0) {
+        // Pick the earliest active child stage so we never prematurely claim completion before pickup/production
+        const mergedIdx = Math.min(...childIndices);
+        return stageKeys[mergedIdx];
+      }
+    }
+    return normalizedCurrentStage as OrderStage;
+  })();
+
   const rawStageIndex =
-    !currentOrder || isCancelledOrder || isPaymentPendingOrder
+    !currentOrder || isCancelledOrder || isPaymentPendingOrder || !effectiveDisplayStage
       ? -1
-      : stageKeys.indexOf(normalizedCurrentStage as OrderStage);
+      : stageKeys.indexOf(effectiveDisplayStage);
   const currentStageIndex =
     rawStageIndex >= 0
       ? rawStageIndex
@@ -2059,12 +2123,12 @@ export const OrderTracker: React.FC = () => {
                       <p className="text-xs text-[#434C5E] bg-[#F6F4EF] border border-[#DCE0E6] rounded-xl px-3 py-2 leading-relaxed">
                         {hasAccessoriesItems && !hasClothesItems
                           ? t(
-                              'Your other items ship first (1–2 days). Your custom tailored items will be delivered as soon as workshop stitching finishes.',
-                              'আপনার অন্যান্য পণ্য আগে (১–২ দিনে) ডেলিভারি হবে এবং সেলাই করা পোশাক ওয়ার্কশপের কাজ শেষ হলে পাঠানো হবে।'
+                              `Your other items ship first (${formatSplitReadyMadeEstimate('en')}). Your custom tailored items will be delivered as soon as workshop stitching finishes.`,
+                              `আপনার অন্যান্য পণ্য আগে (${formatSplitReadyMadeEstimate('bn')}) ডেলিভারি হবে এবং সেলাই করা পোশাক ওয়ার্কশপের কাজ শেষ হলে পাঠানো হবে।`
                             )
                           : t(
-                              'Your ready items ship first (1–2 days). Your custom tailored items will be delivered as soon as workshop stitching finishes.',
-                              'আপনার রেডিমেড আইটেম আগে (১–২ দিনে) ডেলিভারি হবে এবং সেলাই করা পোশাক ওয়ার্কশপের কাজ শেষ হলে পাঠানো হবে।'
+                              `Your ready items ship first (${formatSplitReadyMadeEstimate('en')}). Your custom tailored items will be delivered as soon as workshop stitching finishes.`,
+                              `আপনার রেডিমেড আইটেম আগে (${formatSplitReadyMadeEstimate('bn')}) ডেলিভারি হবে এবং সেলাই করা পোশাক ওয়ার্কশপের কাজ শেষ হলে পাঠানো হবে।`
                             )}
                       </p>
                     )}
@@ -2156,7 +2220,18 @@ export const OrderTracker: React.FC = () => {
                             </div>
 
                             <div className="sm:text-right shrink-0 pl-14 sm:pl-0">
-                              {isPaymentPendingOrder ? (
+                              {isCancelledOrder ? (
+                                <div className="space-y-0.5">
+                                  <p className="text-xs font-bold text-[#991B1B]">
+                                    {t('Cancelled', 'বাতিল')}
+                                  </p>
+                                  {matchedChild?.orderNumber && (
+                                    <p className="text-xs font-mono text-[#434C5E]">
+                                      {matchedChild.orderNumber}
+                                    </p>
+                                  )}
+                                </div>
+                              ) : isPaymentPendingOrder ? (
                                 <p className="text-xs font-semibold text-[#92400E]">
                                   {isOrderAdvanceVerificationPending
                                     ? t('Verification Pending', 'যাচাই বাকি')

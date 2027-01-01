@@ -163,7 +163,7 @@ export function buildDefaultPolicyContent(
           `4. ${shippingTextEn.freeDeliveryLabel}: ${shippingTextEn.freeDeliveryDesc}`,
           `5. ${shippingTextEn.tailoringPickupLabel}: ${unifiedEn.ownFabricLocalZoneFull} (${f.zoneListEn}).`,
           `6. Mixed & Split Delivery: ${unifiedEn.splitDeliveryFull}`,
-          `7. Turnaround & Handover: Custom tailoring typically takes ${f.standardDays} days after fabric confirmation. Your fabric is tagged securely upon pickup, and live order updates are shared via your tracking page and WhatsApp (${f.whatsapp}).`,
+          `7. Turnaround & Handover: ${shippingTextEn.tailoringTimelineSentence} Your fabric is tagged securely upon pickup, and live order updates are shared via your tracking page and WhatsApp (${f.whatsapp}).`,
         ].join('\n\n'),
         bodyBn: [
           `১. ${shippingTextBn.chattogramTitle}: ${shippingTextBn.chattogramDesc}`,
@@ -172,7 +172,7 @@ export function buildDefaultPolicyContent(
           `৪. ${shippingTextBn.freeDeliveryLabel}: ${shippingTextBn.freeDeliveryDesc}`,
           `৫. ${shippingTextBn.tailoringPickupLabel}: ${unifiedBn.ownFabricLocalZoneFull} (${f.zoneListBn})।`,
           `৬. মিক্সড ও স্প্লিট ডেলিভারি: ${unifiedBn.splitDeliveryFull}`,
-          `৭. ডেলিভারি সময় ও নিরাপত্তা: কাপড় নিশ্চিত হওয়ার পর সাধারণত ${toBanglaNumber(f.standardDays)} দিনে কাস্টম পোশাক প্রস্তুত হয়। প্রতিটি ধাপের আপডেট অর্ডার ট্র্যাকিং পেজ ও হোয়াটসঅ্যাপে (${f.whatsapp}) জানানো হয়।`,
+          `৭. ডেলিভারি সময় ও নিরাপত্তা: ${shippingTextBn.tailoringTimelineSentence} প্রতিটি ধাপের আপডেট অর্ডার ট্র্যাকিং পেজ ও হোয়াটসঅ্যাপে (${f.whatsapp}) জানানো হয়।`,
         ].join('\n\n'),
       };
 

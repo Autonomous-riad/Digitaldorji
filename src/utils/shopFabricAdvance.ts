@@ -71,6 +71,8 @@ export interface DivisionAdvanceBreakdownItem {
   percent: number;
   fixedAmount: number;
   divisionSubtotal: number;
+  /** Portion of delivery fee attributed to this division's advance base */
+  deliveryShare?: number;
   advanceContribution: number;
   usesDeliveryCharge: boolean;
 }
@@ -82,6 +84,8 @@ export interface ShopFabricAdvanceCalculation {
   percent: number;
   fixedAmount: number;
   deliveryFee: number;
+  /** Portion of delivery fee attributable to shop-fabric tailoring */
+  shopDeliveryShare: number;
   deliveryChargeIncluded: boolean;
   deliveryChargeAdvanceAmount: number;
   freeDeliveryWaivedAdvance: boolean;
@@ -503,6 +507,7 @@ export function calculateDirectShopFabricAdvance(params: {
           percent: rule.percent,
           fixedAmount: rule.fixedAmount,
           divisionSubtotal: grandTotal,
+          deliveryShare: deliveryFee,
           advanceContribution: rule.mode === 'delivery_charge' ? 0 : advanceAmount,
           usesDeliveryCharge: rule.mode === 'delivery_charge',
         },
@@ -531,6 +536,7 @@ export function calculateDirectShopFabricAdvance(params: {
     percent: rule.percent,
     fixedAmount: rule.fixedAmount,
     deliveryFee,
+    shopDeliveryShare: isShopFabric ? deliveryFee : 0,
     deliveryChargeIncluded,
     deliveryChargeAdvanceAmount,
     freeDeliveryWaivedAdvance,
@@ -565,6 +571,8 @@ export function calculateCartShopFabricAdvance(params: {
   grandTotal: number;
   discount?: number;
   deliveryFee?: number;
+  /** Optional explicit per-division delivery share (e.g., split-delivery parcel fee) */
+  divisionDeliveryShare?: Partial<Record<AdvanceRuleDivision, number>>;
   settings?: ShopFabricAdvanceSettingsLike | null;
   isCodAllowedInDistrict: boolean;
 }): ShopFabricAdvanceCalculation {
@@ -624,6 +632,24 @@ export function calculateCartShopFabricAdvance(params: {
   const totalPresentGroups = presentDivisions.length + (hasOwnFabricTailoring ? 1 : 0);
   const isMixedCart = totalPresentGroups > 1;
 
+  const resolveDivisionDeliveryShare = (div: AdvanceRuleDivision): number => {
+    const explicit = params.divisionDeliveryShare?.[div];
+    if (typeof explicit === 'number' && Number.isFinite(explicit)) {
+      return Math.max(0, Math.round(explicit));
+    }
+    if (!isMixedCart) {
+      return deliveryFee;
+    }
+    if (deliveryFee <= 0 || allItemsGross <= 0) {
+      return 0;
+    }
+    return Math.round((deliveryFee * grossByDivision[div]) / allItemsGross);
+  };
+
+  const shopDeliveryShare = presentMap.shopFabric
+    ? resolveDivisionDeliveryShare('shopFabric')
+    : 0;
+
   const enabledPresentDivisions = presentDivisions.filter((d) => rules[d].enabled);
 
   let rawItemAdvance = 0;
@@ -640,6 +666,7 @@ export function calculateCartShopFabricAdvance(params: {
       const propDiscount =
         allItemsGross > 0 ? Math.round((discount * divGross) / allItemsGross) : 0;
       const divNetSubtotal = Math.max(0, Math.round(divGross - propDiscount));
+      const divDeliveryShare = resolveDivisionDeliveryShare(div);
 
       if (rule.mode === 'delivery_charge') {
         deliveryChargeRequested = true;
@@ -652,6 +679,7 @@ export function calculateCartShopFabricAdvance(params: {
             percent: rule.percent,
             fixedAmount: rule.fixedAmount,
             divisionSubtotal: divNetSubtotal,
+            deliveryShare: divDeliveryShare,
             advanceContribution: 0,
             usesDeliveryCharge: true,
           });
@@ -660,7 +688,7 @@ export function calculateCartShopFabricAdvance(params: {
         const contrib = Math.min(grandTotal, rule.fixedAmount);
         if (contrib > 0) {
           rawItemAdvance += contrib;
-          advanceBaseAmount += divNetSubtotal;
+          advanceBaseAmount += divNetSubtotal + divDeliveryShare;
           activeModes.add('fixed');
           triggeredDivisions.push(div);
           breakdown.push({
@@ -669,14 +697,16 @@ export function calculateCartShopFabricAdvance(params: {
             percent: rule.percent,
             fixedAmount: rule.fixedAmount,
             divisionSubtotal: divNetSubtotal,
+            deliveryShare: divDeliveryShare,
             advanceContribution: contrib,
             usesDeliveryCharge: false,
           });
         }
       } else {
-        // percentage mode: for a single-division pure cart, apply % to grandTotal (including delivery);
-        // for a mixed cart, apply % strictly to that division's post-discount subtotal.
-        const base = !isMixedCart ? grandTotal : divNetSubtotal;
+        // Unified percentage base rule across BOTH pure shop-fabric AND mixed carts:
+        // configured % of (that division's post-discount items + its delivery share).
+        // Ready-made / accessory items are NEVER included in the shop-fabric advance base.
+        const base = Math.min(grandTotal, divNetSubtotal + divDeliveryShare);
         const contrib = Math.min(grandTotal, Math.round((base * rule.percent) / 100));
         if (contrib > 0) {
           rawItemAdvance += contrib;
@@ -689,6 +719,7 @@ export function calculateCartShopFabricAdvance(params: {
             percent: rule.percent,
             fixedAmount: rule.fixedAmount,
             divisionSubtotal: base,
+            deliveryShare: divDeliveryShare,
             advanceContribution: contrib,
             usesDeliveryCharge: false,
           });
@@ -765,6 +796,7 @@ export function calculateCartShopFabricAdvance(params: {
     percent: primaryRule.percent,
     fixedAmount: primaryRule.fixedAmount,
     deliveryFee,
+    shopDeliveryShare,
     deliveryChargeIncluded,
     deliveryChargeAdvanceAmount,
     freeDeliveryWaivedAdvance,

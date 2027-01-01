@@ -1437,9 +1437,14 @@ function handleTrackOrder(req: AuthenticatedRequest, res: Response) {
         return resolvedDept ? { ...item, department: resolvedDept } : item;
       });
 
+      const parentRMCanonical = resolveCanonicalOrderState(matchedRM, true);
       const childWorkshopOrders = orders
-        .filter(o => o.parentCartOrderNumber === matchedRM.order_number)
-        .map(o => ({
+        .filter(
+          (o) =>
+            o.parentCartOrderNumber === matchedRM.order_number ||
+            String(o.orderNumber || '').startsWith(`${matchedRM.order_number}-T`)
+        )
+        .map((o) => ({
           id: o.id,
           orderNumber: o.orderNumber,
           orderType: o.orderType || (o.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric'),
@@ -1448,9 +1453,9 @@ function handleTrackOrder(req: AuthenticatedRequest, res: Response) {
           garmentImage: o.garment?.image || '/images/garments/panjabi-kurta.jpg',
           fabricSource: (o.fabricDetails?.fabricSource === 'shop_fabric' ? 'shop_fabric' : 'customer_provided') as 'shop_fabric' | 'customer_provided',
           fabricName: o.fabricDetails?.fabricType,
-          currentStage: o.currentStage || 'fabric_received_at_shop',
+          currentStage: parentRMCanonical.isCancelled ? 'cancelled' : (o.currentStage || 'fabric_received_at_shop'),
           estimatedDeliveryDate: o.estimatedDeliveryDate,
-          grandTotal: Number(o.grandTotal || 0)
+          grandTotal: Number(o.grandTotal || 0),
         }));
 
       const nonTailoredItems = enrichedItems.filter(

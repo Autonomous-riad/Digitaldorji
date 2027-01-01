@@ -747,6 +747,12 @@ export function resolveDeliveryPricing(input: DeliveryPricingInput): DeliveryPri
     enabledZones
   );
 
+  const isExplicitlyOutsideLocal =
+    input.freePickupZoneId === '__outside_local__' ||
+    input.oxygenZoneId === '__outside_local__' ||
+    (Boolean(input.district && input.district.trim()) &&
+      !isChattogramDistrictValue(input.district));
+
   let isInsideLocalZone = false;
   let matchedZone: FreePickupZone | undefined;
   let distanceKm: number | null = mapEval.distanceKm;
@@ -770,6 +776,13 @@ export function resolveDeliveryPricing(input: DeliveryPricingInput): DeliveryPri
       if (typeof matchedZone.approxDistanceKm === 'number') {
         distanceKm = matchedZone.approxDistanceKm;
       }
+    } else if (
+      input.orderType === 'tailoring_own_fabric' &&
+      !isExplicitlyOutsideLocal
+    ) {
+      // Own-fabric tailoring is only offered inside the 3km local service zone,
+      // so in-radius delivery is FREE by default without requiring an extra tick.
+      isInsideLocalZone = true;
     }
   }
 
@@ -831,6 +844,7 @@ export interface CartTotalsSummaryInput {
   customerLng?: number | null;
   orderType?: DeliveryOrderType;
   needsTailoringPickup?: boolean;
+  isInsideLocalZone?: boolean;
   settings?: DeliveryPricingInput['settings'];
 }
 
@@ -866,6 +880,44 @@ export function calculateCartTotalsSummary(
   const remainingForFreeDelivery =
     freeThreshold === null ? null : Math.max(0, freeThreshold - safeSubtotal);
 
+  // Own-fabric tailoring inside the 3km local zone is FREE by default on every surface
+  // (Cart Drawer, Wizard, Checkout, Tracking) without requiring any checkbox tick.
+  const isExplicitlyOutsideOwnFabric =
+    input.isInsideLocalZone === false ||
+    input.freePickupZoneId === '__outside_local__' ||
+    input.oxygenZoneId === '__outside_local__' ||
+    (Boolean(input.district && input.district.trim()) &&
+      !isChattogramDistrictValue(input.district));
+
+  if (input.orderType === 'tailoring_own_fabric' && !isExplicitlyOutsideOwnFabric) {
+    const pricing = resolveDeliveryPricing({
+      district: input.district || 'Chattogram',
+      thana: input.thana,
+      area: input.area,
+      freePickupZoneId: input.freePickupZoneId,
+      oxygenZoneId: input.oxygenZoneId,
+      customerLat: input.customerLat,
+      customerLng: input.customerLng,
+      orderSubtotal: safeSubtotal,
+      orderType: 'tailoring_own_fabric',
+      needsTailoringPickup: input.needsTailoringPickup,
+      settings: input.settings,
+    });
+    const fee = pricing.fee + safeSplitExtra;
+    return {
+      subtotal: safeSubtotal,
+      discount: safeDiscount,
+      deliveryFee: fee,
+      pickupFee: pricing.pickupFee,
+      isFreeDelivery: fee === 0,
+      calculatedAtCheckout: false,
+      freeDeliveryThreshold: freeThreshold,
+      remainingForFreeDelivery: fee === 0 ? 0 : remainingForFreeDelivery,
+      total: Math.max(0, safeSubtotal - safeDiscount + fee),
+      pricing,
+    };
+  }
+
   const hasExplicitLocation = Boolean(
     (input.district && input.district.trim()) ||
       (typeof input.customerLat === 'number' &&
@@ -876,7 +928,7 @@ export function calculateCartTotalsSummary(
       (input.oxygenZoneId && input.oxygenZoneId !== '__outside_local__')
   );
 
-  // Universal free delivery when threshold is configured and met
+  // Universal free delivery when threshold is configured and met (applies to BOTH combined and split!)
   if (freeThreshold !== null && safeSubtotal >= freeThreshold) {
     const pricing = hasExplicitLocation
       ? resolveDeliveryPricing({
@@ -902,7 +954,7 @@ export function calculateCartTotalsSummary(
       settings: input.settings,
     });
 
-    const fee = pickupCalc.pickupFee + safeSplitExtra;
+    const fee = pickupCalc.pickupFee;
     return {
       subtotal: safeSubtotal,
       discount: safeDiscount,
@@ -995,20 +1047,48 @@ export interface MixedDeliverySplitPolicyInput {
   isChattogramDistrict: boolean;
   requestedPreference?: 'combined' | 'split';
   chattogramDistrictFee?: number;
+  /** Order subtotal (items + customization, before coupon discount) for free-delivery threshold */
+  orderSubtotal?: number;
+  /** Active free-delivery threshold (defaults to DELIVERY_FEE_CONFIG.freeDeliveryAbove = 3000; pass null if disabled) */
+  freeDeliveryAbove?: number | null;
+  /** Base delivery fee for the selected zone (defaults to chattogramDistrictFee when in Chattogram) */
+  baseZoneFee?: number;
+  /** True when the tailoring parcel contains own-fabric tailoring */
+  hasOwnFabricTailoring?: boolean;
+  /** True when the tailoring parcel contains shop-fabric tailoring */
+  hasShopFabricTailoring?: boolean;
 }
 
 export interface MixedDeliverySplitPolicyResult {
   canSplitReadyMadeFirst: boolean;
   effectivePreference: 'combined' | 'split';
+  /** True when subtotal >= freeDeliveryAbove -> BOTH combined and split delivery are FREE (৳0) */
+  freeByThreshold: boolean;
+  /** Delivery charge for the ready-made / accessories parcel when split */
+  readyMadeParcelFee: number;
+  /** Delivery charge for the custom tailoring parcel when split (৳0 if freeByThreshold OR in-radius own-fabric only) */
+  tailoringParcelFee: number;
+  /** True when the tailoring parcel is FREE because it is own-fabric tailoring inside the 3km local zone */
+  tailoringParcelIsOwnFabricFree: boolean;
+  /** Total delivery charge if Combined Delivery is chosen */
+  combinedDeliveryFee: number;
+  /** Total delivery charge if Split Delivery is chosen */
+  splitDeliveryFee: number;
+  /** Difference between Split and Combined delivery fees (for UI comparison before choosing) */
+  splitDeltaFee: number;
+  /** Additional fee over combinedDeliveryFee for the currently selected effectivePreference */
   extraSplitFee: number;
+  /** Authoritative total delivery fee for the currently selected effectivePreference */
+  effectiveDeliveryFee: number;
 }
 
 /**
  * Authoritative mixed-order (Ready-Made + Tailoring) split delivery policy:
- * - Allowed inside Chattogram District (including the 3km local zone).
- * - Outside Chattogram District -> always forced to 'combined' (no split option shown or accepted).
- * - Combined delivery is FREE over ৳3,000 (or standard zone fee below ৳3,000).
- * - Split delivery charges the second parcel at the zone fee (৳60 in Chattogram District).
+ * - Split allowed inside Chattogram District (including the 3km local zone).
+ * - Outside Chattogram District -> always 'combined' (UI shows a clear combined-delivery explanation).
+ * - Rule (a): If subtotal >= freeDeliveryAbove (৳3,000), BOTH combined AND split delivery are FREE (৳0).
+ * - Rule (b): An in-radius own-fabric tailoring parcel is ALWAYS FREE (৳0), whether combined or split.
+ * - Rule (c): Below threshold, split charges each parcel by its zone fee (৳0 for in-radius own-fabric parcel).
  */
 export function resolveMixedDeliverySplitPolicy(
   input: MixedDeliverySplitPolicyInput
@@ -1026,12 +1106,84 @@ export function resolveMixedDeliverySplitPolicy(
       ? input.chattogramDistrictFee
       : DEFAULT_CHATTOGRAM_DISTRICT_FEE;
 
-  const extraSplitFee = effectivePreference === 'split' ? districtFee : 0;
+  const zoneFee =
+    typeof input.baseZoneFee === 'number' &&
+    Number.isFinite(input.baseZoneFee) &&
+    input.baseZoneFee >= 0
+      ? input.baseZoneFee
+      : districtFee;
+
+  const threshold =
+    input.freeDeliveryAbove === undefined
+      ? DELIVERY_FEE_CONFIG.freeDeliveryAbove
+      : input.freeDeliveryAbove;
+  const safeSubtotal =
+    typeof input.orderSubtotal === 'number' && Number.isFinite(input.orderSubtotal)
+      ? Math.max(0, input.orderSubtotal)
+      : 0;
+  const freeByThreshold = threshold !== null && safeSubtotal >= threshold;
+
+  const isPureOwnFabricTailoring =
+    Boolean(input.hasOwnFabricTailoring) && !Boolean(input.hasShopFabricTailoring);
+  const tailoringParcelIsOwnFabricFree =
+    !freeByThreshold && Boolean(input.isInsideLocalZone) && isPureOwnFabricTailoring;
+
+  if (!input.isMixedOrder) {
+    const combinedDeliveryFee = freeByThreshold ? 0 : zoneFee;
+    return {
+      canSplitReadyMadeFirst: false,
+      effectivePreference: 'combined',
+      freeByThreshold,
+      readyMadeParcelFee: combinedDeliveryFee,
+      tailoringParcelFee: 0,
+      tailoringParcelIsOwnFabricFree: false,
+      combinedDeliveryFee,
+      splitDeliveryFee: combinedDeliveryFee,
+      splitDeltaFee: 0,
+      extraSplitFee: 0,
+      effectiveDeliveryFee: combinedDeliveryFee,
+    };
+  }
+
+  const combinedDeliveryFee = freeByThreshold ? 0 : zoneFee;
+
+  if (!canSplitReadyMadeFirst) {
+    return {
+      canSplitReadyMadeFirst: false,
+      effectivePreference: 'combined',
+      freeByThreshold,
+      readyMadeParcelFee: combinedDeliveryFee,
+      tailoringParcelFee: 0,
+      tailoringParcelIsOwnFabricFree: false,
+      combinedDeliveryFee,
+      splitDeliveryFee: combinedDeliveryFee,
+      splitDeltaFee: 0,
+      extraSplitFee: 0,
+      effectiveDeliveryFee: combinedDeliveryFee,
+    };
+  }
+
+  const readyMadeParcelFee = freeByThreshold ? 0 : districtFee;
+  const tailoringParcelFee =
+    freeByThreshold || tailoringParcelIsOwnFabricFree ? 0 : districtFee;
+  const splitDeliveryFee = readyMadeParcelFee + tailoringParcelFee;
+  const splitDeltaFee = Math.max(0, splitDeliveryFee - combinedDeliveryFee);
+  const extraSplitFee = effectivePreference === 'split' ? splitDeltaFee : 0;
+  const effectiveDeliveryFee =
+    effectivePreference === 'split' ? splitDeliveryFee : combinedDeliveryFee;
 
   return {
     canSplitReadyMadeFirst,
     effectivePreference,
+    freeByThreshold,
+    readyMadeParcelFee,
+    tailoringParcelFee,
+    tailoringParcelIsOwnFabricFree,
+    combinedDeliveryFee,
+    splitDeliveryFee,
+    splitDeltaFee,
     extraSplitFee,
+    effectiveDeliveryFee,
   };
 }
 
@@ -1051,105 +1203,56 @@ export interface EstimatedDeliveryDaysResult {
   isReadyMadeFirst: boolean;
 }
 
-function toBnDigits(value: number): string {
-  const map = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
-  return String(value).replace(/\d/g, (d) => map[Number(d)] ?? d);
-}
-
 /**
- * Unified delivery timeline estimator across Checkout, Order Confirmation, and Tracking:
- * - Pure Ready-Made / Fabric-only: 1–2 Days (Local / Chattogram) or 3–5 Days (Nationwide).
- * - Stitching orders:
- *   - If mixed order in Local Zone / Chattogram District AND customer selected Ready-Made First ('split'):
- *     displays ONLY Ready-Made delivery days (1–2 Days).
- *   - Otherwise calculates from stitching standardDays (+ courier transit outside Local Zone):
- *     - Local Zone: standardDays (e.g., 4 Days)
- *     - Chattogram District (outside local zone): standardDays–(standardDays + 1) (e.g., 4–5 Days)
- *     - Outside Chattogram (Nationwide courier): (standardDays + 1)–(standardDays + 3) (e.g., 5–7 Days)
+ * Unified delivery timeline estimator across Checkout, Order Confirmation, Tracking,
+ * Shipping Policy, FAQ, and Product Pages — strictly driven by `DELIVERY_ESTIMATES`
+ * in `src/config/deliveryFees.ts`.
  */
 export function resolveEstimatedDeliveryDays(
   input: EstimatedDeliveryDaysInput
 ): EstimatedDeliveryDaysResult {
-  const stitchingDays =
-    typeof input.stitchingDays === 'number' &&
-    Number.isFinite(input.stitchingDays) &&
-    input.stitchingDays >= 1
-      ? Math.round(input.stitchingDays)
-      : 4;
+  const zoneKey =
+    input.tier === 'dhaka_district'
+      ? 'dhaka'
+      : input.tier === 'outside_chattogram'
+      ? 'outsideDhakaChattogram'
+      : 'chattogramDistrict';
 
-  // Pure Ready-Made or Fabric-only orders — driven directly from DELIVERY_ESTIMATES
+  // Pure Ready-Made or Fabric-only orders
   if (!input.hasTailoredItems) {
-    if (input.tier === 'dhaka_district') {
-      return {
-        minDays: DELIVERY_ESTIMATES.dhaka.minDays,
-        maxDays: DELIVERY_ESTIMATES.dhaka.maxDays,
-        labelEn: DELIVERY_ESTIMATES.dhaka.labelEn,
-        labelBn: DELIVERY_ESTIMATES.dhaka.labelBn,
-        isReadyMadeFirst: false,
-      };
-    }
-    if (input.tier === 'outside_chattogram') {
-      return {
-        minDays: DELIVERY_ESTIMATES.outsideDhakaChattogram.minDays,
-        maxDays: DELIVERY_ESTIMATES.outsideDhakaChattogram.maxDays,
-        labelEn: DELIVERY_ESTIMATES.outsideDhakaChattogram.labelEn,
-        labelBn: DELIVERY_ESTIMATES.outsideDhakaChattogram.labelBn,
-        isReadyMadeFirst: false,
-      };
-    }
+    const est = DELIVERY_ESTIMATES[zoneKey].readyMade;
     return {
-      minDays: DELIVERY_ESTIMATES.chattogramDistrict.minDays,
-      maxDays: DELIVERY_ESTIMATES.chattogramDistrict.maxDays,
-      labelEn: DELIVERY_ESTIMATES.chattogramDistrict.labelEn,
-      labelBn: DELIVERY_ESTIMATES.chattogramDistrict.labelBn,
+      minDays: est.minDays,
+      maxDays: est.maxDays,
+      labelEn: est.labelEn,
+      labelBn: est.labelBn,
       isReadyMadeFirst: false,
     };
   }
 
-  // Mixed order inside Local Zone or Chattogram District with Ready-Made First checked
+  // Mixed order inside Chattogram District with Ready-Made First ('split')
   if (
     input.isMixedOrder &&
     input.deliveryPreference === 'split' &&
     (input.tier === 'local_zone' || input.tier === 'chattogram_district')
   ) {
+    const est = DELIVERY_ESTIMATES.chattogramDistrict.readyMade;
     return {
-      minDays: 1,
-      maxDays: 2,
-      labelEn: '1–2 Days',
-      labelBn: '১–২ দিন',
+      minDays: est.minDays,
+      maxDays: est.maxDays,
+      labelEn: est.labelEn,
+      labelBn: est.labelBn,
       isReadyMadeFirst: true,
     };
   }
 
-  // Stitching ready days (+ courier transit outside Local Zone)
-  if (input.tier === 'local_zone') {
-    return {
-      minDays: stitchingDays,
-      maxDays: stitchingDays,
-      labelEn: `${stitchingDays} ${stitchingDays === 1 ? 'Day' : 'Days'}`,
-      labelBn: `${toBnDigits(stitchingDays)} দিন`,
-      isReadyMadeFirst: false,
-    };
-  }
-
-  if (input.tier === 'chattogram_district') {
-    const maxDays = stitchingDays + 1;
-    return {
-      minDays: stitchingDays,
-      maxDays,
-      labelEn: `${stitchingDays}–${maxDays} Days`,
-      labelBn: `${toBnDigits(stitchingDays)}–${toBnDigits(maxDays)} দিন`,
-      isReadyMadeFirst: false,
-    };
-  }
-
-  const minDays = stitchingDays + 1;
-  const maxDays = stitchingDays + 3;
+  // Custom tailoring or combined mixed order — read strictly from DELIVERY_ESTIMATES[zoneKey].tailoring
+  const est = DELIVERY_ESTIMATES[zoneKey].tailoring;
   return {
-    minDays,
-    maxDays,
-    labelEn: `${minDays}–${maxDays} Days`,
-    labelBn: `${toBnDigits(minDays)}–${toBnDigits(maxDays)} দিন`,
+    minDays: est.minDays,
+    maxDays: est.maxDays,
+    labelEn: est.labelEn,
+    labelBn: est.labelBn,
     isReadyMadeFirst: false,
   };
 }

@@ -14,6 +14,7 @@ import { evaluateCodEligibility } from '../utils/codEligibility';
 import { evaluateAreaServiceability } from '../utils/areaAvailability';
 import { AreaUnavailableBanner } from './common/AreaUnavailableBanner';
 import { calculateDirectShopFabricAdvance } from '../utils/shopFabricAdvance';
+import { resolveDeliveryPricing, resolveEstimatedDeliveryDays } from '../utils/geoDistance';
 import {
   ManualAdvanceFallbackPanel,
   type ManualAdvanceConfig,
@@ -183,6 +184,40 @@ export const CheckoutReview: React.FC = () => {
     : deliveryAreaAvailability;
 
   const livePricing = activeGarment ? calculatePricing() : null;
+  const reviewDeliveryTier = resolveDeliveryPricing({
+    district: effectiveDelivery?.district,
+    thana: effectiveDelivery?.thana,
+    area: effectiveDelivery?.area,
+    freePickupZoneId: effectiveDelivery?.freePickupZoneId,
+    oxygenZoneId: effectiveDelivery?.oxygenZoneId,
+    customerLat: effectiveDelivery?.customerLat,
+    customerLng: effectiveDelivery?.customerLng,
+    orderSubtotal:
+      (livePricing?.basePrice ?? 0) +
+      (livePricing?.customizationTotal ?? 0) +
+      (livePricing?.fabricCost ?? 0) +
+      (livePricing?.liningFee ?? 0),
+    orderType: isShopFabricOrder ? 'tailoring_shop_fabric' : 'tailoring_own_fabric',
+    needsTailoringPickup: needsPickup,
+    settings: shopSettings,
+  }).tier;
+  const standardDeliveryEst = resolveEstimatedDeliveryDays({
+    hasTailoredItems: true,
+    isMixedOrder: false,
+    tier: reviewDeliveryTier,
+    stitchingDays: shopSettings?.standardDays,
+  });
+  const deliveryEstimateLabel =
+    deliveryUrgency === 'standard'
+      ? lang === 'bn'
+        ? standardDeliveryEst.labelBn
+        : standardDeliveryEst.labelEn
+      : (livePricing?.estimatedDays ?? 0) === 0
+      ? t('Same-Day Delivery', 'একই দিনে ডেলিভারি')
+      : t(
+          `${livePricing?.estimatedDays ?? 0} Days Delivery`,
+          `${toBengaliNumerals(livePricing?.estimatedDays ?? 0)} দিনে ডেলিভারি`
+        );
   const advanceCalc = calculateDirectShopFabricAdvance({
     isShopFabric: isShopFabricOrder,
     grandTotal: livePricing?.grandTotal ?? 0,
@@ -1402,13 +1437,7 @@ export const CheckoutReview: React.FC = () => {
                     {[delivThanaName, delivDistrictName, delivDivisionName].filter(Boolean).join(', ')}
                   </p>
                   <p className="text-[11px] text-[#2C3A52] font-semibold pt-0.5 tabular-nums">
-                    {pricing.estimatedDays === 0
-                      ? t('Same-Day Delivery', 'একই দিনে ডেলিভারি')
-                      : t(
-                          `${pricing.estimatedDays} Days Delivery`,
-                          `${fmtNum(pricing.estimatedDays)} দিনে ডেলিভারি`
-                        )}{' '}
-                    · {estimatedDeliveryDateStr}
+                    {deliveryEstimateLabel} · {estimatedDeliveryDateStr}
                   </p>
                 </div>
               </div>
@@ -1449,14 +1478,7 @@ export const CheckoutReview: React.FC = () => {
                   </p>
                 )}
                 <div className="pt-1 mt-1 border-t border-[#DCE0E6] text-[11px] text-[#1E2530] font-semibold flex items-center justify-between tabular-nums">
-                  <span>
-                    {pricing.estimatedDays === 0
-                      ? t('Same-Day Delivery', 'একই দিনে ডেলিভারি')
-                      : t(
-                          `Est. ${pricing.estimatedDays}-Day Delivery`,
-                          `সম্ভাব্য ডেলিভারি (${fmtNum(pricing.estimatedDays)} দিন)`
-                        )}
-                  </span>
+                  <span>{t('Est. Delivery:', 'সম্ভাব্য ডেলিভারি:')} {deliveryEstimateLabel}</span>
                   <span className="text-[#2C3A52] font-bold">{estimatedDeliveryDateStr}</span>
                 </div>
               </div>
@@ -1881,12 +1903,7 @@ export const CheckoutReview: React.FC = () => {
                     {t('Total Order Value', 'সর্বমোট বিল')}
                   </span>
                   <span className="text-[11px] text-[#5C6677] leading-tight">
-                    {pricing.estimatedDays === 0
-                      ? t('Same-day delivery assurance', 'একই দিনে ডেলিভারি নিশ্চয়তা')
-                      : t(
-                          `Est. ${pricing.estimatedDays}-day delivery`,
-                          `${fmtNum(pricing.estimatedDays)} দিনে ডেলিভারি নিশ্চয়তা`
-                        )}
+                    {t('Est. delivery:', 'সম্ভাব্য ডেলিভারি:')} {deliveryEstimateLabel}
                   </span>
                 </div>
                 <span className="text-lg sm:text-xl font-black text-[#1E2530] font-mono tabular-nums shrink-0 whitespace-nowrap leading-none">
@@ -1900,15 +1917,19 @@ export const CheckoutReview: React.FC = () => {
                   <div className="flex items-center justify-between gap-2 text-[#166534] font-bold">
                     <span>
                       {t(
-                        `Payable Online Now (${advanceCalc.summaryLabelEn})`,
-                        `এখন অনলাইনে অগ্রিম (${advanceCalc.summaryLabelBn})`
+                        `Advance payable now (${advanceCalc.summaryLabelEn})`,
+                        `এখন প্রদেয় অগ্রিম (${advanceCalc.summaryLabelBn})`
                       )}
                     </span>
                     <span className="font-mono tabular-nums shrink-0">{fmtMoney(payableNow)}</span>
                   </div>
                   <div className="flex items-center justify-between gap-2 text-[#1E2530] font-semibold">
-                    <span>{t('Remaining Cash on Delivery', 'ডেলিভারির সময় বাকি (COD)')}</span>
+                    <span>{t('COD due on delivery', 'ডেলিভারিতে বাকি (COD)')}</span>
                     <span className="font-mono tabular-nums shrink-0">{fmtMoney(remainingOnDelivery)}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#B8E1C6] text-[#1E2530] font-bold">
+                    <span>{t('Total', 'মোট বিল')}</span>
+                    <span className="font-mono tabular-nums shrink-0">{fmtMoney(payableNow + remainingOnDelivery)}</span>
                   </div>
                 </div>
               )}

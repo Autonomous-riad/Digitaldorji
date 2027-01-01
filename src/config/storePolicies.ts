@@ -63,11 +63,11 @@ export function buildUnifiedStorePolicies(
       ownFabricLocalZoneShort: `নিজস্ব কাপড়ে সেলাইয়ে লোকাল ${rBn} কি.মি. এলাকায় পিকআপ ও ডেলিভারি উভয়ই ফ্রি (৳০)`,
       ownFabricLocalZoneFull: `নিজস্ব কাপড়ে কাস্টম টেইলারিং অর্ডারে আমাদের লোকাল ${rBn} কি.মি. সার্ভিস জোনের ভেতরে কাপড় পিকআপ এবং তৈরি পোশাক ডেলিভারি—উভয়ই সম্পূর্ণ ফ্রি (৳০)।`,
       splitDeliveryShort: freeAboveStr
-        ? `একসাথে ডেলিভারি ${freeAboveStr}+ অর্ডারে ফ্রি; আলাদা (স্প্লিট) ডেলিভারিতে ২য় পার্সেলে ${ctgFeeStr} প্রযোজ্য`
-        : `আলাদা (স্প্লিট) ডেলিভারিতে ২য় পার্সেলে জোন ফি (${ctgFeeStr}) প্রযোজ্য`,
+        ? `${freeAboveStr}+ অর্ডারে কম্বাইন্ড ও স্প্লিট উভয় ডেলিভারিই ফ্রি; ৩ কি.মি. জোনে নিজস্ব কাপড়ের পার্সেল সবসময় ফ্রি`
+        : `স্প্লিট ডেলিভারিতে প্রতিটি প্রযোজ্য পার্সেলে জোন ফি (${ctgFeeStr}) প্রযোজ্য; ৩ কি.মি. জোনে নিজস্ব কাপড়ের পার্সেল ফ্রি`,
       splitDeliveryFull: freeAboveStr
-        ? `মিক্সড অর্ডারে (রেডিমেড + টেইলারিং) সব আইটেম একসাথে নিলে ${freeAboveStr} বা তার বেশি অর্ডারে ডেলিভারি সম্পূর্ণ ফ্রি (৳০) এবং এর নিচে নির্ধারিত জোন ফি প্রযোজ্য। আর রেডিমেড পণ্য আগে আলাদা পার্সেলে (স্প্লিট ডেলিভারি) নিলে ২য় পার্সেলের জন্য জোন ফি (+${ctgFeeStr}) যুক্ত হবে।`
-        : `মিক্সড অর্ডারে সব আইটেম একসাথে নিলে একবারই জোন ফি প্রযোজ্য। আলাদা পার্সেলে (স্প্লিট ডেলিভারি) নিলে ২য় পার্সেলের জন্য জোন ফি (+${ctgFeeStr}) যুক্ত হবে।`,
+        ? `মিক্সড অর্ডারে (রেডিমেড + টেইলারিং) অর্ডার সাবটোটাল ${freeAboveStr} বা তার বেশি হলে একসাথে (কম্বাইন্ড) এবং আলাদা (স্প্লিট)—উভয় ডেলিভারিই সম্পূর্ণ ফ্রি (৳০)। এর নিচে স্প্লিট ডেলিভারি বেছে নিলে প্রতিটি পার্সেলের জোন ফি আলাদাভাবে দেখানো হয়, তবে লোকাল ৩ কি.মি. জোনের মধ্যে নিজস্ব কাপড়ের টেইলারিং পার্সেল সবসময় ফ্রি (৳০)।`
+        : `মিক্সড অর্ডারে একসাথে নিলে একবারই জোন ফি প্রযোজ্য। স্প্লিট ডেলিভারি বেছে নিলে প্রতিটি পার্সেলে জোন ফি (${ctgFeeStr}) প্রযোজ্য, তবে লোকাল ৩ কি.মি. জোনে নিজস্ব কাপড়ের পার্সেল সবসময় ফ্রি (৳০)।`,
     };
   }
 
@@ -85,10 +85,10 @@ export function buildUnifiedStorePolicies(
     ownFabricLocalZoneShort: `Own-fabric tailoring inside our ${radiusKm}km local zone: FREE pickup & FREE delivery (৳0)`,
     ownFabricLocalZoneFull: `For own-fabric custom tailoring orders inside our ${radiusKm}km local service zone, both doorstep fabric pickup and finished garment delivery are FREE (৳0).`,
     splitDeliveryShort: freeAboveStr
-      ? `Combined delivery is FREE over ${freeAboveStr} (or zone fee below); split delivery adds ${ctgFeeStr} for the 2nd parcel`
-      : `Split delivery charges the 2nd parcel at the zone fee (+${ctgFeeStr})`,
+      ? `Both combined & split delivery are FREE at ${freeAboveStr}+; in-radius own-fabric parcel is always FREE`
+      : `Split delivery charges each eligible parcel by zone (${ctgFeeStr}); in-radius own-fabric parcel is always FREE`,
     splitDeliveryFull: freeAboveStr
-      ? `For mixed orders (ready-made + tailoring), combined delivery is FREE (৳0) on orders of ${freeAboveStr} or more (or the standard zone fee below ${freeAboveStr}). Choosing split delivery (ready-made shipped first) charges the second parcel at the zone fee (+${ctgFeeStr} in Chattogram District).`
-      : `For mixed orders (ready-made + tailoring), combined delivery charges a single zone fee. Choosing split delivery charges the second parcel at the zone fee (+${ctgFeeStr} in Chattogram District).`,
+      ? `For mixed orders (ready-made + tailoring) inside Chattogram District, BOTH combined and split delivery are FREE (৳0) when subtotal is ${freeAboveStr} or more. Below ${freeAboveStr}, split delivery charges each parcel by its zone fee (with in-radius own-fabric tailoring parcels always FREE ৳0), shown side-by-side before you choose.`
+      : `For mixed orders inside Chattogram District, combined delivery charges a single zone fee while split delivery charges each eligible parcel by zone (${ctgFeeStr}), with in-radius own-fabric tailoring parcels always FREE (৳0).`,
   };
 }

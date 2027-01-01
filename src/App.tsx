@@ -41,14 +41,12 @@ const ShippingPolicy = lazyNamed(() => import('./components/legal/ShippingPolicy
 const AboutPage = lazyNamed(() => import('./components/legal/AboutPage'), 'AboutPage');
 const ContactPage = lazyNamed(() => import('./components/legal/ContactPage'), 'ContactPage');
 const FaqPage = lazyNamed(() => import('./pages/FaqPage'), 'FaqPage');
-const WishlistPage = lazyNamed(() => import('./pages/WishlistPage'), 'WishlistPage');
 
 // Lazy-Loaded Unified Customer Account Portal
 const AccountPage = lazyNamed(() => import('./components/customer/AccountPage'), 'AccountPage');
 
-// Ready-Made Commerce & Wishlist (Providers stay eager for header counts; pages & modals lazy-loaded)
+// Ready-Made Commerce (Provider stays eager for header cart count; pages & modals lazy-loaded)
 import { ReadyMadeCartProvider, useReadyMadeCart } from './context/ReadyMadeCartContext';
-import { WishlistProvider } from './context/WishlistContext';
 const CartDrawer = lazyNamed(() => import('./components/readymade/CartDrawer'), 'CartDrawer');
 const CheckoutModal = lazyNamed(() => import('./components/readymade/CheckoutModal'), 'CheckoutModal');
 const ReadyMadeCatalogPage = lazyNamed(() => import('./pages/ReadyMadeCatalogPage'), 'ReadyMadeCatalogPage');
@@ -309,15 +307,6 @@ const AppRouterContent: React.FC = () => {
           lang === 'bn'
             ? 'ডিজিটাল দর্জির কাস্টম টেইলারিং, রেডিমেড সাইজ, ডেলিভারি চার্জ, পেমেন্ট ও এক্সচেঞ্জ নীতিমালা সম্পর্কিত সাধারণ প্রশ্নোত্তর।'
             : 'Frequently asked questions about Digital Dorji custom tailoring, ready-made sizing, delivery fees, payments, and returns.',
-      };
-    }
-    if (normalizedPath === '/wishlist') {
-      return {
-        title: lang === 'bn' ? 'আমার উইশলিস্ট | ডিজিটাল দর্জি' : 'My Wishlist | Digital Dorji',
-        description:
-          lang === 'bn'
-            ? 'আপনার সংরক্ষিত পছন্দের রেডিমেড পোশাক ও অ্যাক্সেসরিজ।'
-            : 'Your saved ready-made garments and accessories at Digital Dorji.',
       };
     }
     return {
@@ -624,21 +613,6 @@ const AppRouterContent: React.FC = () => {
       );
     }
 
-    if (normalizedPath === '/wishlist') {
-      return (
-        <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
-          <SEOHead {...seo} lang={lang} />
-          <Header />
-          <main className="flex-1 w-full pb-36 lg:pb-14">
-            <Suspense fallback={<StorefrontLoadingFallback />}>
-              <WishlistPage />
-            </Suspense>
-          </main>
-          <MobileBottomNav />
-        </div>
-      );
-    }
-
     if (
       normalizedPath === '/privacy-policy' ||
       normalizedPath === '/terms' ||
@@ -853,13 +827,11 @@ export default function App() {
         <RouterProvider>
           <TailorProvider>
             <ReadyMadeCartProvider>
-              <WishlistProvider>
-                <NotificationProvider>
-                  <Toaster richColors position="top-center" duration={3500} />
-                  <RealtimeToastBanner />
-                  <AppRouterContent />
-                </NotificationProvider>
-              </WishlistProvider>
+              <NotificationProvider>
+                <Toaster richColors position="top-center" duration={3500} />
+                <RealtimeToastBanner />
+                <AppRouterContent />
+              </NotificationProvider>
             </ReadyMadeCartProvider>
           </TailorProvider>
         </RouterProvider>

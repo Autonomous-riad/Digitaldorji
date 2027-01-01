@@ -1519,9 +1519,8 @@ export const FabricPickupForm: React.FC = () => {
     setShowDeliveryPinError(false);
     if (mode === 'customer_provided') {
       if (isStartedFromFabrics) return;
-      // When switching into Stitch / সেলাই, ensure the middle "Same as Pickup" box starts unselected so Delivery box is open
       if (fabricDetails.fabricSource !== 'customer_provided') {
-        setDeliverySameAsPickup(false);
+        setDeliverySameAsPickup(true);
       }
       updateFabricDetails({
         fabricSource: 'customer_provided',

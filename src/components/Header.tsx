@@ -3,7 +3,6 @@ import { useTailor } from '../context/TailorContext';
 import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../context/RouterContext';
 import { useReadyMadeCart } from '../context/ReadyMadeCartContext';
-import { useWishlist } from '../context/WishlistContext';
 import {
   CustomIconName,
   NavTargetType,
@@ -36,7 +35,6 @@ import {
   Menu,
   X,
   Info,
-  Heart,
   HelpCircle
 } from 'lucide-react';
 
@@ -94,7 +92,6 @@ export const Header: React.FC<HeaderProps> = ({
   const { user, logout } = useAuth();
   const { currentPath, fullUrl, search, navigate, getCatalogUrl } = useRouter();
   const { cartCount, setIsCartOpen } = useReadyMadeCart();
-  const { wishlistCount } = useWishlist();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   const buildLoginUrl = () => {
@@ -466,28 +463,6 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
 
-            {!previewMode && (
-              <button
-                type="button"
-                onClick={() => navigate('/wishlist')}
-                aria-label={t('Saved Wishlist', 'উইশলিস্ট')}
-                title={t('Saved Wishlist', 'উইশলিস্ট')}
-                style={{
-                  backgroundColor: hCfg.navPillBarBgColor,
-                  color: headerTextColor,
-                  borderColor: headerBorderColor,
-                }}
-                className="relative flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg lg:rounded-xl text-xs font-bold border hover:opacity-90 transition-colors shadow-2xs cursor-pointer min-h-[34px] sm:min-h-[38px] shrink-0"
-              >
-                <Heart className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${wishlistCount > 0 ? 'text-rose-600 fill-rose-600' : ''}`} />
-                {wishlistCount > 0 && (
-                  <span className="px-1.5 py-0.5 text-[11px] font-bold leading-none rounded-full bg-rose-600 text-white min-w-[18px] h-[18px] flex items-center justify-center tabular-nums">
-                    {lang === 'bn' ? toBengaliNumerals(wishlistCount) : wishlistCount}
-                  </span>
-                )}
-              </button>
-            )}
-
             {hCfg.showCartButton && (
               <button
                 type="button"
@@ -749,28 +724,6 @@ export const Header: React.FC<HeaderProps> = ({
                   >
                     <Info className={`w-4 h-4 shrink-0 ${activeNav === 'about' ? 'text-[#2C3A52]' : 'text-[#5C6677]'}`} />
                     <span className="truncate">{t('About Us', 'আমাদের সম্পর্কে')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsMenuOpen(false);
-                      navigate('/wishlist');
-                    }}
-                    className={`w-full min-h-[44px] px-3 py-2.5 rounded-xl flex items-center justify-between gap-3 text-sm transition-colors cursor-pointer text-left ${
-                      currentPath === '/wishlist'
-                        ? 'bg-[#EFECE6] text-[#1E2530] font-bold border border-[#C5CBD4]'
-                        : 'text-[#434C5E] hover:bg-[#F6F4EF] hover:text-[#1E2530] font-semibold border border-transparent'
-                    }`}
-                  >
-                    <span className="flex items-center gap-3 min-w-0">
-                      <Heart className={`w-4 h-4 shrink-0 ${wishlistCount > 0 ? 'text-rose-600 fill-rose-600' : 'text-[#5C6677]'}`} />
-                      <span className="truncate">{t('My Wishlist', 'আমার উইশলিস্ট')}</span>
-                    </span>
-                    {wishlistCount > 0 && (
-                      <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-rose-600 text-white tabular-nums">
-                        {lang === 'bn' ? toBengaliNumerals(wishlistCount) : wishlistCount}
-                      </span>
-                    )}
                   </button>
                   <button
                     type="button"

@@ -845,12 +845,14 @@ export const CartDrawer: React.FC = () => {
                   : 'ready_made';
 
               const effectiveConfig = resolveEffectiveDeliveryConfig(shopSettings);
+              const isPureOwnFabricCart = cartOrderType === 'tailoring_own_fabric';
               const totalsSummary = calculateCartTotalsSummary({
                 itemsSubtotal: cartSubtotal,
                 discount: couponDiscount,
-                district: selectedDistrict || undefined,
+                district: isPureOwnFabricCart ? 'Chattogram' : selectedDistrict || undefined,
                 orderType: cartOrderType,
                 needsTailoringPickup: cartNeedsPickup,
+                isInsideLocalZone: isPureOwnFabricCart ? true : undefined,
                 settings: shopSettings,
               });
               const selectedDistrictObj = selectedDistrict
@@ -867,8 +869,9 @@ export const CartDrawer: React.FC = () => {
 
               return (
                 <div className="p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-[#DCE0E6] bg-[#F6F4EF] space-y-3">
-                  {/* Live Free-Delivery Progress / Unlocked Note (hidden when freeDeliveryAbove is null) */}
-                  {totalsSummary.freeDeliveryThreshold !== null && (
+                  {/* Live Free-Delivery Progress / Unlocked Note (hidden when freeDeliveryAbove is null unless pure own-fabric is free) */}
+                  {(totalsSummary.freeDeliveryThreshold !== null ||
+                    (isPureOwnFabricCart && totalsSummary.isFreeDelivery)) && (
                     <div
                       className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-semibold tabular-nums ${
                         totalsSummary.isFreeDelivery
@@ -882,7 +885,12 @@ export const CartDrawer: React.FC = () => {
                         }`}
                       />
                       <span className="leading-snug">
-                        {totalsSummary.isFreeDelivery
+                        {isPureOwnFabricCart && totalsSummary.isFreeDelivery
+                          ? t(
+                              'Own-fabric 3 km local zone: FREE pickup & delivery (৳0)',
+                              'নিজস্ব কাপড়ে ৩ কি.মি. লোকাল জোন: পিকআপ ও ডেলিভারি সম্পূর্ণ ফ্রি (৳০)'
+                            )
+                          : totalsSummary.isFreeDelivery
                           ? tr(lang, 'cart.freeDeliveryUnlocked')
                           : t(
                               `Add ${formatPrice(totalsSummary.remainingForFreeDelivery ?? 0)} more for FREE delivery`,

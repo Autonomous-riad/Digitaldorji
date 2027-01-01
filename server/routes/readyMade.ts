@@ -10,6 +10,7 @@ import {
   validatePickupDateNotPast,
 } from '../lib/security';
 import { paginateArray, parsePaginationParams } from '../lib/catalogCache';
+import { cascadeCancelChildTailoringOrders } from '../lib/orderCancellation';
 import {
   ProductDepartment,
   ReadyMadeProduct,
@@ -38,6 +39,7 @@ import { sanitizePinQuality } from '../../src/utils/pinReachability';
 import { isMapsFallbackActiveForRequest, extractClientIp } from '../lib/mapsQuota';
 import { verifyPinReachabilityOnServer } from './maps';
 import { calculateCartShopFabricAdvance } from '../../src/utils/shopFabricAdvance';
+import { formatProductSeedDeliveryLine } from '../../src/config/deliveryFees';
 import {
   computeProductCostFields,
   getProductUnitCostBreakdown,
@@ -92,6 +94,18 @@ function sanitizeImageUrl(url: unknown): string | null {
 
 const router = Router();
 
+function normalizeProductDeliveryLine(raw?: string): string {
+  const trimmed = (raw || '').trim();
+  if (
+    !trimmed ||
+    /^1-2\s*days\s+in\s+chattogram\s*\|\s*3-5\s*days\s+nationwide$/i.test(trimmed) ||
+    /^24-48\s*hours$/i.test(trimmed)
+  ) {
+    return formatProductSeedDeliveryLine();
+  }
+  return trimmed;
+}
+
 // Pre-indexed batch hydration to avoid O(N*M) array scans across products
 function hydrateProductWithLookup(
   product: ReadyMadeProduct,
@@ -131,6 +145,7 @@ function hydrateProductWithLookup(
 
   return {
     ...publicProduct,
+    delivery_time_days: normalizeProductDeliveryLine(publicProduct.delivery_time_days),
     department,
     images,
     variants,
@@ -176,6 +191,7 @@ function hydrateProduct(product: ReadyMadeProduct, includeInactiveVariants: bool
 
   return {
     ...baseProduct,
+    delivery_time_days: normalizeProductDeliveryLine(baseProduct.delivery_time_days),
     department,
     images,
     variants,
@@ -1337,16 +1353,34 @@ router.post('/orders', optionalAuth, async (req: AuthenticatedRequest, res: Resp
       settings,
     });
 
+    const hasOwnFabricTailoring = computedItems.some(
+      (i) =>
+        (i.item_type === 'tailored' || Boolean(i.tailor_details)) &&
+        i.tailor_details?.fabricSource === 'customer_provided'
+    );
+    const hasShopFabricTailoring = computedItems.some(
+      (i) =>
+        (i.item_type === 'tailored' || Boolean(i.tailor_details)) &&
+        i.tailor_details?.fabricSource !== 'customer_provided'
+    );
+
     const splitPolicy = resolveMixedDeliverySplitPolicy({
       isMixedOrder: isMixedCart,
       isInsideLocalZone: deliveryPricing.isInsideLocalZone,
       isChattogramDistrict: deliveryPricing.isChattogramDistrict,
       requestedPreference: delivery_preference === 'split' ? 'split' : 'combined',
       chattogramDistrictFee: deliveryPricing.chattogramDistrictFee,
+      orderSubtotal: itemsSubtotal,
+      freeDeliveryAbove: deliveryPricing.freeDeliveryAbove,
+      baseZoneFee: deliveryPricing.baseTierFee,
+      hasOwnFabricTailoring,
+      hasShopFabricTailoring,
     });
 
     const normalizedDeliveryPref: 'combined' | 'split' = splitPolicy.effectivePreference;
-    const delivery_fee = deliveryPricing.fee + splitPolicy.extraSplitFee;
+    const delivery_fee = isMixedCart
+      ? splitPolicy.effectiveDeliveryFee + deliveryPricing.pickupFee
+      : deliveryPricing.fee;
 
     // 6. Validate and apply coupon discount server-side
     let discount = 0;
@@ -1385,11 +1419,20 @@ router.post('/orders', optionalAuth, async (req: AuthenticatedRequest, res: Resp
 
     // Authoritative Multi-Division Advance Payment Enforcement for Pure & Mixed Cart Orders
     const codCheckForAdvance = evaluateCodEligibility(district, settings.codAllowedDistricts);
+    const divisionDeliveryShare =
+      isMixedCart && normalizedDeliveryPref === 'split'
+        ? {
+            shopFabric: hasShopFabricTailoring ? splitPolicy.tailoringParcelFee : 0,
+            clothes: splitPolicy.readyMadeParcelFee,
+            accessories: splitPolicy.readyMadeParcelFee,
+          }
+        : undefined;
     const advanceCalc = calculateCartShopFabricAdvance({
       items: computedItems,
       grandTotal: total,
       discount,
       deliveryFee: delivery_fee,
+      divisionDeliveryShare,
       settings,
       isCodAllowedInDistrict: codCheckForAdvance.allowed,
     });
@@ -1969,7 +2012,7 @@ router.post('/admin/products', requirePermission('readyMade', 'create'), (req: R
       featured: Boolean(payload.featured),
       rating: Number(payload.review_count) > 0 && Number(payload.rating) > 0 ? Number(payload.rating) : 0,
       review_count: Number(payload.review_count) > 0 ? Math.floor(Number(payload.review_count)) : 0,
-      delivery_time_days: payload.delivery_time_days || '24-48 hours',
+      delivery_time_days: payload.delivery_time_days || formatProductSeedDeliveryLine(),
       ready_to_ship: payload.ready_to_ship !== false,
       return_policy_en: payload.return_policy_en || '7-day replacement',
       return_policy_bn: payload.return_policy_bn || '৭ দিনের রিটার্ন পলিসি',
@@ -2731,6 +2774,13 @@ router.patch('/admin/orders/:id/status', requirePermission('readyMade', 'edit'),
         } as any);
         if (nextCanonical === 'cancelled') {
           restoreReadyMadeOrderInventory(data, order, note || 'Admin Cancelled Order');
+          cascadeCancelChildTailoringOrders(
+            data,
+            order,
+            actorName,
+            note || `Parent order cancelled by ${actorName}`,
+            nowIso
+          );
         }
       }
 

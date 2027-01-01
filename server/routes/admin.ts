@@ -34,6 +34,7 @@ import { registerAdminCatalogRoutes } from './admin/catalog';
 import { registerAdminMeasurementRoutes } from './admin/measurements';
 import { registerAdminOperationsRoutes } from './admin/operations';
 import { appendAuditLog } from '../lib/audit';
+import { cascadeCancelChildTailoringOrders } from '../lib/orderCancellation';
 import {
   calculateHaversineDistanceKm,
   DEFAULT_SHOP_LAT,
@@ -938,6 +939,13 @@ const handleStatusUpdate = (req: AuthenticatedRequest, res: Response) => {
 
         if (nextCanonical === 'cancelled') {
           restoreReadyMadeOrderInventory(data, rmOrder, note || 'Order Cancelled by Admin');
+          cascadeCancelChildTailoringOrders(
+            data,
+            rmOrder,
+            actorName,
+            note || `Order cancelled by ${actorName}`,
+            nowIso
+          );
         }
 
         const afterState = resolveCanonicalOrderState(rmOrder, true);

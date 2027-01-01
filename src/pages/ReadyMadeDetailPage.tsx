@@ -16,14 +16,12 @@ import {
   ZoomIn,
   X,
   ArrowLeft,
-  Heart,
 } from 'lucide-react';
 import {
   ReadyMadeProduct,
   ProductVariant,
 } from '../types/readyMade';
 import { useReadyMadeCart } from '../context/ReadyMadeCartContext';
-import { useWishlist } from '../context/WishlistContext';
 import { useTailor } from '../context/TailorContext';
 import { useRouter } from '../context/RouterContext';
 import { SizeChartModal } from '../components/readymade/SizeChartModal';
@@ -64,34 +62,6 @@ function getVariantAvailableStock(variant?: ProductVariant | null): number {
   if (!variant) return 0;
   return Math.max(0, (variant.stock_quantity || 0) - (variant.reserved_quantity || 0));
 }
-
-const WishlistDetailButton: React.FC<{ product: ReadyMadeProduct }> = ({ product }) => {
-  const { isWishlisted, toggleWishlist } = useWishlist();
-  const { t } = useTailor();
-  const saved = isWishlisted(product.id);
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        const added = toggleWishlist(product);
-        toast.success(
-          added
-            ? t('Saved to wishlist', 'উইশলিস্টে সংরক্ষিত হয়েছে')
-            : t('Removed from wishlist', 'উইশলিস্ট থেকে সরানো হয়েছে')
-        );
-      }}
-      aria-label={saved ? t('Remove from wishlist', 'উইশলিস্ট থেকে সরান') : t('Save to wishlist', 'উইশলিস্টে রাখুন')}
-      title={saved ? t('Saved in wishlist', 'উইশলিস্টে আছে') : t('Save to wishlist', 'উইশলিস্টে রাখুন')}
-      className={`shrink-0 w-10 h-10 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
-        saved
-          ? 'bg-rose-50 border-rose-300 text-rose-600'
-          : 'bg-cream-100 hover:bg-cream-200 border-cream-300 text-purple-950/75 hover:text-rose-600'
-      }`}
-    >
-      <Heart className={`w-5 h-5 ${saved ? 'fill-rose-600' : ''}`} />
-    </button>
-  );
-};
 
 export const ReadyMadeDetailPage: React.FC = () => {
   const { currentPath, navigate, goBack, getCatalogUrl } = useRouter();
@@ -905,12 +875,9 @@ export const ReadyMadeDetailPage: React.FC = () => {
                 )}
               </div>
 
-              <div className="flex items-start justify-between gap-3">
-                <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-purple-950 font-serif-title leading-tight">
-                  {lang === 'bn' ? product.name_bn : product.name_en}
-                </h1>
-                <WishlistDetailButton product={product} />
-              </div>
+              <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-purple-950 font-serif-title leading-tight">
+                {lang === 'bn' ? product.name_bn : product.name_en}
+              </h1>
 
               <p className="text-sm lg:text-base text-purple-950/75 leading-relaxed">
                 {lang === 'bn' ? product.description_bn : product.description_en}

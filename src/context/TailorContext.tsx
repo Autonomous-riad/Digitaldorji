@@ -25,7 +25,7 @@ import {
   isChattogramDistrictValue,
   resolveDeliveryPricing
 } from '../utils/geoDistance';
-import { DELIVERY_FEE_CONFIG } from '../config/deliveryFees';
+import { DELIVERY_FEE_CONFIG, setStoredCheckoutLocation } from '../config/deliveryFees';
 import { CONTACT_INFO_CONFIG } from '../config/contactInfo';
 import { ordersApi, adminApi, fetchWithTimeout } from '../services/api';
 import {
@@ -968,7 +968,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     }
   );
 
-  // For Stitch / সেলাই (customer_provided), "Same as Pickup" starts unselected by default so the Delivery box is visibly open.
+  // Own-fabric in-radius delivery defaults to the same pickup address (FREE ৳0 without requiring any tick).
   const [deliverySameAsPickup, setDeliverySameAsPickupState] = useState<boolean>(
     () => {
       if (typeof initialDraft?.deliverySameAsPickup === 'boolean') {
@@ -976,7 +976,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       }
       const initialSource = initialDraft?.fabricDetails?.fabricSource ?? 'customer_provided';
       if (initialSource === 'customer_provided') {
-        return false;
+        return true;
       }
       return initialDraft?.referenceClothDetails?.useAsDefaultDelivery !== false;
     }
@@ -1067,6 +1067,29 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     wizardEntryUrl,
     wizardEntryOrigin
   ]);
+
+  // Persist wizard address/district/pin into shared checkout storage so Cart & Checkout inherit edits seamlessly
+  useEffect(() => {
+    const activeAddr = deliverySameAsPickup ? pickupAddress : deliveryAddress;
+    const hasMeaningfulAddress = Boolean(
+      activeAddr?.streetAddress?.trim() ||
+        activeAddr?.thana?.trim() ||
+        activeAddr?.area?.trim() ||
+        activeAddr?.oxygenZoneId ||
+        (typeof activeAddr?.customerLat === 'number' && typeof activeAddr?.customerLng === 'number')
+    );
+    if (!hasMeaningfulAddress) return;
+    setStoredCheckoutLocation({
+      district: activeAddr.district || 'Chattogram',
+      thana: activeAddr.thana || '',
+      area: activeAddr.area || '',
+      streetAddress: activeAddr.streetAddress || '',
+      oxygenZoneId: activeAddr.oxygenZoneId || activeAddr.freePickupZoneId || '',
+      customerLat: typeof activeAddr.customerLat === 'number' ? activeAddr.customerLat : null,
+      customerLng: typeof activeAddr.customerLng === 'number' ? activeAddr.customerLng : null,
+      locationSource: 'wizard',
+    });
+  }, [pickupAddress, deliveryAddress, deliverySameAsPickup]);
   
   // Orders & Saved Profiles
   // Privacy & Demo Isolation: Fresh guest sessions start with clean state (no prefilled profiles or orders)

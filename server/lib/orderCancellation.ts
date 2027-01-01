@@ -20,6 +20,76 @@ export interface CustomerCancelResult {
 }
 
 /**
+ * Cancels every linked child tailoring order, embedded child summary, and open pickup
+ * belonging to a cancelled parent Ready-Made / Combined cart order, and restores fabric stock.
+ */
+export function cascadeCancelChildTailoringOrders(
+  data: any,
+  parentRmOrder: any,
+  actorLabel: string,
+  reasonText: string,
+  nowIso: string = new Date().toISOString(),
+  reasonNoteEn?: string,
+  reasonNoteBn?: string
+): number {
+  const parentOrderNum = String(parentRmOrder?.order_number || '').trim();
+  if (!parentOrderNum) return 0;
+
+  const noteEn = reasonNoteEn || reasonText || `Cancelled with parent order #${parentOrderNum}`;
+  const noteBn = reasonNoteBn || `মূল অর্ডার #${parentOrderNum}-এর সাথে বাতিল হয়েছে।`;
+  let cancelledCount = 0;
+
+  (data.orders || []).forEach((child: any) => {
+    const isLinkedChild =
+      child?.parentCartOrderNumber === parentOrderNum ||
+      String(child?.orderNumber || '').startsWith(`${parentOrderNum}-T`);
+    if (isLinkedChild && child.currentStage !== 'cancelled') {
+      child.currentStage = 'cancelled';
+      child.status = 'cancelled';
+      child.logisticsStatus = 'cancelled';
+      child.cancelledAt = nowIso;
+      child.cancelledBy = actorLabel;
+      child.cancelReason = reasonText || `Parent order #${parentOrderNum} cancelled`;
+      child.balanceDue = 0;
+      if (!Array.isArray(child.statusHistory)) child.statusHistory = [];
+      child.statusHistory.push({
+        stage: 'cancelled',
+        timestamp: nowIso,
+        changedBy: actorLabel,
+        noteEn: `Cancelled with parent order #${parentOrderNum}. ${noteEn}`,
+        noteBn: `মূল অর্ডার #${parentOrderNum}-এর সাথে বাতিল হয়েছে। ${noteBn}`,
+      });
+      restoreBespokeOrderInventory(data, child, `Cancelled Parent #${parentOrderNum}`);
+      cancelledCount += 1;
+    }
+  });
+
+  if (Array.isArray(parentRmOrder?.childTailoringOrders)) {
+    parentRmOrder.childTailoringOrders.forEach((summary: any) => {
+      if (summary) {
+        summary.currentStage = 'cancelled';
+        summary.status = 'cancelled';
+      }
+    });
+  }
+
+  if (Array.isArray(data.pickups)) {
+    data.pickups.forEach((p: any) => {
+      if (
+        (p.orderNumber === parentOrderNum ||
+          String(p.orderNumber || '').startsWith(`${parentOrderNum}-T`)) &&
+        p.status !== 'completed' &&
+        p.status !== 'collected'
+      ) {
+        p.status = 'cancelled';
+      }
+    });
+  }
+
+  return cancelledCount;
+}
+
+/**
  * Shared server-side customer cancellation handler for both:
  *  - Authenticated customers (POST /api/customer/orders/:id/cancel)
  *  - Verified guest lookups (POST /api/orders/track/cancel with orderId + phone)
@@ -241,37 +311,16 @@ export function executeCustomerOrderCancellation(params: {
       // Restore ready-made variant & fabric-only stock
       restoreReadyMadeOrderInventory(data, target, `Customer Cancelled #${target.order_number}`);
 
-      // Cancel linked child tailoring orders and restore any child fabric stock
-      (data.orders || []).forEach((child) => {
-        if (child.parentCartOrderNumber === target.order_number && child.currentStage !== 'cancelled') {
-          child.currentStage = 'cancelled';
-          child.status = 'cancelled';
-          child.cancelledAt = nowIso;
-          child.cancelledBy = actorLabel;
-          child.cancelReason = sanitizedReason || 'Parent order cancelled by customer';
-          child.balanceDue = 0;
-          if (!Array.isArray(child.statusHistory)) child.statusHistory = [];
-          child.statusHistory.push({
-            stage: 'cancelled',
-            timestamp: nowIso,
-            noteEn: `Cancelled with parent order #${target.order_number}. ${reasonNoteEn}`,
-            noteBn: `মূল অর্ডার #${target.order_number}-এর সাথে বাতিল হয়েছে। ${reasonNoteBn}`,
-          });
-          restoreBespokeOrderInventory(data, child, `Customer Cancelled Parent #${target.order_number}`);
-        }
-      });
-
-      if (Array.isArray(data.pickups)) {
-        data.pickups.forEach((p: any) => {
-          if (
-            (p.orderNumber === target.order_number || String(p.orderNumber || '').startsWith(`${target.order_number}-T`)) &&
-            p.status !== 'completed' &&
-            p.status !== 'collected'
-          ) {
-            p.status = 'cancelled';
-          }
-        });
-      }
+      // Cancel every linked child tailoring order, embedded child summary, and open pickup
+      cascadeCancelChildTailoringOrders(
+        data,
+        target,
+        actorLabel,
+        sanitizedReason || 'Parent order cancelled by customer',
+        nowIso,
+        reasonNoteEn,
+        reasonNoteBn
+      );
 
       updatedOrder = target;
     }

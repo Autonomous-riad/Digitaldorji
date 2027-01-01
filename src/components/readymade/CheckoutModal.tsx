@@ -70,6 +70,9 @@ import {
   getDeliveryTierLabel,
   getStoredDeliveryDistrict,
   setStoredDeliveryDistrict,
+  getStoredCheckoutLocation,
+  setStoredCheckoutLocation,
+  formatSplitReadyMadeEstimate,
 } from '../../config/deliveryFees';
 
 const PRIORITY_DISTRICTS = ['Chattogram', 'Dhaka', 'Gazipur', 'Narayanganj', 'Sylhet', "Cox's Bazar", 'Cumilla'];
@@ -793,24 +796,101 @@ export const CheckoutModal: React.FC = () => {
     setCustomerPhone((prev) => prev || user.phone || '');
   }, [user?.id, user?.name, user?.phone]);
 
-  // Sync preferred district selected in Cart Drawer when opening Checkout (never pre-fills thana or map pin)
+  // Sync district / thana / address / pin selected in Cart Drawer or Wizard when opening Checkout
   useEffect(() => {
     if (!isCheckoutOpen) return;
-    if (stitchingPrefilledRef.current || selectedAddressId || deliveryLocationSource !== 'none') return;
-    const stored = getStoredDeliveryDistrict();
-    const matched = findDistrictGeo(stored)?.nameEn;
-    if (matched && matched !== district) {
+    if (stitchingPrefilledRef.current) return;
+    const storedLoc = getStoredCheckoutLocation();
+    const storedDistrictRaw = getStoredDeliveryDistrict() || storedLoc?.district || '';
+    const matched = findDistrictGeo(storedDistrictRaw)?.nameEn;
+    if (!matched) return;
+
+    const districtDiffers = matched !== district;
+    if (districtDiffers) {
       setDistrict(matched);
-      setThana('');
-      setArea('');
-      setOxygenZoneId('');
-      setDeliveryLat(undefined);
-      setDeliveryLng(undefined);
-      setDeliveryLocationSource('none');
+      setSelectedAddressId('');
+      const sameAsStoredLoc =
+        storedLoc?.district &&
+        findDistrictGeo(storedLoc.district)?.nameEn === matched;
+      setThana(sameAsStoredLoc ? storedLoc?.thana || '' : '');
+      setArea(sameAsStoredLoc ? storedLoc?.area || '' : '');
+      setOxygenZoneId(
+        sameAsStoredLoc && matched === 'Chattogram'
+          ? storedLoc?.oxygenZoneId || ''
+          : ''
+      );
+      setDeliveryLat(
+        sameAsStoredLoc && typeof storedLoc?.customerLat === 'number'
+          ? storedLoc.customerLat
+          : undefined
+      );
+      setDeliveryLng(
+        sameAsStoredLoc && typeof storedLoc?.customerLng === 'number'
+          ? storedLoc.customerLng
+          : undefined
+      );
+      if (sameAsStoredLoc && storedLoc?.streetAddress && !deliveryAddress) {
+        setDeliveryAddress(storedLoc.streetAddress);
+      }
+      setDeliveryLocationSource('manual');
+    } else if (storedLoc && deliveryLocationSource === 'none') {
+      const sameAsStoredLoc =
+        storedLoc.district &&
+        findDistrictGeo(storedLoc.district)?.nameEn === matched;
+      if (sameAsStoredLoc) {
+        if (storedLoc.thana && !thana) setThana(storedLoc.thana);
+        if (storedLoc.area && !area) setArea(storedLoc.area);
+        if (storedLoc.streetAddress && !deliveryAddress) {
+          setDeliveryAddress(storedLoc.streetAddress);
+        }
+        if (matched === 'Chattogram' && storedLoc.oxygenZoneId && !oxygenZoneId) {
+          setOxygenZoneId(storedLoc.oxygenZoneId);
+        }
+        if (
+          typeof storedLoc.customerLat === 'number' &&
+          typeof storedLoc.customerLng === 'number' &&
+          deliveryLat === undefined
+        ) {
+          setDeliveryLat(storedLoc.customerLat);
+          setDeliveryLng(storedLoc.customerLng);
+        }
+      }
     }
   }, [isCheckoutOpen]);
 
-  // Fetch saved addresses when modal opens for logged-in user (Stitching address takes priority over saved default)
+  // Persist Checkout location edits back to shared storage so closing Checkout & returning to Cart/Wizard keeps them
+  useEffect(() => {
+    if (!isCheckoutOpen) return;
+    if (!district) return;
+    const hasCustomInput =
+      deliveryLocationSource !== 'none' ||
+      Boolean(thana.trim() || area.trim() || deliveryAddress.trim() || oxygenZoneId) ||
+      typeof deliveryLat === 'number';
+    if (!hasCustomInput) return;
+    setStoredCheckoutLocation({
+      district,
+      thana: thana.trim(),
+      area: area.trim(),
+      streetAddress: deliveryAddress.trim(),
+      oxygenZoneId: district === 'Chattogram' ? oxygenZoneId : '',
+      customerLat: typeof deliveryLat === 'number' ? deliveryLat : null,
+      customerLng: typeof deliveryLng === 'number' ? deliveryLng : null,
+      locationSource: deliveryLocationSource === 'none' ? 'manual_district' : (deliveryLocationSource as any),
+    });
+  }, [
+    isCheckoutOpen,
+    district,
+    thana,
+    area,
+    deliveryAddress,
+    oxygenZoneId,
+    deliveryLat,
+    deliveryLng,
+    deliveryLocationSource,
+  ]);
+
+  // Fetch saved addresses when modal opens for logged-in user
+  // (Stitching address OR an explicit Cart Drawer district choice takes priority over saved default address)
   useEffect(() => {
     if (!isCheckoutOpen || !user) return;
     let active = true;
@@ -822,8 +902,17 @@ export const CheckoutModal: React.FC = () => {
         if (!active || !data || !Array.isArray(data.addresses)) return;
         setSavedAddresses(data.addresses);
         if (!stitchingPrefilledRef.current && !deliveryAddress && data.addresses.length > 0) {
-          const defaultAddr = data.addresses.find((a: SavedAddressItem) => a.is_default) || data.addresses[0];
-          if (defaultAddr) applySavedAddress(defaultAddr);
+          const defaultAddr =
+            data.addresses.find((a: SavedAddressItem) => a.is_default) || data.addresses[0];
+          const explicitStoredDistrict = findDistrictGeo(getStoredDeliveryDistrict())?.nameEn;
+          const defaultAddrDistrict = findDistrictGeo(defaultAddr?.district || '')?.nameEn;
+          const hasDifferentCartDistrict =
+            Boolean(explicitStoredDistrict) &&
+            Boolean(defaultAddrDistrict) &&
+            explicitStoredDistrict !== defaultAddrDistrict;
+          if (defaultAddr && !hasDifferentCartDistrict) {
+            applySavedAddress(defaultAddr);
+          }
         }
       })
       .catch(() => {});
@@ -877,12 +966,28 @@ export const CheckoutModal: React.FC = () => {
     settings: shopSettings,
   });
 
+  const hasOwnFabricTailoringInCart = cart.some(
+    (i) =>
+      (i.item_type === 'tailored' || Boolean(i.tailor_details)) &&
+      i.tailor_details?.fabricSource === 'customer_provided'
+  );
+  const hasShopFabricTailoringInCart = cart.some(
+    (i) =>
+      (i.item_type === 'tailored' || Boolean(i.tailor_details)) &&
+      i.tailor_details?.fabricSource !== 'customer_provided'
+  );
+
   const splitPolicy = resolveMixedDeliverySplitPolicy({
     isMixedOrder,
     isInsideLocalZone: deliveryPricing.isInsideLocalZone,
     isChattogramDistrict: deliveryPricing.isChattogramDistrict,
     requestedPreference: deliveryPreference,
     chattogramDistrictFee: deliveryPricing.chattogramDistrictFee,
+    orderSubtotal: subtotal + customizationSubtotal,
+    freeDeliveryAbove: deliveryPricing.freeDeliveryAbove,
+    baseZoneFee: deliveryPricing.baseTierFee,
+    hasOwnFabricTailoring: hasOwnFabricTailoringInCart,
+    hasShopFabricTailoring: hasShopFabricTailoringInCart,
   });
 
   // Auto-reset split preference whenever the order/location is ineligible (e.g., Outside Chattogram District)
@@ -1019,17 +1124,28 @@ export const CheckoutModal: React.FC = () => {
     needsTailoringPickup: hasOwnFabricOrSampleInCart,
     settings: shopSettings,
   });
-  const standardDeliveryFee =
-    checkoutTotalsSummary.pricing?.fee ??
-    (checkoutTotalsSummary.isFreeDelivery ? 0 : deliveryPricing.fee);
-  const deliveryFee =
-    checkoutTotalsSummary.deliveryFee ?? standardDeliveryFee + splitPolicy.extraSplitFee;
-  const grandTotal = checkoutTotalsSummary.total;
+  const standardDeliveryFee = isMixedOrder
+    ? splitPolicy.combinedDeliveryFee
+    : checkoutTotalsSummary.pricing?.fee ??
+      (checkoutTotalsSummary.isFreeDelivery ? 0 : deliveryPricing.fee);
+  const deliveryFee = isMixedOrder
+    ? splitPolicy.effectiveDeliveryFee + deliveryPricing.pickupFee
+    : checkoutTotalsSummary.deliveryFee ?? deliveryPricing.fee;
+  const grandTotal = Math.max(0, subtotal + customizationSubtotal - couponDiscount + deliveryFee);
+  const divisionDeliveryShare =
+    isMixedOrder && splitPolicy.effectivePreference === 'split'
+      ? {
+          shopFabric: hasShopFabricTailoringInCart ? splitPolicy.tailoringParcelFee : 0,
+          clothes: splitPolicy.readyMadeParcelFee,
+          accessories: splitPolicy.readyMadeParcelFee,
+        }
+      : undefined;
   const advanceCalc = calculateCartShopFabricAdvance({
     items: cart,
     grandTotal,
     discount: couponDiscount,
     deliveryFee,
+    divisionDeliveryShare,
     settings: shopSettings,
     isCodAllowedInDistrict: isCodAllowed,
   });
@@ -2459,51 +2575,156 @@ export const CheckoutModal: React.FC = () => {
               </div>
             )}
 
-            {/* Section 2C: Split vs Combined Delivery (Clearly states second-parcel zone fee BEFORE choosing) */}
-            {splitPolicy.canSplitReadyMadeFirst && (
-              <div className="pt-4 border-t border-[#DCE0E6] space-y-2">
-                <p className="text-xs text-[#434C5E] leading-snug">
-                  {t(
-                    `Combined delivery (everything together when tailoring finishes) is FREE on orders ${formatPrice(deliveryPricing.freeDeliveryAbove ?? 3000)}+ (otherwise your standard zone fee). Choosing split delivery below adds ${formatPrice(deliveryPricing.chattogramDistrictFee)} for the second parcel.`,
-                    `একসাথে ডেলিভারি (সেলাই শেষ হলে সব একসাথে) ${formatPrice(deliveryPricing.freeDeliveryAbove ?? 3000)}+ অর্ডারে ফ্রি (এর নিচে নির্ধারিত জোন ফি)। নিচে আলাদা ডেলিভারি বেছে নিলে দ্বিতীয় পার্সেলের জন্য ${formatPrice(deliveryPricing.chattogramDistrictFee)} জোন ফি যুক্ত হবে।`
-                  )}
-                </p>
-                <label
-                  className={`flex items-start gap-3 p-3.5 rounded-xl border transition-all cursor-pointer select-none ${
-                    deliveryPreference === 'split'
-                      ? 'border-[#2C3A52] bg-[#EFECE6]/70 ring-1 ring-[#2C3A52]'
-                      : 'border-[#DCE0E6] bg-white hover:border-[#2C3A52]/50'
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={deliveryPreference === 'split'}
-                    onChange={(e) => setDeliveryPreference(e.target.checked ? 'split' : 'combined')}
-                    className="w-4 h-4 mt-0.5 rounded border-[#C5CBD4] accent-[#2C3A52] shrink-0"
-                  />
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-[#1E2530] flex items-center gap-1.5">
-                        <Package className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
-                        <span>
-                          {t(
-                            `Split Delivery — Deliver ${readyItemsLabelEn} first`,
-                            `আলাদা ডেলিভারি — ${readyItemsLabelBn} আগে নিন`
-                          )}
+            {/* Section 2C: Split vs Combined Delivery (Separate labelled parcel lines & Combined-vs-Split total comparison BEFORE choosing) */}
+            {isMixedOrder && splitPolicy.canSplitReadyMadeFirst && (() => {
+              const itemsNetBeforeDelivery = Math.max(0, subtotal + customizationSubtotal - couponDiscount);
+              const combinedTotalCompare = itemsNetBeforeDelivery + splitPolicy.combinedDeliveryFee + deliveryPricing.pickupFee;
+              const splitTotalCompare = itemsNetBeforeDelivery + splitPolicy.splitDeliveryFee + deliveryPricing.pickupFee;
+              const splitFirstEta = formatSplitReadyMadeEstimate(lang);
+              const tailoringParcelTitleEn = hasOwnFabricTailoringInCart && !hasShopFabricTailoringInCart
+                ? 'Own-Fabric Tailoring Parcel'
+                : 'Custom Tailoring Parcel';
+              const tailoringParcelTitleBn = hasOwnFabricTailoringInCart && !hasShopFabricTailoringInCart
+                ? 'নিজস্ব কাপড়ের টেইলারিং পার্সেল'
+                : 'কাস্টম টেইলারিং পার্সেল';
+              return (
+                <div className="pt-4 border-t border-[#DCE0E6] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-xs font-bold text-[#1E2530] flex items-center gap-1.5">
+                      <Package className="w-3.5 h-3.5 text-[#2C3A52]" />
+                      <span>{t('Delivery Option for Mixed Order', 'মিক্সড অর্ডারের ডেলিভারি পদ্ধতি')}</span>
+                    </h4>
+                    {splitPolicy.freeByThreshold && (
+                      <span className="text-[11px] font-bold text-[#166534] bg-[#EDF7F0] border border-[#B8E1C6] px-2 py-0.5 rounded-md">
+                        {t('Both options FREE (৳0)', 'উভয় অপশনই ফ্রি (৳০)')}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {/* Option A: Combined Delivery */}
+                    <button
+                      type="button"
+                      onClick={() => setDeliveryPreference('combined')}
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer space-y-1.5 ${
+                        deliveryPreference === 'combined'
+                          ? 'border-[#2C3A52] bg-[#EFECE6]/75 ring-1 ring-[#2C3A52]'
+                          : 'border-[#DCE0E6] bg-white hover:border-[#2C3A52]/50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-[#1E2530]">
+                          {t('Combined Delivery (1 Parcel)', 'একসাথে ডেলিভারি (১টি পার্সেল)')}
                         </span>
-                      </span>
-                      <span className="text-xs font-mono tabular-nums font-bold shrink-0 text-[#2C3A52]">
-                        +{formatPrice(deliveryPricing.chattogramDistrictFee)}
-                      </span>
-                    </div>
-                    <p className="text-xs text-[#434C5E] leading-snug">
+                        <span
+                          className={`text-xs font-mono tabular-nums font-bold ${
+                            splitPolicy.combinedDeliveryFee === 0 ? 'text-[#166534]' : 'text-[#1E2530]'
+                          }`}
+                        >
+                          {splitPolicy.combinedDeliveryFee === 0
+                            ? t('FREE (৳0)', 'ফ্রি (৳০)')
+                            : formatPrice(splitPolicy.combinedDeliveryFee)}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#434C5E] leading-snug">
+                        {t(
+                          `All items arrive together once tailoring finishes (${deliveryEstimate.labelEn}).`,
+                          `সেলাই সম্পন্ন হলে সব পণ্য একসাথে পৌঁছাবে (${deliveryEstimate.labelBn})।`
+                        )}
+                      </p>
+                      <div className="pt-1.5 border-t border-[#DCE0E6] flex items-center justify-between text-xs font-bold text-[#1E2530] tabular-nums">
+                        <span>{t('Order Total:', 'মোট বিল:')}</span>
+                        <span className="font-mono">{formatPrice(combinedTotalCompare)}</span>
+                      </div>
+                    </button>
+
+                    {/* Option B: Split Delivery with separate labelled parcel lines */}
+                    <button
+                      type="button"
+                      onClick={() => setDeliveryPreference('split')}
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer space-y-1.5 ${
+                        deliveryPreference === 'split'
+                          ? 'border-[#2C3A52] bg-[#EFECE6]/75 ring-1 ring-[#2C3A52]'
+                          : 'border-[#DCE0E6] bg-white hover:border-[#2C3A52]/50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-[#1E2530]">
+                          {t('Split Delivery (2 Parcels)', 'আলাদা ডেলিভারি (২টি পার্সেল)')}
+                        </span>
+                        <span
+                          className={`text-xs font-mono tabular-nums font-bold ${
+                            splitPolicy.splitDeliveryFee === 0 ? 'text-[#166534]' : 'text-[#2C3A52]'
+                          }`}
+                        >
+                          {splitPolicy.splitDeliveryFee === 0
+                            ? t('FREE (৳0)', 'ফ্রি (৳০)')
+                            : formatPrice(splitPolicy.splitDeliveryFee)}
+                        </span>
+                      </div>
+                      <div className="space-y-1 text-[11px] text-[#434C5E] tabular-nums">
+                        <div className="flex items-center justify-between gap-2">
+                          <span>
+                            {t(
+                              `Parcel 1 · Ready-Made (${splitFirstEta})`,
+                              `পার্সেল ১ · রেডিমেড (${splitFirstEta})`
+                            )}
+                          </span>
+                          <span
+                            className={`font-mono font-semibold ${
+                              splitPolicy.readyMadeParcelFee === 0 ? 'text-[#166534]' : 'text-[#1E2530]'
+                            }`}
+                          >
+                            {splitPolicy.readyMadeParcelFee === 0
+                              ? t('FREE (৳0)', 'ফ্রি (৳০)')
+                              : formatPrice(splitPolicy.readyMadeParcelFee)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span>
+                            {t(
+                              `Parcel 2 · ${tailoringParcelTitleEn}${splitPolicy.tailoringParcelIsOwnFabricFree ? ' (In-radius free)' : ''}`,
+                              `পার্সেল ২ · ${tailoringParcelTitleBn}${splitPolicy.tailoringParcelIsOwnFabricFree ? ' (লোকাল জোন ফ্রি)' : ''}`
+                            )}
+                          </span>
+                          <span
+                            className={`font-mono font-semibold ${
+                              splitPolicy.tailoringParcelFee === 0 ? 'text-[#166534]' : 'text-[#1E2530]'
+                            }`}
+                          >
+                            {splitPolicy.tailoringParcelFee === 0
+                              ? t('FREE (৳0)', 'ফ্রি (৳০)')
+                              : formatPrice(splitPolicy.tailoringParcelFee)}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="pt-1.5 border-t border-[#DCE0E6] flex items-center justify-between text-xs font-bold text-[#1E2530] tabular-nums">
+                        <span>{t('Order Total:', 'মোট বিল:')}</span>
+                        <span className="font-mono">{formatPrice(splitTotalCompare)}</span>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Mixed order outside Chattogram District: explain combined delivery clearly instead of silently hiding split */}
+            {isMixedOrder && !splitPolicy.canSplitReadyMadeFirst && (
+              <div className="pt-4 border-t border-[#DCE0E6]">
+                <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-xs text-[#434C5E] flex items-start gap-2 leading-snug">
+                  <Package className="w-4 h-4 text-[#2C3A52] shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-bold text-[#1E2530]">
+                      {t('Combined Delivery for Nationwide Mixed Orders', 'ঢাকা ও সারাদেশের মিক্সড অর্ডারে একসাথে (কম্বাইন্ড) ডেলিভারি')}
+                    </p>
+                    <p className="mt-0.5">
                       {t(
-                        `Receive ${readyItemsLabelEn} in 1–2 days, then your custom tailored items once ready. The second parcel is charged at the Chattogram District zone fee (${formatPrice(deliveryPricing.chattogramDistrictFee)}).`,
-                        `${readyItemsLabelBn} ১–২ দিনের মধ্যে আগে পৌঁছে দেওয়া হবে এবং সেলাই সম্পন্ন হলে কাস্টম পোশাক দ্বিতীয় পার্সেলে যাবে। দ্বিতীয় পার্সেলের জন্য চট্টগ্রাম জেলা জোন ফি (${formatPrice(deliveryPricing.chattogramDistrictFee)}) প্রযোজ্য।`
+                        `Split delivery is available inside Chattogram District only. Your items for ${displayDistrictLabel} will ship together in one combined parcel once tailoring finishes (${deliveryEstimate.labelEn}).`,
+                        `আলাদা (স্প্লিট) ডেলিভারি শুধুমাত্র চট্টগ্রাম জেলার জন্য প্রযোজ্য। ${displayDistrictLabel}-এর এই মিক্সড অর্ডারের সব পণ্য সেলাই সম্পন্ন হলে একটি কম্বাইন্ড পার্সেলে একসাথে পাঠানো হবে (${deliveryEstimate.labelBn})।`
                       )}
                     </p>
                   </div>
-                </label>
+                </div>
               </div>
             )}
 
@@ -2890,23 +3111,46 @@ export const CheckoutModal: React.FC = () => {
                 </div>
               )}
 
-              <div className="flex justify-between text-[#434C5E]">
-                <span className="flex items-center gap-1">
-                  <Truck className="w-3.5 h-3.5 text-[#2C3A52]" />
-                  <span>
-                    {splitPolicy.extraSplitFee > 0
-                      ? t(
-                          `Delivery Charge · ${hasAccessoryItems && !hasClothesItems ? 'Others First' : 'Ready Items First'}`,
-                          `ডেলিভারি চার্জ · ${readyItemsLabelBn} আগে`
-                        )
-                      : t('Single Delivery Charge', 'একক ডেলিভারি চার্জ')}{' '}
-                    ({displayDistrictLabel})
+              {isMixedOrder && splitPolicy.effectivePreference === 'split' ? (
+                <div className="space-y-1 text-[#434C5E]">
+                  <div className="flex justify-between">
+                    <span className="flex items-center gap-1">
+                      <Truck className="w-3.5 h-3.5 text-[#2C3A52]" />
+                      <span>
+                        {t('Delivery · Ready-Made Parcel', 'ডেলিভারি · রেডিমেড পার্সেল')} ({displayDistrictLabel})
+                      </span>
+                    </span>
+                    <span className={`font-mono font-semibold ${splitPolicy.readyMadeParcelFee === 0 ? 'text-[#166534]' : 'text-[#1E2530]'}`}>
+                      {splitPolicy.readyMadeParcelFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : formatPrice(splitPolicy.readyMadeParcelFee)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="flex items-center gap-1">
+                      <Scissors className="w-3.5 h-3.5 text-[#2C3A52]" />
+                      <span>
+                        {hasOwnFabricTailoringInCart && !hasShopFabricTailoringInCart
+                          ? t('Delivery · Own-Fabric Tailoring Parcel', 'ডেলিভারি · নিজস্ব কাপড়ের টেইলারিং পার্সেল')
+                          : t('Delivery · Custom Tailoring Parcel', 'ডেলিভারি · কাস্টম টেইলারিং পার্সেল')}
+                      </span>
+                    </span>
+                    <span className={`font-mono font-semibold ${splitPolicy.tailoringParcelFee === 0 ? 'text-[#166534]' : 'text-[#1E2530]'}`}>
+                      {splitPolicy.tailoringParcelFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : formatPrice(splitPolicy.tailoringParcelFee)}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex justify-between text-[#434C5E]">
+                  <span className="flex items-center gap-1">
+                    <Truck className="w-3.5 h-3.5 text-[#2C3A52]" />
+                    <span>
+                      {t('Delivery Charge', 'ডেলিভারি চার্জ')} ({displayDistrictLabel})
+                    </span>
                   </span>
-                </span>
-                <span className={`font-mono font-semibold ${deliveryFee === 0 ? 'text-[#166534]' : 'text-[#1E2530]'}`}>
-                  {deliveryFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : formatPrice(deliveryFee)}
-                </span>
-              </div>
+                  <span className={`font-mono font-semibold ${deliveryFee === 0 ? 'text-[#166534]' : 'text-[#1E2530]'}`}>
+                    {deliveryFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : formatPrice(deliveryFee)}
+                  </span>
+                </div>
+              )}
 
               {couponDiscount > 0 && (
                 <div className="flex justify-between text-[#166534] font-semibold">
@@ -2927,15 +3171,19 @@ export const CheckoutModal: React.FC = () => {
                   <div className="flex justify-between font-bold text-[#166534]">
                     <span>
                       {t(
-                        `Pay Online Now (${advanceCalc.summaryLabelEn})`,
-                        `এখন অনলাইনে অগ্রিম (${advanceCalc.summaryLabelBn})`
+                        `Advance payable now (${advanceCalc.summaryLabelEn})`,
+                        `এখন প্রদেয় অগ্রিম (${advanceCalc.summaryLabelBn})`
                       )}
                     </span>
                     <span className="font-mono tabular-nums">{formatPrice(payableOnlineNow)}</span>
                   </div>
                   <div className="flex justify-between font-semibold text-[#1E2530]">
-                    <span>{t('Due on Delivery (COD)', 'ডেলিভারিতে বাকি (COD)')}</span>
+                    <span>{t('COD due on delivery', 'ডেলিভারিতে বাকি (COD)')}</span>
                     <span className="font-mono tabular-nums">{formatPrice(dueOnDeliveryCod)}</span>
+                  </div>
+                  <div className="flex justify-between font-bold text-[#1E2530] pt-1 border-t border-[#B8E1C6]">
+                    <span>{t('Total', 'মোট বিল')}</span>
+                    <span className="font-mono tabular-nums">{formatPrice(payableOnlineNow + dueOnDeliveryCod)}</span>
                   </div>
                 </div>
               )}
