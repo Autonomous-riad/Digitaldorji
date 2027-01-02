@@ -22,7 +22,7 @@ export const GarmentCatalog: React.FC = () => {
   const { replaceUrl } = useRouter();
 
   const headingFontStyle = {
-    fontFamily: resolveFontFamilyCss(homepageConfig.pageTheme.headingFont),
+    fontFamily: resolveFontFamilyCss(homepageConfig.pageTheme.headingFont, lang),
   };
   const headingColor = homepageConfig.pageTheme.primaryTextColor || '#0F172A';
   const dividerBorderColor = homepageConfig.pageTheme.borderColor || '#DCE0E6';

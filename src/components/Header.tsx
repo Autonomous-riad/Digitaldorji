@@ -104,8 +104,8 @@ export const Header: React.FC<HeaderProps> = ({
 
   const hpConfig = configOverride || homepageConfig;
   const hCfg = hpConfig.header;
-  const headingFontStyle = { fontFamily: resolveFontFamilyCss(hpConfig.pageTheme.headingFont) };
-  const bodyFontStyle = { fontFamily: resolveFontFamilyCss(hpConfig.pageTheme.bodyFont) };
+  const headingFontStyle = { fontFamily: resolveFontFamilyCss(hpConfig.pageTheme.headingFont, lang) };
+  const bodyFontStyle = { fontFamily: resolveFontFamilyCss(hpConfig.pageTheme.bodyFont, lang) };
   const headerSurfaceStyle = resolveSurfaceStyle(hCfg.surfaceBackground, hCfg.bgColor);
   const headerTextColor = hCfg.textColor || '#1E2530';
   const headerMutedColor = hCfg.mutedTextColor || headerTextColor;

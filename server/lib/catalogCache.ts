@@ -31,7 +31,7 @@ export function sendCachedJson(
   res: Response,
   cacheKey: string,
   builder: () => unknown,
-  options: { ttlMs?: number; maxAgeSec?: number; swrSec?: number } = {}
+  options: { ttlMs?: number; maxAgeSec?: number; swrSec?: number; cacheControl?: string } = {}
 ): void {
   const ttlMs = options.ttlMs ?? 30_000;
   const maxAgeSec = options.maxAgeSec ?? 30;
@@ -50,7 +50,10 @@ export function sendCachedJson(
     cache.set(cacheKey, entry);
   }
 
-  res.setHeader('Cache-Control', `public, max-age=${maxAgeSec}, stale-while-revalidate=${swrSec}`);
+  res.setHeader(
+    'Cache-Control',
+    options.cacheControl ?? `public, max-age=${maxAgeSec}, stale-while-revalidate=${swrSec}`
+  );
   res.setHeader('ETag', entry.etag);
 
   const ifNoneMatch = req.headers['if-none-match'];

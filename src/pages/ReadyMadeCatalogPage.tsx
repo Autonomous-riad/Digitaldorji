@@ -204,7 +204,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
   const basePath = isAccessories ? '/accessories' : '/ready-made';
 
   const headingFontStyle = {
-    fontFamily: resolveFontFamilyCss(homepageConfig.pageTheme.headingFont),
+    fontFamily: resolveFontFamilyCss(homepageConfig.pageTheme.headingFont, lang),
   };
   const headingColor = homepageConfig.pageTheme.primaryTextColor || '#0F172A';
   const dividerBorderColor = homepageConfig.pageTheme.borderColor || '#DCE0E6';

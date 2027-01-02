@@ -22,6 +22,7 @@ import {
   CustomerStoriesSection,
 } from './homepage/VerifiedSocialProofSections';
 import { resolveShopContact } from '../config/contactInfo';
+import { toBengaliNumerals } from '../utils/currency';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -49,8 +50,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   const hpConfig = configOverride || homepageConfig;
   const { hero, divisions, processCoverage, pageTheme } = hpConfig;
 
-  const headingFontStyle = { fontFamily: resolveFontFamilyCss(pageTheme.headingFont) };
-  const bodyFontStyle = { fontFamily: resolveFontFamilyCss(pageTheme.bodyFont) };
+  const headingFontStyle = { fontFamily: resolveFontFamilyCss(pageTheme.headingFont, lang) };
+  const bodyFontStyle = { fontFamily: resolveFontFamilyCss(pageTheme.bodyFont, lang) };
   const radiusClass = resolveCardRadiusClass(pageTheme.cardRadius);
 
   const liveRadiusKm =
@@ -70,14 +71,11 @@ export const HomePage: React.FC<HomePageProps> = ({
   const liveHoursEn = contact.hoursEn;
   const liveHoursBn = contact.hoursBn;
 
-  const toBanglaDigits = (value: number | string) =>
-    String(value).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]);
-
   const formatRadiusEn = (text: string) =>
     text.replace(/(~?\s*)3(\s*km)/gi, `$1${liveRadiusKm}$2`);
 
   const formatRadiusBn = (text: string) =>
-    text.replace(/৩(\s*কি\.মি\.)/g, `${toBanglaDigits(liveRadiusKm)}$1`);
+    text.replace(/৩(\s*কি\.মি\.)/g, `${toBengaliNumerals(liveRadiusKm)}$1`);
 
   const handleNavigateTarget = (targetType: NavTargetType, customUrl?: string) => {
     if (previewMode) return;
@@ -372,12 +370,12 @@ export const HomePage: React.FC<HomePageProps> = ({
                               onClick={(e) => {
                                 if (previewMode) e.preventDefault();
                               }}
-                              className="text-[11px] lg:text-[14px] font-medium leading-tight lg:leading-relaxed lg:mt-0.5 opacity-85 hover:underline inline-block font-mono tabular-nums"
+                              className="text-xs lg:text-[14.5px] font-medium text-[#1E293B] leading-snug lg:leading-relaxed mt-0.5 hover:underline inline-block font-mono tabular-nums"
                             >
                               {firstDisplay.subtitleText}
                             </a>
                           ) : (
-                            <p className="text-[11px] lg:text-[14px] font-medium leading-tight lg:leading-relaxed lg:mt-0.5 opacity-85">
+                            <p className="text-xs lg:text-[14.5px] font-medium text-[#1E293B] leading-snug lg:leading-relaxed mt-0.5">
                               {firstDisplay.subtitleText}
                             </p>
                           ))}
@@ -411,12 +409,12 @@ export const HomePage: React.FC<HomePageProps> = ({
                                     onClick={(e) => {
                                       if (previewMode) e.preventDefault();
                                     }}
-                                    className="text-[11px] lg:text-[14px] font-medium leading-tight lg:leading-relaxed lg:mt-0.5 opacity-85 hover:underline inline-block font-mono tabular-nums"
+                                    className="text-xs lg:text-[14.5px] font-medium text-[#1E293B] leading-snug lg:leading-relaxed mt-0.5 hover:underline inline-block font-mono tabular-nums"
                                   >
                                     {display.subtitleText}
                                   </a>
                                 ) : (
-                                  <p className="text-[11px] lg:text-[14px] font-medium leading-tight lg:leading-relaxed lg:mt-0.5 opacity-85">
+                                  <p className="text-xs lg:text-[14.5px] font-medium text-[#1E293B] leading-snug lg:leading-relaxed mt-0.5">
                                     {display.subtitleText}
                                   </p>
                                 ))}
@@ -437,7 +435,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 color: hero.shopCard.guaranteeTextColor,
                 borderColor: shopCardBorder,
               }}
-              className="flex items-center justify-between gap-2 lg:gap-3 px-2.5 py-1 lg:px-4 lg:py-3 rounded-lg lg:rounded-xl border text-xs lg:text-[15px] font-semibold leading-tight lg:leading-snug"
+              className="flex items-center justify-between gap-2 lg:gap-3 px-2.5 py-1.5 lg:px-4 lg:py-3 rounded-lg lg:rounded-xl border text-xs lg:text-[15px] font-semibold leading-snug"
             >
               <span className="flex items-center gap-1.5 lg:gap-2">
                 <ShieldCheck className="w-3.5 h-3.5 lg:w-4.5 lg:h-4.5 shrink-0" />
@@ -445,8 +443,12 @@ export const HomePage: React.FC<HomePageProps> = ({
               </span>
               <span className="font-bold shrink-0 font-mono tabular-nums">
                 {!hero.shopCard.guaranteeRightBadge ||
-                /^100%\s*fit$/i.test(hero.shopCard.guaranteeRightBadge.trim())
-                  ? t(`${liveAlterationDays}-Day Policy`, `${toBanglaDigits(liveAlterationDays)} দিন নীতিমালা`)
+                /^100%\s*fit$/i.test(hero.shopCard.guaranteeRightBadge.trim()) ||
+                /^\d+\s*-?\s*day\s+policy$/i.test(hero.shopCard.guaranteeRightBadge.trim())
+                  ? t(
+                      `${liveAlterationDays}-Day Policy`,
+                      `${toBengaliNumerals(liveAlterationDays)} দিন নীতিমালা`
+                    )
                   : hero.shopCard.guaranteeRightBadge}
               </span>
             </div>
@@ -708,9 +710,13 @@ export const HomePage: React.FC<HomePageProps> = ({
                         backgroundColor: zone.badgeBgColor,
                         color: zone.badgeTextColor,
                       }}
-                      className="text-[10px] lg:text-[13.5px] font-bold px-2 py-0.5 lg:px-3 lg:py-1 rounded-full leading-none shrink-0"
+                      className="text-[11px] lg:text-[13.5px] font-bold px-2.5 py-1 lg:px-3 lg:py-1 rounded-full leading-none shrink-0"
                     >
-                      {zone.badgeText}
+                      {/^all\s+64\s+districts$/i.test(zone.badgeText.trim())
+                        ? t(zone.badgeText, 'সারাদেশের ৬৪ জেলা')
+                        : /^oxygen,\s*ctg$/i.test(zone.badgeText.trim())
+                        ? t(zone.badgeText, 'অক্সিজেন, চট্টগ্রাম')
+                        : zone.badgeText}
                     </span>
                   )}
                 </div>

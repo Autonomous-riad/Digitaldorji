@@ -140,23 +140,47 @@ export function resolveCardRadiusClass(preset?: CardRadiusPreset): string {
   }
 }
 
-export function resolveFontFamilyCss(font?: FontChoice): string {
+export function resolveFontFamilyCss(font?: FontChoice, lang?: 'en' | 'bn'): string {
+  if (lang === 'bn') {
+    switch (font) {
+      case 'Hind Siliguri':
+        return `'Hind Siliguri', 'Noto Sans Bengali', 'Plus Jakarta Sans', sans-serif`;
+      case 'Noto Sans Bengali':
+        return `'Noto Sans Bengali', 'Plus Jakarta Sans', sans-serif`;
+      case 'Playfair Display':
+        return `'Noto Sans Bengali', 'Playfair Display', 'Hind Siliguri', Georgia, serif`;
+      case 'Cormorant Garamond':
+        return `'Noto Sans Bengali', 'Cormorant Garamond', 'Hind Siliguri', Georgia, serif`;
+      case 'Outfit':
+        return `'Noto Sans Bengali', 'Outfit', 'Hind Siliguri', sans-serif`;
+      case 'DM Sans':
+        return `'Noto Sans Bengali', 'DM Sans', 'Hind Siliguri', sans-serif`;
+      case 'Cinzel':
+        return `'Noto Sans Bengali', 'Cinzel', 'Hind Siliguri', Georgia, serif`;
+      case 'Plus Jakarta Sans':
+      default:
+        return `'Noto Sans Bengali', 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif`;
+    }
+  }
+
   switch (font) {
+    case 'Noto Sans Bengali':
+      return `'Noto Sans Bengali', 'Plus Jakarta Sans', sans-serif`;
     case 'Playfair Display':
-      return `'Playfair Display', 'Hind Siliguri', Georgia, serif`;
+      return `'Playfair Display', 'Noto Sans Bengali', 'Hind Siliguri', Georgia, serif`;
     case 'Cormorant Garamond':
-      return `'Cormorant Garamond', 'Hind Siliguri', Georgia, serif`;
+      return `'Cormorant Garamond', 'Noto Sans Bengali', 'Hind Siliguri', Georgia, serif`;
     case 'Outfit':
-      return `'Outfit', 'Hind Siliguri', sans-serif`;
+      return `'Outfit', 'Noto Sans Bengali', 'Hind Siliguri', sans-serif`;
     case 'DM Sans':
-      return `'DM Sans', 'Hind Siliguri', sans-serif`;
+      return `'DM Sans', 'Noto Sans Bengali', 'Hind Siliguri', sans-serif`;
     case 'Cinzel':
-      return `'Cinzel', 'Hind Siliguri', Georgia, serif`;
+      return `'Cinzel', 'Noto Sans Bengali', 'Hind Siliguri', Georgia, serif`;
     case 'Hind Siliguri':
-      return `'Hind Siliguri', 'Plus Jakarta Sans', sans-serif`;
+      return `'Hind Siliguri', 'Noto Sans Bengali', 'Plus Jakarta Sans', sans-serif`;
     case 'Plus Jakarta Sans':
     default:
-      return `'Plus Jakarta Sans', 'Hind Siliguri', sans-serif`;
+      return `'Plus Jakarta Sans', 'Noto Sans Bengali', 'Hind Siliguri', sans-serif`;
   }
 }
 

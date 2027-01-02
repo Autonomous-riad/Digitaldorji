@@ -868,11 +868,11 @@ export const AccountPage: React.FC = () => {
           ) : (
             <div className="mt-1 flex items-baseline gap-2 flex-wrap">
               <span className="text-xl lg:text-2xl font-bold font-mono tabular-nums text-[#0F172A]">
-                {formatBDT(stats.totalDue || 0)}
+                {formatBDT(stats.totalDue || 0, { useBanglaNumerals: lang === 'bn' })}
               </span>
               <span className="text-xs text-[#334155] tabular-nums">
                 <span aria-hidden="true" className="mr-1.5 text-[#94A3B8]">·</span>
-                {t('Paid', 'পরিশোধিত')} {formatBDT(stats.totalPaid || 0)}
+                {t('Paid', 'পরিশোধিত')} {formatBDT(stats.totalPaid || 0, { useBanglaNumerals: lang === 'bn' })}
               </span>
             </div>
           )}
@@ -1128,28 +1128,28 @@ export const AccountPage: React.FC = () => {
                       <div className="bg-cream-100 rounded-xl p-3 border border-cream-300 text-xs space-y-1">
                         <div className="flex items-center justify-between gap-2 text-purple-950/80">
                           <span className="flex items-center gap-1 min-w-0"><CreditCard className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{t('Total:', 'মোট মূল্য:')}</span></span>
-                          <span className="font-mono tabular-nums font-bold text-purple-950 shrink-0 whitespace-nowrap">{formatBDT(ordTotal)}</span>
+                          <span className="font-mono tabular-nums font-bold text-purple-950 shrink-0 whitespace-nowrap">{formatBDT(ordTotal, { useBanglaNumerals: lang === 'bn' })}</span>
                         </div>
                         {ordHasSplitAdvance ? (
                           <>
                             <div className="flex items-center justify-between gap-2 text-[#92400E] font-bold">
                               <span className="min-w-0 truncate">{t('Advance Payable Now:', 'এখন প্রদেয় অগ্রিম:')}</span>
-                              <span className="font-mono tabular-nums shrink-0 whitespace-nowrap">{formatBDT(ordPayableNow)}</span>
+                              <span className="font-mono tabular-nums shrink-0 whitespace-nowrap">{formatBDT(ordPayableNow, { useBanglaNumerals: lang === 'bn' })}</span>
                             </div>
                             <div className="flex items-center justify-between gap-2 border-t border-cream-300 pt-1 font-semibold text-purple-950">
                               <span className="min-w-0 truncate">{t('COD Due on Delivery:', 'ডেলিভারিতে বাকি (COD):')}</span>
-                              <span className="font-mono tabular-nums shrink-0 whitespace-nowrap">{formatBDT(Math.max(0, ordTotal - ordPayableNow))}</span>
+                              <span className="font-mono tabular-nums shrink-0 whitespace-nowrap">{formatBDT(Math.max(0, ordTotal - ordPayableNow), { useBanglaNumerals: lang === 'bn' })}</span>
                             </div>
                           </>
                         ) : (
                           <>
                             <div className="flex items-center justify-between gap-2 text-emerald-800">
                               <span className="min-w-0 truncate">{t('Paid Amount:', 'পরিশোধিত:')}</span>
-                              <span className="font-mono tabular-nums font-bold shrink-0 whitespace-nowrap">{formatBDT(ordPaid)}</span>
+                              <span className="font-mono tabular-nums font-bold shrink-0 whitespace-nowrap">{formatBDT(ordPaid, { useBanglaNumerals: lang === 'bn' })}</span>
                             </div>
                             <div className="flex items-center justify-between gap-2 border-t border-cream-300 pt-1 font-bold text-purple-950">
                               <span className="min-w-0 truncate">{t('COD Due on Delivery:', 'ডেলিভারিতে বাকি (COD):')}</span>
-                              <span className="font-mono tabular-nums shrink-0 whitespace-nowrap">{formatBDT(isCancelled ? 0 : (ord.dueAmount ?? 0))}</span>
+                              <span className="font-mono tabular-nums shrink-0 whitespace-nowrap">{formatBDT(isCancelled ? 0 : (ord.dueAmount ?? 0), { useBanglaNumerals: lang === 'bn' })}</span>
                             </div>
                           </>
                         )}
@@ -1204,7 +1204,7 @@ export const AccountPage: React.FC = () => {
                                 </div>
                                 <div className="text-right shrink-0 flex flex-col items-end">
                                   <span className="text-xs font-bold text-[#1E2530] font-mono tabular-nums whitespace-nowrap">
-                                    {formatBDT(item.total_price || 0)}
+                                    {formatBDT(item.total_price || 0, { useBanglaNumerals: lang === 'bn' })}
                                   </span>
                                   {stageMeta && (
                                     <span className="text-xs font-semibold text-[#2C3A52] whitespace-nowrap">

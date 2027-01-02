@@ -130,12 +130,13 @@ export function reorderList<T>(list: T[], fromIndex: number, toIndex: number): T
 
 const FONT_CHOICES: { value: FontChoice; labelEn: string; labelBn: string }[] = [
   { value: 'Plus Jakarta Sans', labelEn: 'Plus Jakarta Sans (Clean Modern)', labelBn: 'Plus Jakarta Sans (আধুনিক ও পরিষ্কার)' },
+  { value: 'Noto Sans Bengali', labelEn: 'Noto Sans Bengali (Crisp Bangla Numerals)', labelBn: 'Noto Sans Bengali (বাংলা সংখ্যায় সবচেয়ে স্পষ্ট)' },
   { value: 'Playfair Display', labelEn: 'Playfair Display (Luxury Serif)', labelBn: 'Playfair Display (এলিগ্যান্ট সেরিফ)' },
   { value: 'Cormorant Garamond', labelEn: 'Cormorant Garamond (Atelier Editorial)', labelBn: 'Cormorant Garamond (ক্লাসিক অ্যাটেলিয়ার)' },
   { value: 'Outfit', labelEn: 'Outfit (Crisp Geometric)', labelBn: 'Outfit (আকর্ষণীয় জ্যামিতিক)' },
   { value: 'DM Sans', labelEn: 'DM Sans (Balanced Studio)', labelBn: 'DM Sans (সুষম স্টুডিও)' },
   { value: 'Cinzel', labelEn: 'Cinzel (Classic Display)', labelBn: 'Cinzel (ক্লাসিক শিরোনাম)' },
-  { value: 'Hind Siliguri', labelEn: 'Hind Siliguri (Bilingual Clarity)', labelBn: 'Hind Siliguri (বাংলায় সর্বোচ্চ স্পষ্ট)' },
+  { value: 'Hind Siliguri', labelEn: 'Hind Siliguri (Alternative Bengali)', labelBn: 'Hind Siliguri (বিকল্প বাংলা ফন্ট)' },
 ];
 
 export function createCustomSectionEntry(variant: CustomBlockVariant): HomepageSectionEntry {

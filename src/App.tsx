@@ -729,7 +729,7 @@ const AppRouterContent: React.FC = () => {
       hpConfig.pageTheme.surfaceBackground,
       hpConfig.pageTheme.pageBgColor
     );
-    const pageBodyFont = resolveFontFamilyCss(hpConfig.pageTheme.bodyFont);
+    const pageBodyFont = resolveFontFamilyCss(hpConfig.pageTheme.bodyFont, lang);
 
     return (
       <div

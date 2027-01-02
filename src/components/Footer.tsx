@@ -42,8 +42,8 @@ export const Footer: React.FC<FooterProps> = ({
   const textColor = fCfg.textColor || '#1E2530';
   const mutedColor = fCfg.mutedTextColor || textColor;
   const borderColor = fCfg.borderColor || '#DCE0E6';
-  const headingFontStyle = { fontFamily: resolveFontFamilyCss(hpConfig.pageTheme.headingFont) };
-  const bodyFontStyle = { fontFamily: resolveFontFamilyCss(hpConfig.pageTheme.bodyFont) };
+  const headingFontStyle = { fontFamily: resolveFontFamilyCss(hpConfig.pageTheme.headingFont, lang) };
+  const bodyFontStyle = { fontFamily: resolveFontFamilyCss(hpConfig.pageTheme.bodyFont, lang) };
 
   const paddingClass =
     fCfg.paddingSize === 'compact'
@@ -310,8 +310,8 @@ export const Footer: React.FC<FooterProps> = ({
                     </a>
                   </p>
                 )}
-                <p className="flex items-center gap-2 text-xs lg:text-[14px] opacity-85">
-                  <Clock className="w-3.5 h-3.5 lg:w-4 lg:h-4 shrink-0 opacity-80" />
+                <p style={{ color: textColor }} className="flex items-center gap-2 text-xs lg:text-[14.5px] font-medium">
+                  <Clock className="w-3.5 h-3.5 lg:w-4 lg:h-4 shrink-0 opacity-85" />
                   <span>{resolvedHours}</span>
                 </p>
               </div>

@@ -112,8 +112,11 @@ const renderSampleSmsPreview = (templateText: string, stageBn: string, hotlinePr
     .replace(/\{hotline\}/g, resolvedHotline);
 };
 
+const normalizeBnPhoneDigits = (raw: string): string =>
+  String(raw || '').replace(/[০-৯]/g, (ch) => String('০১২৩৪৫৬৭৮৯'.indexOf(ch)));
+
 const validatePhoneInput = (raw: string): { valid: boolean; digits: string } => {
-  const trimmed = String(raw || '').trim();
+  const trimmed = normalizeBnPhoneDigits(raw).trim();
   if (!trimmed) return { valid: true, digits: '' };
   const digits = trimmed.replace(/\D/g, '');
   const allowedChars = /^[+\d\s\-()]+$/.test(trimmed);
@@ -354,11 +357,19 @@ export const AdminSettings: React.FC = () => {
       }
     }
 
+    const normalizedPatch: Record<string, any> = { ...scopedPatch };
+    if (normalizedPatch.hotline !== undefined) {
+      normalizedPatch.hotline = normalizeBnPhoneDigits(String(normalizedPatch.hotline || '')).trim();
+    }
+    if (normalizedPatch.whatsappNumber !== undefined) {
+      normalizedPatch.whatsappNumber = normalizeBnPhoneDigits(String(normalizedPatch.whatsappNumber || '')).trim();
+    }
+
     setSaving(true);
     setSavedSuccess(false);
     try {
-      const res = await adminApi.updateSettings(scopedPatch);
-      const saved = res?.settings || { ...(settings || {}), ...scopedPatch };
+      const res = await adminApi.updateSettings(normalizedPatch);
+      const saved = res?.settings || { ...(settings || {}), ...normalizedPatch };
       setSettings((prev: any) => {
         // Preserve any unsaved edits from the OTHER local tab (operations vs homepage) while syncing server state
         const merged = { ...saved };

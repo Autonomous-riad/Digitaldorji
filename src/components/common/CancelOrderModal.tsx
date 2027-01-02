@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X, AlertTriangle, Loader2, ShieldAlert } from 'lucide-react';
 import { CUSTOMER_CANCEL_REASONS } from '../../utils/orderCancelRules';
+import { formatBDT } from '../../utils/currency';
 
 interface CancelOrderModalProps {
   isOpen: boolean;
@@ -124,8 +125,8 @@ export const CancelOrderModal: React.FC<CancelOrderModalProps> = ({
                 </p>
                 <p className="mt-0.5 text-amber-800">
                   {lang === 'bn'
-                    ? `আপনার পরিশোধিত অর্থ${paidAmount && paidAmount > 0 ? ` (৳${paidAmount.toLocaleString()})` : ''} আমাদের শপ টিম যাচাই করে ৩–৫ কর্মদিবসের মধ্যে আপনার পেমেন্ট মাধ্যমে রিফান্ড করবেন।`
-                    : `Your paid amount${paidAmount && paidAmount > 0 ? ` (৳${paidAmount.toLocaleString()})` : ''} will be reviewed and refunded to your original payment method within 3–5 business days.`}
+                    ? `আপনার পরিশোধিত অর্থ${paidAmount && paidAmount > 0 ? ` (${formatBDT(paidAmount, { useBanglaNumerals: true })})` : ''} আমাদের শপ টিম যাচাই করে ৩–৫ কর্মদিবসের মধ্যে আপনার পেমেন্ট মাধ্যমে রিফান্ড করবেন।`
+                    : `Your paid amount${paidAmount && paidAmount > 0 ? ` (${formatBDT(paidAmount)})` : ''} will be reviewed and refunded to your original payment method within 3–5 business days.`}
                 </p>
               </div>
             </div>

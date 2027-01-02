@@ -5,6 +5,7 @@ import {
 import { resolveShopContact } from '../config/contactInfo';
 import { buildUnifiedStorePolicies } from '../config/storePolicies';
 import { resolveShopFabricAdvanceConfig } from './shopFabricAdvance';
+import { toBengaliNumerals } from './currency';
 
 export type PolicyPageKey = 'about' | 'shipping' | 'refund' | 'privacy' | 'terms';
 
@@ -15,10 +16,8 @@ export interface PolicyDraftFields {
   bodyBn: string;
 }
 
-const BN_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
-
 export function toBanglaNumber(num: number | string): string {
-  return String(num).replace(/\d/g, (d) => BN_DIGITS[Number(d)] ?? d);
+  return toBengaliNumerals(num);
 }
 
 export function extractLivePolicyFacts(shopSettings: any) {

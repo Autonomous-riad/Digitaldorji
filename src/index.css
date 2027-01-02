@@ -6,6 +6,9 @@
      60% Light Cream Surfaces • 30% Brushed Silver Structure • 10% Deep Obsidian-Slate Ink
      Calibrated for WCAG AAA (14.5:1 primary, 9.8:1 secondary, 7.2:1 tertiary)
      ========================================================================= */
+  --font-sans: 'Plus Jakarta Sans', 'Noto Sans Bengali', 'Hind Siliguri', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Sans Bengali', 'Hind Siliguri', monospace;
+
   --color-cream: #f6f4ef;
   --color-cream-50: #fcfbf8;
   --color-cream-100: #efece6;
@@ -519,10 +522,10 @@
     text-rendering: optimizeLegibility;
   }
   body {
-    font-family: 'Plus Jakarta Sans', 'Hind Siliguri', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    font-family: 'Plus Jakarta Sans', 'Noto Sans Bengali', 'Hind Siliguri', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     line-height: 1.62;
     letter-spacing: -0.004em;
-    font-weight: 450;
+    font-weight: 400;
     touch-action: manipulation;
     background-color: var(--color-cream);
     color: #0f172a;
@@ -567,6 +570,16 @@
   .text-\[11\.5px\] {
     font-size: 0.75rem !important; /* 12px uniform caption floor */
     line-height: 1.48 !important;
+  }
+
+  html.lang-bn .text-\[9px\],
+  html.lang-bn .text-\[9\.5px\],
+  html.lang-bn .text-\[10px\],
+  html.lang-bn .text-\[10\.5px\],
+  html.lang-bn .text-\[11px\],
+  html.lang-bn .text-\[11\.5px\] {
+    font-size: 0.78125rem !important; /* 12.5px Bangla caption floor for crisp ০–৯ legibility */
+    line-height: 1.56 !important;
   }
 
   /* Standard Tailwind text-xs calibrated to true 12px for crisp separation from 14px body */
@@ -646,22 +659,37 @@
 }
 
 .font-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Sans Bengali', 'Hind Siliguri', monospace;
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
 }
 
 .font-bengali {
-  font-family: 'Hind Siliguri', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Noto Sans Bengali', 'Plus Jakarta Sans', 'Hind Siliguri', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.72;
 }
 
 .font-serif-title {
-  font-family: 'Plus Jakarta Sans', 'Hind Siliguri', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Noto Sans Bengali', 'Hind Siliguri', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   letter-spacing: -0.015em;
   line-height: 1.3;
   font-weight: 700;
 }
 
-/* Bengali Script Line-Height Harmony: identical font size, slightly taller vertical breathing room */
+/* Bengali Script Clarity & Line-Height Harmony:
+   - Prioritizes Noto Sans Bengali (native 400–800 weights, open-counter ০–৯ digits)
+   - Disables Latin stylistic feature sets and negative tracking that cramp Bangla digits
+   - Prevents browser faux-bold smearing on font-black (900 -> native 800)
+   - Ensures .font-mono never drops Bengali digits or ৳ into arbitrary OS fallback fonts */
+html.lang-bn {
+  font-feature-settings: normal;
+}
+
+html.lang-bn body {
+  font-family: 'Noto Sans Bengali', 'Plus Jakarta Sans', 'Hind Siliguri', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  letter-spacing: 0;
+}
+
 html.lang-bn body,
 html.lang-bn p,
 html.lang-bn li,
@@ -673,11 +701,30 @@ html.lang-bn h1,
 html.lang-bn h2,
 html.lang-bn h3,
 html.lang-bn h4,
+html.lang-bn h5,
+html.lang-bn h6,
 html.lang-bn .font-serif-title,
 html.lang-bn .type-page-title,
 html.lang-bn .type-section-title,
 html.lang-bn .type-card-title {
+  letter-spacing: 0;
   line-height: 1.38;
+}
+
+html.lang-bn .tracking-tight,
+html.lang-bn .tracking-tighter {
+  letter-spacing: 0;
+}
+
+html.lang-bn .font-black {
+  font-weight: 800;
+}
+
+html.lang-bn .font-mono {
+  font-family: 'Noto Sans Bengali', 'Plus Jakarta Sans', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  letter-spacing: 0.01em;
 }
 
 html.lang-bn .text-xs,

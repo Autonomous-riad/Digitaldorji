@@ -83,12 +83,18 @@ function lettersToT9Digits(input: string): string {
     .replace(/\D/g, '');
 }
 
+const BN_PHONE_DIGITS = '০১২৩৪৫৬৭৮৯';
+function normalizeBanglaDigits(input: string): string {
+  return String(input || '').replace(/[০-৯]/g, (ch) => String(BN_PHONE_DIGITS.indexOf(ch)));
+}
+
 /**
  * Normalize a single numeric candidate string (containing only digits, +, spaces, hyphens)
  * into a CanonicalPhone object. Never concatenates multiple separate phone numbers.
  */
 function canonicalizeSingleCandidate(candidate: string): CanonicalPhone | null {
-  const digits = candidate.replace(/\D/g, '');
+  const asciiCandidate = normalizeBanglaDigits(candidate);
+  const digits = asciiCandidate.replace(/\D/g, '');
   if (!digits || digits.length < 7) return null;
 
   // Bangladesh mobile formats:
@@ -133,7 +139,7 @@ function canonicalizeSingleCandidate(candidate: string): CanonicalPhone | null {
 
   // Bangladesh short/landline or generic international (7-15 digits)
   if (digits.length >= 7 && digits.length <= 15) {
-    const hasPlus = candidate.trim().startsWith('+');
+    const hasPlus = asciiCandidate.trim().startsWith('+');
     const e164 = hasPlus ? `+${digits}` : digits.startsWith('880') ? `+${digits}` : `+${digits}`;
     const waDigits = digits.startsWith('0') && digits.length === 11 ? `88${digits}` : digits;
     return {
@@ -141,7 +147,7 @@ function canonicalizeSingleCandidate(candidate: string): CanonicalPhone | null {
       local11: digits.startsWith('0') ? digits : '',
       e164,
       waDigits,
-      displayPlain: candidate.trim().replace(/\s+/g, ' '),
+      displayPlain: asciiCandidate.trim().replace(/\s+/g, ' '),
     };
   }
 
@@ -162,7 +168,7 @@ export function extractCanonicalPhone(raw?: string | null): CanonicalPhone {
     displayPlain: '',
   };
 
-  const trimmed = String(raw || '').trim();
+  const trimmed = normalizeBanglaDigits(String(raw || '')).trim();
   if (!trimmed) return empty;
 
   // 1. If the string contains a parenthetical numeric number like "01700-TAILOR (01700-824567)",

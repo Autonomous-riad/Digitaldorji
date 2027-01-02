@@ -1,6 +1,6 @@
 import { Router, Response } from 'express';
 import crypto from 'crypto';
-import { paginateArray, parsePaginationParams } from '../lib/catalogCache';
+import { invalidateCatalogCache, paginateArray, parsePaginationParams } from '../lib/catalogCache';
 import { db, restoreBespokeOrderInventory, restoreReadyMadeOrderInventory } from '../db';
 import { requireAdmin, requireStaffOrAdmin, AuthenticatedRequest, hashPassword, revokeAllSessionsForUser } from '../auth';
 import {
@@ -3527,6 +3527,7 @@ adminRouter.delete('/expenses/:id', requirePermission('reports', 'delete'), (req
 
 // GET /api/admin/settings - Atelier & Shop settings + SMS Templates
 adminRouter.get('/settings', requirePermission('settings', 'view'), (req: AuthenticatedRequest, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
   const settings = db.getData().settings;
   res.json({ settings });
 });
@@ -3573,8 +3574,12 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
     }
   }
 
+  const toAsciiDigits = (val: string) =>
+    val.replace(/[০-৯]/g, (ch) => String('০১২৩৪৫৬৭৮৯'.indexOf(ch)));
+
   for (const mfsField of ['manualBkashNumber', 'manualNagadNumber'] as const) {
     if (updates[mfsField]) {
+      updates[mfsField] = toAsciiDigits(updates[mfsField]);
       const mfsDigits = updates[mfsField].replace(/\D/g, '');
       if (!/^[+\d\s\-()]+$/.test(updates[mfsField]) || mfsDigits.length < 11 || mfsDigits.length > 14) {
         return res.status(400).json({
@@ -3589,6 +3594,7 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
   }
 
   if (updates.hotline) {
+    updates.hotline = toAsciiDigits(updates.hotline);
     const hotlineDigits = updates.hotline.replace(/\D/g, '');
     if (!/^[+\d\s\-()]+$/.test(updates.hotline) || hotlineDigits.length < 7 || hotlineDigits.length > 15) {
       return res.status(400).json({
@@ -3598,6 +3604,7 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
   }
 
   if (updates.whatsappNumber) {
+    updates.whatsappNumber = toAsciiDigits(updates.whatsappNumber);
     const waDigits = updates.whatsappNumber.replace(/\D/g, '');
     if (!/^[+\d\s\-()]+$/.test(updates.whatsappNumber) || waDigits.length < 7 || waDigits.length > 15) {
       return res.status(400).json({
@@ -4235,6 +4242,8 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
     });
   });
 
+  invalidateCatalogCache();
+  res.setHeader('Cache-Control', 'no-store');
   res.json({ message: 'Settings saved', settings: updatedSettings });
 });
 

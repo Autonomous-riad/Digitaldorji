@@ -15,7 +15,7 @@ import { useTailor } from '../../context/TailorContext';
 import { toast } from 'sonner';
 
 export const AdminSSLCommerzStatusCard: React.FC = () => {
-  const { t, shopSettings, refreshCatalog } = useTailor();
+  const { t, shopSettings, updateShopSettingsState, refreshCatalog } = useTailor();
   const [status, setStatus] = useState<SSLCommerzGatewayStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [probing, setProbing] = useState(false);
@@ -41,12 +41,15 @@ export const AdminSSLCommerzStatusCard: React.FC = () => {
     if (savingManualMfs) return;
     setSavingManualMfs(true);
     try {
-      await adminApi.updateSettings({
+      const res = await adminApi.updateSettings({
         manualBkashNumber: manualBkashNumber.trim(),
         manualNagadNumber: manualNagadNumber.trim(),
         manualBkashAccountType: manualBkashAccountType.trim() || 'Personal',
         manualNagadAccountType: manualNagadAccountType.trim() || 'Personal',
       });
+      if (res?.settings) {
+        updateShopSettingsState(res.settings);
+      }
       await refreshCatalog();
       toast.success(
         t(

@@ -736,6 +736,13 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       mapsDailyGlobalLimit: typeof newSettings.mapsDailyGlobalLimit === 'number' ? newSettings.mapsDailyGlobalLimit : prev.mapsDailyGlobalLimit,
       mapsDailyPerUserLimit: typeof newSettings.mapsDailyPerUserLimit === 'number' ? newSettings.mapsDailyPerUserLimit : prev.mapsDailyPerUserLimit,
     }));
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem('digitaldorji_settings_sync_v1', String(Date.now()));
+      }
+    } catch {
+      // ignore storage errors
+    }
   };
 
   const lastCatalogFetchRef = useRef<number>(0);
@@ -751,7 +758,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         const [gRes, fRes, sRes, lRes] = await Promise.all([
           fetchWithTimeout('/api/catalog/garments', { timeoutMs: 12000 }),
           fetchWithTimeout('/api/catalog/fabrics', { timeoutMs: 12000 }),
-          fetchWithTimeout('/api/catalog/settings', { timeoutMs: 12000 }),
+          fetchWithTimeout('/api/catalog/settings', { cache: 'no-cache', timeoutMs: 12000 }),
           fetchWithTimeout('/api/catalog/libraries', { timeoutMs: 12000 })
         ]);
         if (gRes.ok) {
@@ -845,6 +852,18 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   // Fetch once on initial mount instead of re-fetching all 4 endpoints on every activeStep navigation
   useEffect(() => {
     refreshCatalog();
+  }, [refreshCatalog]);
+
+  // Immediately refresh settings if updated in another open browser tab (e.g. Admin Control)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'digitaldorji_settings_sync_v1') {
+        refreshCatalog();
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, [refreshCatalog]);
 
   // Refresh in background only if catalog data is older than 60s when entering catalog views

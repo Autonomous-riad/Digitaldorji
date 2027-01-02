@@ -50,6 +50,7 @@ export interface SurfaceBackgroundConfig {
 
 export type FontChoice =
   | 'Plus Jakarta Sans'
+  | 'Noto Sans Bengali'
   | 'Playfair Display'
   | 'Cormorant Garamond'
   | 'Outfit'

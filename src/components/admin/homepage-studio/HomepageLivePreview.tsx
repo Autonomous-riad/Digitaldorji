@@ -21,7 +21,7 @@ export const HomepageLivePreview: React.FC<HomepageLivePreviewProps> = ({
   selectedZone,
   onSelectZone,
 }) => {
-  const { t } = useTailor();
+  const { t, lang } = useTailor();
   const [viewport, setViewport] = useState<'desktop' | 'mobile'>(() =>
     typeof window !== 'undefined' && window.innerWidth < 768 ? 'mobile' : 'desktop'
   );
@@ -30,7 +30,7 @@ export const HomepageLivePreview: React.FC<HomepageLivePreviewProps> = ({
     config.pageTheme.surfaceBackground,
     config.pageTheme.pageBgColor
   );
-  const pageBodyFont = resolveFontFamilyCss(config.pageTheme.bodyFont);
+  const pageBodyFont = resolveFontFamilyCss(config.pageTheme.bodyFont, lang);
 
   return (
     <div className="flex flex-col h-full bg-[#F6F4EF] xl:border-r border-[#DCE0E6]">

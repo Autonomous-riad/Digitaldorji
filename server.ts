@@ -210,9 +210,15 @@ async function startServer() {
   });
 
   app.get('/api/catalog/settings', (req, res) => {
-    sendCachedJson(req, res, 'catalog:settings', () => ({
-      settings: getPublicShopSettings(db.getData().settings),
-    }));
+    sendCachedJson(
+      req,
+      res,
+      'catalog:settings',
+      () => ({
+        settings: getPublicShopSettings(db.getData().settings),
+      }),
+      { ttlMs: 30_000, cacheControl: 'no-cache' }
+    );
   });
 
   app.use('/api/catalog/libraries', productLibrariesRouter);

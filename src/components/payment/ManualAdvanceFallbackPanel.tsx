@@ -13,6 +13,7 @@ import {
 import { paymentApi } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
 import { resolveShopContact } from '../../config/contactInfo';
+import { formatBDT } from '../../utils/currency';
 import { toast } from 'sonner';
 
 export interface ManualAdvanceConfig {
@@ -252,8 +253,8 @@ export const ManualAdvanceFallbackPanel: React.FC<ManualAdvanceFallbackPanelProp
             </h4>
             <p className="text-xs text-[#434C5E]">
               {t(
-                `Send ৳${fallback.payableAmount.toLocaleString()} to our official number below, then enter your TrxID and sender mobile number.`,
-                `নিচের অফিসিয়াল নম্বরে ৳${fallback.payableAmount.toLocaleString()} পাঠিয়ে আপনার TrxID এবং যে নম্বর থেকে পাঠিয়েছেন তা লিখুন।`
+                `Send ${formatBDT(fallback.payableAmount)} to our official number below, then enter your TrxID and sender mobile number.`,
+                `নিচের অফিসিয়াল নম্বরে ${formatBDT(fallback.payableAmount, { useBanglaNumerals: true })} পাঠিয়ে আপনার TrxID এবং যে নম্বর থেকে পাঠিয়েছেন তা লিখুন।`
               )}
             </p>
           </div>
